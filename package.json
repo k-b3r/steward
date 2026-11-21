@@ -27,7 +27,8 @@
     "appDbEnv": "DATABASE_URL",
     "generatedPaths": [],
     "mutationPaths": [
-      "src/modules/*/domain/**"
+      "src/modules/jobs/transitions.ts",
+      "src/modules/jobs/retry-policy.ts"
     ]
   },
   "devDependencies": {

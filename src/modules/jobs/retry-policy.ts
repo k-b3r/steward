@@ -1,0 +1,18 @@
+import type { FailureKind, Job, RetryDecision } from './types.js'
+
+/**
+ * Decides what happens to a job after one failed attempt. Pure: the caller passes `now`.
+ *
+ * `job.attempt` is the number of failed attempts BEFORE this one. This failure is attempt
+ * `job.attempt + 1`.
+ * - `setup` and `agent` failures: `fail`. A setup failure is never retried; agent failures
+ *   are handled by a later validation loop, not by backoff.
+ * - `infra` failure with `job.attempt + 1 < job.maxAttempts`: `retry`, with
+ *   `nextRunAt = now + min(BASE_DELAY_MS * 2 ** job.attempt, MAX_DELAY_MS)`.
+ * - `infra` failure with no attempts left: `fail`.
+ *
+ * Constants: BASE_DELAY_MS = 30_000, MAX_DELAY_MS = 900_000 (15 minutes).
+ */
+export function decideRetry(_job: Job, _kind: FailureKind, _now: Date): RetryDecision {
+  throw new Error('not implemented')
+}

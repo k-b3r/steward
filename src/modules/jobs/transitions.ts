@@ -1,0 +1,17 @@
+import type { JobState } from './types.js'
+
+/**
+ * True when a job may move from `from` to `to`. Pure.
+ *
+ * Legal moves, and no others:
+ * - queued -> running, cancelled
+ * - running -> done, queued (automatic retry after an infra failure), failed, cancelled
+ * - failed -> queued (manual retry)
+ * - cancelled -> queued (manual retry)
+ * - done -> nothing (final)
+ *
+ * A move to the same state is never legal.
+ */
+export function canTransition(_from: JobState, _to: JobState): boolean {
+  throw new Error('not implemented')
+}
