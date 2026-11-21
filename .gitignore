@@ -1,2 +1,17 @@
 node_modules
 .env
+# added by /init-repo from the template
+node_modules/
+dist/
+coverage/
+*.log
+*.tsbuildinfo
+.env.*
+!.env*.example
+*.swp
+*.swo
+.claude/worktrees/
+.stryker-tmp/
+/reports/
+/test-results/
+/playwright-report/
