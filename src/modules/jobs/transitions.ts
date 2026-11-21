@@ -1,4 +1,4 @@
-import type { JobState } from './types.js'
+import type { JobState } from './types'
 
 /**
  * True when a job may move from `from` to `to`. Pure.

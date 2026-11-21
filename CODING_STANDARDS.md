@@ -23,4 +23,4 @@ src/workers/    entry points: wire deps + loop
 
 ## Pure core
 
-- `tool` `pureCorePaths` in `eslint.config.js` lists the pure files (no clock, randomness, `fetch`, `process`): `src/modules/jobs/transitions.ts`, `src/modules/jobs/retry-policy.ts`. A new pure file is added to that list (and `agentConfig.mutationPaths`) in the same commit. Modules move to a `domain/` folder, with a glob, when they pass about 6 files.
+- `tool` `pureCorePaths` in `eslint.config.js` lists the pure files (no clock, randomness, `fetch`, `process`): `src/modules/jobs/transitions.ts`, `src/modules/jobs/retry-policy.ts`, `src/modules/jobs/row-mapper.ts`. A new pure file is added to that list (and `agentConfig.mutationPaths`) in the same commit. Modules move to a `domain/` folder, with a glob, when they pass about 6 files.

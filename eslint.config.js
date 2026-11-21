@@ -11,7 +11,11 @@ export default [
     // architecture fit check has modules; pure code defaults to a module's domain/ (list files instead if the repo lays it out differently, and record that in CODING_STANDARDS.md).
     // pureCorePaths: ['src/modules/*/domain/**'],
     // Modules start flat (no domain/ folder): list the pure files, see CODING_STANDARDS.md.
-    pureCorePaths: ['src/modules/jobs/transitions.ts', 'src/modules/jobs/retry-policy.ts'],
+    pureCorePaths: [
+      'src/modules/jobs/transitions.ts',
+      'src/modules/jobs/retry-policy.ts',
+      'src/modules/jobs/row-mapper.ts',
+    ],
     // Flat shape (fit check 1: one module, no module folders): list the pure files instead.
     // pureCorePaths: ['src/pricing.ts', 'src/parse.ts'],
   }),

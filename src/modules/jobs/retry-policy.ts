@@ -1,4 +1,4 @@
-import type { FailureKind, Job, RetryDecision } from './types.js'
+import type { FailureKind, Job, RetryDecision } from './types'
 
 /**
  * Decides what happens to a job after one failed attempt. Pure: the caller passes `now`.
@@ -11,7 +11,7 @@ import type { FailureKind, Job, RetryDecision } from './types.js'
  *   `nextRunAt = now + min(BASE_DELAY_MS * 2 ** job.attempt, MAX_DELAY_MS)`.
  * - `infra` failure with no attempts left: `fail`.
  *
- * Constants: BASE_DELAY_MS = 30_000, MAX_DELAY_MS = 900_000 (15 minutes).
+ * Constants, named at the top of the file: BASE_DELAY_MS = 30_000, MAX_DELAY_MS = 900_000 (15 minutes).
  */
 export function decideRetry(_job: Job, _kind: FailureKind, _now: Date): RetryDecision {
   throw new Error('not implemented')
