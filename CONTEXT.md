@@ -15,6 +15,10 @@ steward: a self-hosted orchestrator that turns tracker tickets into draft pull r
 
 Module list (lowest tier first) is added to `.dependency-cruiser.cjs` `moduleTiers` when the second module lands.
 
+## Decisions
+
+- **No `runs` table (2026-11-21):** a run is one execution of a job. It is derived from `job_events`: it starts at an event with `to = 'running'`, ends at the job's next event, and its outcome and failure are on that event. Run number is the count of start events. Per-run runner data goes in a 1:1 side table keyed by the start event, added with the runner. Events are append-only, since runs are read from them. `attempt` stays on `jobs`: `decideRetry` needs it as plain data, and a manual retry resets it while the run count keeps going.
+
 ## Later options
 
 - **Failure classification (2026-11-21):** the runner or worker maps evidence (exit code, error text) to a `FailureKind` with a plain lookup first. For "agent ran, output unusable", TypeSafe's Jev (`jev-recipes`, `failure-kind` and `retry-worthwhile`) is a candidate fallback. Not evaluated: it is hosted (input leaves the box, conflicts with the no-ticket-text rule) and probabilistic (needs a labeled set to measure). Keep classification behind one function so an adapter can be added without touching `jobs`.

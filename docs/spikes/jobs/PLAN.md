@@ -47,4 +47,4 @@ Tables (Drizzle, `src/modules/jobs/schema.ts`). The ticket and the job are separ
 
 ## Out of scope
 
-Runs (one execution of a job), slots, intake from the tracker, the queue and picking up the next queued job (worker feature), the API, `proposed` and `declined` states, PR states.
+Runs: there is no `runs` table. A run is derived from `job_events` (it starts at an event with `to = 'running'` and ends at the job's next event). Runner data (session id, transcript path, slot) goes in a 1:1 side table keyed by the start event, added with the runner. Slots, intake from the tracker, the queue and picking up the next queued job (worker feature), the API, `proposed` and `declined` states, PR states.
