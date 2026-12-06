@@ -1,4 +1,6 @@
 import type { Db } from '../../platform/db'
+import { toJob } from './row-mapper'
+import { jobEvents, jobs, workItems } from './schema'
 import type { Job, Move, WorkItem } from './types'
 
 /**
@@ -8,8 +10,16 @@ import type { Job, Move, WorkItem } from './types'
  * Returns null, and writes no work item, job or event, when a work item with the same `source`
  * and `externalId` already exists.
  */
-export function createJob(_db: Db, _workItem: WorkItem, _maxAttempts: number, _now: Date): Promise<Job | null> {
-  throw new Error('not implemented')
+export function createJob(db: Db, workItem: WorkItem, maxAttempts: number, now: Date): Promise<Job | null> {
+  return db.transaction(async (tx) => {
+    const [item] = await tx.insert(workItems).values(workItem).onConflictDoNothing().returning()
+    if (!item) return null
+    const [job] = await tx.insert(jobs).values({ workItemId: item.id, state: 'queued', maxAttempts }).returning()
+    if (!job) throw new Error('job insert returned no row')
+    await tx.insert(jobEvents).values({ jobId: job.id, fromState: null, toState: 'queued', at: now })
+    // Both rows have an `id`; the job's comes last so it wins, as `Job.id` is the job's.
+    return toJob({ ...item, ...job })
+  })
 }
 
 /** Returns the job with this `id`, or null when none exists. */
