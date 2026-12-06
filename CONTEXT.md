@@ -17,7 +17,7 @@ Module list (lowest tier first) is added to `.dependency-cruiser.cjs` `moduleTie
 
 ## Decisions
 
-- **No `runs` table (2026-11-21):** a run is one execution of a job. It is derived from `job_events`: it starts at an event with `to = 'running'`, ends at the job's next event, and its outcome and failure are on that event. Run number is the count of start events. Per-run runner data goes in a 1:1 side table keyed by the start event, added with the runner. Events are append-only, since runs are read from them. `attempt` stays on `jobs`: `decideRetry` needs it as plain data, and a manual retry resets it while the run count keeps going.
+See [docs/adr/](docs/adr/README.md).
 
 ## Later options
 
