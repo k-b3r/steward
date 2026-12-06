@@ -15,6 +15,7 @@ export default [
       'src/modules/jobs/transitions.ts',
       'src/modules/jobs/retry-policy.ts',
       'src/modules/jobs/row-mapper.ts',
+      'src/modules/jobs/move-rules.ts',
     ],
     // Flat shape (fit check 1: one module, no module folders): list the pure files instead.
     // pureCorePaths: ['src/pricing.ts', 'src/parse.ts'],

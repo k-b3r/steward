@@ -41,7 +41,8 @@ Tables (Drizzle, `src/modules/jobs/schema.ts`). The ticket and the job are separ
 - `src/modules/jobs/transitions.ts`: `canTransition(from, to): boolean`. Pure.
 - `src/modules/jobs/retry-policy.ts`: `decideRetry(job, kind, now): RetryDecision`. Pure. Defines `BASE_DELAY_MS` and `MAX_DELAY_MS` as named constants at the top of the file.
 - `src/modules/jobs/row-mapper.ts`: `toJob(row: JobRow): Job`. Pure; `JobRow` is the joined `jobs` + `work_items` row, flat; throws on an unknown `state` or `source`.
-- `src/modules/jobs/store.ts`: `createJob(db, workItem, maxAttempts, now): Promise<Job | null>`, `getJob(db, id): Promise<Job | null>`, `moveJob(db, id, move, now): Promise<Job>`. `moveJob` does no retry decision: the caller calls `decideRetry` and passes the final `move`. The rules `moveJob` enforces are in its doc comment.
+- `src/modules/jobs/move-rules.ts`: `checkMove(job, move): void`. Pure; throws on a move that breaks the rules in its doc comment. `moveJob` calls it after locking the row.
+- `src/modules/jobs/store.ts`: `createJob(db, workItem, maxAttempts, now): Promise<Job | null>`, `getJob(db, id): Promise<Job | null>`, `moveJob(db, id, move, now): Promise<Job>`. `moveJob` does no retry decision: the caller calls `decideRetry` and passes the final `move`. The rules it enforces are `checkMove`'s.
 - `src/platform/db.ts`: `Db`, the Postgres handle type. The real build also adds the code that opens a pool, called from entry points only.
 - `src/modules/jobs/index.ts`: public API. Re-exports the types and the functions above, except `toJob`.
 

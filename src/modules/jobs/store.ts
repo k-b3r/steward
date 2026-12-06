@@ -50,17 +50,11 @@ export async function getJob(db: Db, id: string): Promise<Job | null> {
  * two concurrent moves on one job run one after the other: the second sees the new state and
  * throws if its move is no longer legal, and writes no event.
  *
- * Does no retry decision: the caller calls `decideRetry` and passes the final state and its fields in `move`.
+ * Does no retry decision: the caller calls `decideRetry` and passes the final state and its
+ * fields in `move`. `checkMove` decides whether the move is allowed.
  * Throws, and writes nothing, when:
  * - no job has this `id`;
- * - `canTransition(job.state, move.to)` is false;
- * - `move` breaks the rules for its target state:
- *   - `running -> queued` (retry): `failure` set, `attempt` = job.attempt + 1, `nextRunAt` set.
- *   - `running -> failed`: `failure` set, `attempt` = job.attempt + 1, `nextRunAt` null.
- *   - `failed -> queued` and `cancelled -> queued` (manual retry): no `failure`, `attempt` 0,
- *     `nextRunAt` null.
- *   - every other move: no `failure`, `attempt` unchanged, `nextRunAt` null.
- * - `move.attempt` would exceed `maxAttempts`;
+ * - `checkMove(job, move)` throws;
  * - the update matches no row.
  *
  * Returns the job as stored after the move.

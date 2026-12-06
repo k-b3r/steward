@@ -31,7 +31,8 @@
     "mutationPaths": [
       "src/modules/jobs/transitions.ts",
       "src/modules/jobs/retry-policy.ts",
-      "src/modules/jobs/row-mapper.ts"
+      "src/modules/jobs/row-mapper.ts",
+      "src/modules/jobs/move-rules.ts"
     ]
   },
   "devDependencies": {

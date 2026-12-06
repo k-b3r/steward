@@ -5,6 +5,7 @@
   "ignoreIssues": {
     "src/modules/jobs/index.ts": ["exports", "types"],
     "src/modules/jobs/store.ts": ["exports"],
+    "src/modules/jobs/move-rules.ts": ["exports"],
     "src/modules/jobs/types.ts": ["types"]
   }
 }

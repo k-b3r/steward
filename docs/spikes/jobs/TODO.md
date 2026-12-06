@@ -7,6 +7,7 @@
 - `src/modules/jobs/README.md`: features, tables owned, public API, layers
 - `src/modules/jobs/store.ts`: implements `createJob`, `getJob`, `moveJob`
 - `src/modules/jobs/row-mapper.ts`: implements `toJob`
+- `src/modules/jobs/move-rules.ts`: pure `checkMove`, added during the build (the rules were too many to test through Postgres); its test file `move-rules.test.ts`
 - `src/platform/db.ts`: add the function that opens a `pg` pool and returns a `Db`
 - `drizzle.config.ts`: drizzle-kit config for `schema.ts`, output `drizzle/`
 - `drizzle/`: generated migration
