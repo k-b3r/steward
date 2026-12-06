@@ -1,0 +1,14 @@
+# Decisions
+
+One short file per hard-to-reverse decision. An ADR is never rewritten: a changed decision gets a new ADR that supersedes the old one, and only the old status line changes.
+
+| #                                            | Decision                                             | Status   |
+| -------------------------------------------- | ---------------------------------------------------- | -------- |
+| [0001](0001-rebuild-in-steward-dev.md)       | Rebuild steward in steward-dev, one module at a time | accepted |
+| [0002](0002-modular-monolith-with-tiers.md)  | Modular monolith with tiers                          | accepted |
+| [0003](0003-split-work-item-and-job.md)      | Split WorkItem and Job into two tables               | accepted |
+| [0004](0004-five-job-states.md)              | Start with five job states                           | accepted |
+| [0005](0005-caller-decides-the-retry.md)     | The caller decides the retry, the store only writes  | accepted |
+| [0006](0006-manual-retry-resets-attempt.md)  | A manual retry resets attempt to 0                   | accepted |
+| [0007](0007-runs-derived-from-job-events.md) | No runs table, runs are derived from job events      | accepted |
+| [0008](0008-flat-module-layout.md)           | Modules start flat, no domain folder yet             | accepted |

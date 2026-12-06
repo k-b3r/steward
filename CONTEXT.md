@@ -14,3 +14,11 @@ steward: a self-hosted orchestrator that turns tracker tickets into draft pull r
 6. Event-driven or realtime core? **No.** The lifecycle is a state machine stored in Postgres; no event bus.
 
 Module list (lowest tier first) is added to `.dependency-cruiser.cjs` `moduleTiers` when the second module lands.
+
+## Decisions
+
+See [docs/adr/](docs/adr/README.md).
+
+## Later options
+
+- **Failure classification (2026-11-21):** the runner or worker maps evidence (exit code, error text) to a `FailureKind` with a plain lookup first. For "agent ran, output unusable", TypeSafe's Jev (`jev-recipes`, `failure-kind` and `retry-worthwhile`) is a candidate fallback. Not evaluated: it is hosted (input leaves the box, conflicts with the no-ticket-text rule) and probabilistic (needs a labeled set to measure). Keep classification behind one function so an adapter can be added without touching `jobs`.

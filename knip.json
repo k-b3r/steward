@@ -1,5 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip@latest/schema.json",
   "entry": ["src/workers/*/index.ts", "tests/**/*.int.test.ts"],
-  "project": ["src/**/*.ts", "tests/**/*.ts"]
+  "project": ["src/**/*.ts", "tests/**/*.ts"],
+  "ignoreIssues": {
+    "src/modules/jobs/index.ts": ["exports", "types"],
+    "src/modules/jobs/types.ts": ["types"]
+  }
 }

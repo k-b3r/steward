@@ -5,7 +5,13 @@
     "configFile": "vitest.config.ts"
   },
   "plugins": ["@stryker-mutator/vitest-runner"],
-  "mutate": ["src/modules/*/domain/**/*.ts", "!src/**/*.test.ts"],
+  "mutate": [
+    "src/modules/jobs/transitions.ts",
+    "src/modules/jobs/retry-policy.ts",
+    "src/modules/jobs/row-mapper.ts",
+    "src/modules/jobs/move-rules.ts",
+    "!src/**/*.test.ts"
+  ],
   "coverageAnalysis": "perTest",
   "reporters": ["clear-text", "json"],
   "jsonReporter": {

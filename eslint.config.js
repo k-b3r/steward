@@ -10,6 +10,13 @@ export default [
     // Pure decision code (no clock, randomness, fetch, process). Uncomment once the
     // architecture fit check has modules; pure code defaults to a module's domain/ (list files instead if the repo lays it out differently, and record that in CODING_STANDARDS.md).
     // pureCorePaths: ['src/modules/*/domain/**'],
+    // Modules start flat (no domain/ folder): list the pure files, see CODING_STANDARDS.md.
+    pureCorePaths: [
+      'src/modules/jobs/transitions.ts',
+      'src/modules/jobs/retry-policy.ts',
+      'src/modules/jobs/row-mapper.ts',
+      'src/modules/jobs/move-rules.ts',
+    ],
     // Flat shape (fit check 1: one module, no module folders): list the pure files instead.
     // pureCorePaths: ['src/pricing.ts', 'src/parse.ts'],
   }),

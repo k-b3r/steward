@@ -10,7 +10,7 @@ Project layer on top of the global [k-b3r/agent-config standards](https://github
 ## Architecture
 
 ```text
-src/modules/    features, each with index.ts as its public API and pure code in domain/
+src/modules/    features, each with index.ts as its public API; flat until a layer folder earns its place
 src/platform/   shared infra (db, logger, settings, delay)
 src/workers/    entry points: wire deps + loop
 ```
@@ -20,3 +20,11 @@ src/workers/    entry points: wire deps + loop
 ## Testing
 
 - `tool` Integration tests read only `TEST_DATABASE_URL` (`repo-checks test-db-env`); one that resets the database takes it from `testDatabaseUrl()` (`@k-b3r/agent-config/test-db`), which refuses a database name without `test`.
+
+## Pure core
+
+- `tool` `pureCorePaths` in `eslint.config.js` lists the pure files (no clock, randomness, `fetch`, `process`): `src/modules/jobs/transitions.ts`, `src/modules/jobs/retry-policy.ts`, `src/modules/jobs/row-mapper.ts`, `src/modules/jobs/move-rules.ts`. A new pure file is added to that list (and `agentConfig.mutationPaths`) in the same commit. Modules move to a `domain/` folder, with a glob, when they pass about 6 files.
+
+## Testing exemptions
+
+- `tool` `agentConfig.untestedExempt` lists the files that need no sibling `foo.test.ts`: `src/modules/*/schema.ts` (table declarations, no logic), `src/platform/db.ts` (wiring) and `src/modules/*/store.ts`. A store holds I/O, so it is tested against a real Postgres in `tests/integration/`, not with a fake database. A file with a decision in it (a rule, a mapping, a policy) is never exempt: split the decision into a pure file with its own test.
