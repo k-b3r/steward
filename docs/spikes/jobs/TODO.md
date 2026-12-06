@@ -11,8 +11,8 @@
 - `src/platform/db.ts`: add the function that opens a `pg` pool and returns a `Db`
 - `drizzle.config.ts`: drizzle-kit config for `schema.ts`, output `drizzle/`
 - `drizzle/`: generated migration
-- `tests/integration/jobs.test.ts`: real Postgres via `testDatabaseUrl()`; cases: duplicate create (one work item, one job), retry then exhaust, manual retry resets `attempt`, illegal move, two concurrent moves, event count and `to` match the job state
+- `tests/integration/jobs.int.test.ts`, `tests/integration/test-db.ts`: real Postgres via `testDatabaseUrl()`; cases: duplicate create (one work item, one job), retry stored with its failure, manual retry resets `attempt`, rejected move writes nothing, unknown id, two concurrent moves (retry-then-exhaust is covered by the unit tests of `decideRetry` and `checkMove`)
 - `package.json`: `drizzle-orm`, `pg`, `drizzle-kit`, `@types/pg` (already added)
 - `pnpm-lock.yaml`: generated
-- `eslint.config.js`, `package.json` `agentConfig.mutationPaths`, `stryker.config.json`: pure-file list includes `row-mapper.ts`
-- `knip.json`: remove the temporary ignore for `src/modules/jobs/**` once a test or entry point imports the module
+- `eslint.config.js`, `package.json` `agentConfig.mutationPaths`, `stryker.config.json`: pure-file list includes `row-mapper.ts` and `move-rules.ts`
+- `knip.json`: keep a small ignore for the `jobs` public API (`index.ts`) until the worker imports it, then remove it

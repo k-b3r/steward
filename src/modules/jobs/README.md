@@ -1,0 +1,34 @@
+# jobs
+
+The record of a ticket we are working on, and the rules for how it moves through its life.
+
+## Features
+
+- Create a job from a ticket (`createJob`): one work item and one job per ticket.
+- Read a job (`getJob`).
+- Move a job to a new state, with its event, in one transaction (`moveJob`).
+- Decide whether a failed attempt is retried, and when (`decideRetry`).
+- Say whether a state change is legal (`canTransition`).
+
+## Tables owned
+
+- `work_items`: the ticket as the tracker reports it. Unique on `source` + `external_id`.
+- `jobs`: our effort on one work item. `work_item_id` is unique.
+- `job_events`: append-only log of every state change. Runs are derived from it ([ADR 0007](../../../docs/adr/0007-runs-derived-from-job-events.md)).
+
+## Public API (`index.ts`)
+
+- Functions: `createJob`, `getJob`, `moveJob`, `decideRetry`, `canTransition`.
+- Types: `Job`, `WorkItem`, `JobState`, `Source`, `FailureKind`, `FailureRecord`, `JobEvent`, `Move`, `RetryDecision`.
+
+## Layers
+
+Flat, no layer folders ([ADR 0008](../../../docs/adr/0008-flat-module-layout.md)).
+
+- Pure, no I/O: `transitions.ts`, `retry-policy.ts`, `move-rules.ts`, `row-mapper.ts`. Listed in `pureCorePaths`.
+- Shell: `store.ts` (Postgres reads and writes) and `schema.ts` (Drizzle tables).
+- `types.ts`: the types.
+
+## How a caller uses it
+
+The caller decides, the store writes ([ADR 0005](../../../docs/adr/0005-caller-decides-the-retry.md)): after a failure the worker calls `decideRetry`, builds a `Move` from the answer, and passes it to `moveJob`. `moveJob` rejects a move that breaks the rules in `move-rules.ts`.
