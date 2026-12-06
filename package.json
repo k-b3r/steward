@@ -25,7 +25,9 @@
       "src/workers/*/index.ts"
     ],
     "appDbEnv": "DATABASE_URL",
-    "generatedPaths": [],
+    "generatedPaths": [
+      "drizzle/**"
+    ],
     "mutationPaths": [
       "src/modules/jobs/transitions.ts",
       "src/modules/jobs/retry-policy.ts",
