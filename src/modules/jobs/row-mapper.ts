@@ -1,4 +1,16 @@
-import type { Job } from './types'
+import type { Job, JobState, Source } from './types'
+
+// Record<...> makes the compiler reject a new state or source that is missing here.
+const JOB_STATES: Record<JobState, true> = { queued: true, running: true, done: true, failed: true, cancelled: true }
+const SOURCES: Record<Source, true> = { linear: true }
+
+function isJobState(value: string): value is JobState {
+  return Object.hasOwn(JOB_STATES, value)
+}
+
+function isSource(value: string): value is Source {
+  return Object.hasOwn(SOURCES, value)
+}
 
 /** A `jobs` row joined to its `work_items` row, flat, as the driver returns it: loosely typed text for state and source. */
 export type JobRow = {
@@ -22,6 +34,22 @@ export type JobRow = {
  * `Source`. The error is a plain `Error` whose message contains the bad value; `state` is checked
  * before `source`. `nextRunAt` is passed through as the same value. A bad value in the database is never passed on as a typed one.
  */
-export function toJob(_row: JobRow): Job {
-  throw new Error('not implemented')
+export function toJob(row: JobRow): Job {
+  if (!isJobState(row.state)) throw new Error(`unknown job state: ${row.state}`)
+  if (!isSource(row.source)) throw new Error(`unknown source: ${row.source}`)
+  return {
+    id: row.id,
+    workItem: {
+      source: row.source,
+      externalId: row.externalId,
+      identifier: row.identifier,
+      title: row.title,
+      body: row.body,
+      url: row.url,
+    },
+    state: row.state,
+    attempt: row.attempt,
+    maxAttempts: row.maxAttempts,
+    nextRunAt: row.nextRunAt,
+  }
 }
