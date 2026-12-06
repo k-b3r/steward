@@ -1,0 +1,4 @@
+# CLAUDE.md
+
+@CODING_STANDARDS.md
+@AGENTS.md
