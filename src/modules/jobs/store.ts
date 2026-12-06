@@ -23,9 +23,9 @@ export function createJob(db: Db, workItem: WorkItem, maxAttempts: number, now: 
   })
 }
 
-/** Returns the job with this `id`, or null when none exists. */
-export async function getJob(db: Db, id: string): Promise<Job | null> {
-  const [row] = await db
+/** The job columns joined to their work item, in the flat shape `toJob` takes. */
+function selectJobRows(db: Pick<Db, 'select'>) {
+  return db
     .select({
       id: jobs.id,
       source: workItems.source,
@@ -41,7 +41,11 @@ export async function getJob(db: Db, id: string): Promise<Job | null> {
     })
     .from(jobs)
     .innerJoin(workItems, eq(jobs.workItemId, workItems.id))
-    .where(eq(jobs.id, id))
+}
+
+/** Returns the job with this `id`, or null when none exists. */
+export async function getJob(db: Db, id: string): Promise<Job | null> {
+  const [row] = await selectJobRows(db).where(eq(jobs.id, id))
   return row ? toJob(row) : null
 }
 
