@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm'
 import type { Db } from '../../platform/db'
 import { toJob } from './row-mapper'
 import { jobEvents, jobs, workItems } from './schema'
@@ -23,8 +24,25 @@ export function createJob(db: Db, workItem: WorkItem, maxAttempts: number, now: 
 }
 
 /** Returns the job with this `id`, or null when none exists. */
-export function getJob(_db: Db, _id: string): Promise<Job | null> {
-  throw new Error('not implemented')
+export async function getJob(db: Db, id: string): Promise<Job | null> {
+  const [row] = await db
+    .select({
+      id: jobs.id,
+      source: workItems.source,
+      externalId: workItems.externalId,
+      identifier: workItems.identifier,
+      title: workItems.title,
+      body: workItems.body,
+      url: workItems.url,
+      state: jobs.state,
+      attempt: jobs.attempt,
+      maxAttempts: jobs.maxAttempts,
+      nextRunAt: jobs.nextRunAt,
+    })
+    .from(jobs)
+    .innerJoin(workItems, eq(jobs.workItemId, workItems.id))
+    .where(eq(jobs.id, id))
+  return row ? toJob(row) : null
 }
 
 /**

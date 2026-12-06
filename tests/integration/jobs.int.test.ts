@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { count, eq } from 'drizzle-orm'
-import { createJob } from '../../src/modules/jobs'
+import { createJob, getJob } from '../../src/modules/jobs'
 import { jobEvents, jobs, workItems } from '../../src/modules/jobs/schema'
 import type { WorkItem } from '../../src/modules/jobs'
 import type { Db } from '../../src/platform/db'
@@ -47,5 +47,17 @@ describe('createJob', () => {
     expect(await db.select({ n: count() }).from(workItems)).toEqual(before)
     expect(await db.select({ n: count() }).from(jobs)).toEqual([{ n: 1 }])
     expect(await db.select({ n: count() }).from(jobEvents)).toEqual(eventsBefore)
+  })
+})
+
+describe('getJob', () => {
+  it('getJob returns the stored job with its work item', async () => {
+    const created = await createJob(db, { ...WORK_ITEM, externalId: 'ext-get' }, 3, NOW)
+
+    expect(await getJob(db, created!.id)).toEqual(created)
+  })
+
+  it('getJob returns null for an id that has no job', async () => {
+    expect(await getJob(db, '00000000-0000-4000-8000-000000000000')).toBeNull()
   })
 })
