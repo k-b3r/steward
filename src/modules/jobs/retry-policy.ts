@@ -1,5 +1,8 @@
 import type { FailureKind, Job, RetryDecision } from './types'
 
+const BASE_DELAY_MS = 30_000
+const MAX_DELAY_MS = 900_000
+
 /**
  * Decides what happens to a job after one failed attempt. Pure: the caller passes `now`.
  *
@@ -18,6 +21,9 @@ import type { FailureKind, Job, RetryDecision } from './types'
  *
  * Constants, named at the top of the file: BASE_DELAY_MS = 30_000, MAX_DELAY_MS = 900_000 (15 minutes).
  */
-export function decideRetry(_job: Job, _kind: FailureKind, _now: Date): RetryDecision {
-  throw new Error('not implemented')
+export function decideRetry(job: Job, kind: FailureKind, now: Date): RetryDecision {
+  const attemptsLeft = job.attempt + 1 < job.maxAttempts
+  if (kind !== 'infra' || !attemptsLeft) return { action: 'fail' }
+  const delayMs = Math.min(BASE_DELAY_MS * 2 ** job.attempt, MAX_DELAY_MS)
+  return { action: 'retry', nextRunAt: new Date(now.getTime() + delayMs) }
 }
