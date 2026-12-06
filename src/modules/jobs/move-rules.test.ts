@@ -133,6 +133,26 @@ describe('checkMove: every other move', () => {
 })
 
 describe('checkMove: maxAttempts', () => {
+  it('checkMove rejects a retry on the last allowed attempt, with maxAttempts 3 and two failures already', () => {
+    const move: Move = { to: 'queued', attempt: 3, nextRunAt: LATER, failure: failure('infra') }
+    expect(() => checkMove(job('running', 2, 3), move)).toThrow(/maxAttempts/)
+  })
+
+  it('checkMove accepts a retry that still leaves an attempt, with maxAttempts 3 and one failure already', () => {
+    const move: Move = { to: 'queued', attempt: 2, nextRunAt: LATER, failure: failure('infra') }
+    expect(() => checkMove(job('running', 1, 3), move)).not.toThrow()
+  })
+
+  it('checkMove accepts a final failure on the last allowed attempt, with maxAttempts 3 and two failures already', () => {
+    const move: Move = { to: 'failed', attempt: 3, nextRunAt: null, failure: failure('infra') }
+    expect(() => checkMove(job('running', 2, 3), move)).not.toThrow()
+  })
+
+  it('checkMove reports the retry kind before the attempt limit', () => {
+    const move: Move = { to: 'queued', attempt: 3, nextRunAt: LATER, failure: failure('setup') }
+    expect(() => checkMove(job('running', 2, 3), move)).toThrow(/infra/)
+  })
+
   it('checkMove accepts an attempt equal to maxAttempts', () => {
     const move: Move = { to: 'failed', attempt: 3, nextRunAt: null, failure: failure('infra') }
     expect(() => checkMove(job('running', 2, 3), move)).not.toThrow()

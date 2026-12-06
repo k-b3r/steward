@@ -9,12 +9,13 @@ import type { Job, Move } from './types'
  * - `canTransition(job.state, move.to)` is false;
  * - the move has the wrong fields for its target (all four fields below are compared exactly):
  *   - `running -> queued` (automatic retry): `failure` set with kind `infra` (a `setup` or
- *     `agent` failure is never retried), `attempt` = `job.attempt + 1`, `nextRunAt` set.
+ *     `agent` failure is never retried), `attempt` = `job.attempt + 1` and strictly below
+ *     `job.maxAttempts` (the same limit `decideRetry` applies), `nextRunAt` set.
  *   - `running -> failed`: `failure` set (any kind), `attempt` = `job.attempt + 1`, `nextRunAt` null.
  *   - `failed -> queued` and `cancelled -> queued` (manual retry): no `failure`, `attempt` 0,
  *     `nextRunAt` null.
  *   - every other legal move: no `failure`, `attempt` = `job.attempt`, `nextRunAt` null.
- * - `move.attempt` is greater than `job.maxAttempts`.
+ * - `move.attempt` is greater than `job.maxAttempts` (a final failure may reach it, a retry may not).
  *
  * The first broken rule found is the one reported, in the order above. `job.nextRunAt` is not
  * read: a move sets it fresh.
@@ -35,6 +36,9 @@ export function checkMove(job: Job, move: Move): void {
 function checkRetry(job: Job, move: Move): void {
   if (move.failure?.kind !== 'infra') throw new Error('a retry needs an infra failure')
   if (move.attempt !== job.attempt + 1) throw new Error(`a retry needs attempt ${job.attempt + 1}`)
+  if (move.attempt >= job.maxAttempts) {
+    throw new Error(`a retry needs an attempt below maxAttempts ${job.maxAttempts}, got ${move.attempt}`)
+  }
   if (!move.nextRunAt) throw new Error('a retry needs a nextRunAt')
 }
 
