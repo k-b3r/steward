@@ -19,7 +19,8 @@ export type JobRow = {
  * Turns a table row into a `Job`. Pure.
  *
  * Throws, naming the value, when `row.state` is not a `JobState` or `row.source` is not a
- * `Source`. A bad value in the database is never passed on as a typed one.
+ * `Source`. The error is a plain `Error` whose message contains the bad value; `state` is checked
+ * before `source`. `nextRunAt` is passed through as the same value. A bad value in the database is never passed on as a typed one.
  */
 export function toJob(_row: JobRow): Job {
   throw new Error('not implemented')

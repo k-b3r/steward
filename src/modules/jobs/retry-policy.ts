@@ -11,6 +11,11 @@ import type { FailureKind, Job, RetryDecision } from './types'
  *   `nextRunAt = now + min(BASE_DELAY_MS * 2 ** job.attempt, MAX_DELAY_MS)`.
  * - `infra` failure with no attempts left: `fail`.
  *
+ * `attempt + 1 >= maxAttempts` (including `attempt` already above it, or `maxAttempts` of 0 or
+ * less) is no attempts left. The job's `state` is not checked, and `kind` is the only failure
+ * input (no reason). Always returns a new `Date`. A negative or non-integer `job.attempt`, or an
+ * invalid `now`, is a caller bug and is not handled.
+ *
  * Constants, named at the top of the file: BASE_DELAY_MS = 30_000, MAX_DELAY_MS = 900_000 (15 minutes).
  */
 export function decideRetry(_job: Job, _kind: FailureKind, _now: Date): RetryDecision {
