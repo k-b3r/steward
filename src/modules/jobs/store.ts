@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, asc, eq, isNull, lte, or } from 'drizzle-orm'
 import type { Db } from '../../platform/db'
 import { checkMove } from './move-rules'
 import { toJob } from './row-mapper'
@@ -95,4 +95,32 @@ async function applyMove(tx: Tx, job: Job, move: Move, now: Date): Promise<Job> 
     failureReason: move.failure?.reason ?? null,
   })
   return { ...job, state: move.to, attempt: move.attempt, nextRunAt: move.nextRunAt }
+}
+
+/**
+ * Picks the next job to run and moves it to `running`, in one transaction, so a worker never
+ * sees a job another worker already took.
+ *
+ * Due means `state` is `queued` and `nextRunAt` is null or not after `now`. Among due jobs, the
+ * one with the oldest `created_at` wins, so a retried job keeps its original place once its
+ * backoff has passed. The row is locked with `FOR UPDATE SKIP LOCKED`: two concurrent calls
+ * never wait on each other and never return the same job, and one of them gets the next due job
+ * or null.
+ *
+ * The move is `queued -> running` with `attempt` unchanged, no failure and no `nextRunAt`,
+ * written and logged like any other move (`moveJob`).
+ *
+ * Returns the job as stored after the move, or null when no job is due.
+ */
+export function claimNextJob(db: Db, now: Date): Promise<Job | null> {
+  return db.transaction(async (tx) => {
+    const [row] = await selectJobRows(tx)
+      .where(and(eq(jobs.state, 'queued'), or(isNull(jobs.nextRunAt), lte(jobs.nextRunAt, now))))
+      .orderBy(asc(jobs.createdAt), asc(jobs.id))
+      .limit(1)
+      .for('update', { of: jobs, skipLocked: true })
+    if (!row) return null
+    const job = toJob(row)
+    return applyMove(tx, job, { to: 'running', attempt: job.attempt, nextRunAt: null }, now)
+  })
 }

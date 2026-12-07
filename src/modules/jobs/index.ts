@@ -10,5 +10,5 @@ export type {
   WorkItem,
 } from './types'
 export { decideRetry } from './retry-policy'
-export { createJob, getJob, moveJob } from './store'
+export { claimNextJob, createJob, getJob, moveJob } from './store'
 export { canTransition } from './transitions'

@@ -7,18 +7,19 @@ The record of a ticket we are working on, and the rules for how it moves through
 - Create a job from a ticket (`createJob`): one work item and one job per ticket.
 - Read a job (`getJob`).
 - Move a job to a new state, with its event, in one transaction (`moveJob`).
+- Take the next due job and move it to `running` in one step, safe with several workers (`claimNextJob`).
 - Decide whether a failed attempt is retried, and when (`decideRetry`).
 - Say whether a state change is legal (`canTransition`).
 
 ## Tables owned
 
 - `work_items`: the ticket as the tracker reports it. Unique on `source` + `tracker_id`.
-- `jobs`: our effort on one work item. `work_item_id` is unique.
+- `jobs`: our effort on one work item. `work_item_id` is unique. `created_at` sets the pickup order.
 - `job_events`: append-only log of every state change. Runs are derived from it ([ADR 0007](../../../docs/adr/0007-runs-derived-from-job-events.md)).
 
 ## Public API (`index.ts`)
 
-- Functions: `createJob`, `getJob`, `moveJob`, `decideRetry`, `canTransition`.
+- Functions: `createJob`, `getJob`, `moveJob`, `claimNextJob`, `decideRetry`, `canTransition`.
 - Types: `Job`, `WorkItem`, `JobState`, `Source`, `FailureKind`, `FailureRecord`, `JobEvent`, `Move`, `RetryDecision`.
 
 ## Layers
