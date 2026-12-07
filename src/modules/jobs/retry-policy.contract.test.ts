@@ -9,8 +9,8 @@ function job(attempt: number, maxAttempts: number): Job {
     id: 'job-1',
     workItem: {
       source: 'linear',
-      externalId: 'ext-1',
-      identifier: 'TST-1',
+      trackerId: 'ext-1',
+      ticketKey: 'TST-1',
       title: 'title',
       body: 'body',
       url: 'https://example.com/TST-1',

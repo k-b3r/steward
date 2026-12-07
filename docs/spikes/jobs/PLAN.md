@@ -5,7 +5,7 @@
 Types live in `src/modules/jobs/types.ts`.
 
 - `Source`: `'linear'`.
-- `WorkItem`: the ticket as the tracker reports it. `source`, `externalId` (tracker's id), `identifier` (human key, display only), `title`, `body`, `url`. Nothing nullable.
+- `WorkItem`: the ticket as the tracker reports it. `source`, `trackerId` (the tracker's id for the ticket), `ticketKey` (human label such as `TST-12`, display only), `title`, `body`, `url`. Nothing nullable.
 - `JobState`: `queued | running | done | failed | cancelled`.
 - `FailureKind`: `infra | agent | setup`.
 - `FailureRecord`: `{ kind: FailureKind, reason: string }`.
@@ -16,7 +16,7 @@ Types live in `src/modules/jobs/types.ts`.
 
 Tables (Drizzle, `src/modules/jobs/schema.ts`). The ticket and the job are separate rows: the tracker changes the first, the worker changes the second.
 
-- `work_items`: `id` uuid primary key default `gen_random_uuid()`; `source`, `external_id`, `identifier`, `title`, `body`, `url` all text not null. Unique on (`source`, `external_id`).
+- `work_items`: `id` uuid primary key default `gen_random_uuid()`; `source`, `tracker_id`, `ticket_key`, `title`, `body`, `url` all text not null. Unique on (`source`, `tracker_id`).
 - `jobs`: `id` uuid primary key default `gen_random_uuid()`; `work_item_id` uuid not null references `work_items` (unique: one job per ticket); `state` text not null; `attempt` integer not null default 0; `max_attempts` integer not null; `next_run_at` timestamptz null. Index on `state`.
 - `job_events`: `id` uuid primary key; `job_id` uuid not null references `jobs`; `from_state` text null; `to_state` text not null; `at` timestamptz not null; `failure_kind` text null; `failure_reason` text null. CHECK: `failure_kind` and `failure_reason` are both null or both set.
 - `Job.workItem` is built by joining `jobs` to `work_items`. `moveJob` locks only the `jobs` row.
@@ -24,7 +24,7 @@ Tables (Drizzle, `src/modules/jobs/schema.ts`). The ticket and the job are separ
 ## 2. Invariants
 
 1. Only the moves listed in `canTransition` are legal; a move to the same state is never legal.
-2. `source` + `externalId` is unique across work items, and each work item has at most one job: a ticket never gets two jobs.
+2. `source` + `trackerId` is unique across work items, and each work item has at most one job: a ticket never gets two jobs.
 3. A state change and its `JobEvent` are written in one transaction, or neither is. A move whose update matches no row writes no event and throws.
 4. `attempt` never exceeds `maxAttempts`.
 5. A `setup` failure is never retried.

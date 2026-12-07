@@ -12,7 +12,7 @@ The record of a ticket we are working on, and the rules for how it moves through
 
 ## Tables owned
 
-- `work_items`: the ticket as the tracker reports it. Unique on `source` + `external_id`.
+- `work_items`: the ticket as the tracker reports it. Unique on `source` + `tracker_id`.
 - `jobs`: our effort on one work item. `work_item_id` is unique.
 - `job_events`: append-only log of every state change. Runs are derived from it ([ADR 0007](../../../docs/adr/0007-runs-derived-from-job-events.md)).
 
