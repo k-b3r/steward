@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, asc, eq, isNull, lte, or } from 'drizzle-orm'
 import type { Db } from '../../platform/db'
 import { checkMove } from './move-rules'
 import { toJob } from './row-mapper'
@@ -69,24 +69,58 @@ export function moveJob(db: Db, id: string, move: Move, now: Date): Promise<Job>
     // `of: jobs` locks only the job row: the work item is not ours to hold.
     const [row] = await selectJobRows(tx).where(eq(jobs.id, id)).for('update', { of: jobs })
     if (!row) throw new Error(`no job ${id}`)
+    return applyMove(tx, toJob(row), move, now)
+  })
+}
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
+
+/** Checks the move, then writes the new state and its event. The caller holds the job's row lock. */
+async function applyMove(tx: Tx, job: Job, move: Move, now: Date): Promise<Job> {
+  checkMove(job, move)
+
+  const updated = await tx
+    .update(jobs)
+    .set({ state: move.to, attempt: move.attempt, nextRunAt: move.nextRunAt })
+    .where(and(eq(jobs.id, job.id), eq(jobs.state, job.state)))
+    .returning({ id: jobs.id })
+  if (updated.length !== 1) throw new Error(`move ${job.state} -> ${move.to} matched no job row for ${job.id}`)
+
+  await tx.insert(jobEvents).values({
+    jobId: job.id,
+    fromState: job.state,
+    toState: move.to,
+    at: now,
+    failureKind: move.failure?.kind ?? null,
+    failureReason: move.failure?.reason ?? null,
+  })
+  return { ...job, state: move.to, attempt: move.attempt, nextRunAt: move.nextRunAt }
+}
+
+/**
+ * Picks the next job to run and moves it to `running`, in one transaction, so a worker never
+ * sees a job another worker already took.
+ *
+ * Due means `state` is `queued` and `nextRunAt` is null or not after `now`. Among due jobs, the
+ * one with the oldest `created_at` wins, so a retried job keeps its original place once its
+ * backoff has passed. The row is locked with `FOR UPDATE SKIP LOCKED`: two concurrent calls
+ * never wait on each other and never return the same job, and one of them gets the next due job
+ * or null.
+ *
+ * The move is `queued -> running` with `attempt` unchanged, no failure and no `nextRunAt`,
+ * written and logged like any other move (`moveJob`).
+ *
+ * Returns the job as stored after the move, or null when no job is due.
+ */
+export function claimNextJob(db: Db, now: Date): Promise<Job | null> {
+  return db.transaction(async (tx) => {
+    const [row] = await selectJobRows(tx)
+      .where(and(eq(jobs.state, 'queued'), or(isNull(jobs.nextRunAt), lte(jobs.nextRunAt, now))))
+      .orderBy(asc(jobs.createdAt), asc(jobs.id))
+      .limit(1)
+      .for('update', { of: jobs, skipLocked: true })
+    if (!row) return null
     const job = toJob(row)
-    checkMove(job, move)
-
-    const updated = await tx
-      .update(jobs)
-      .set({ state: move.to, attempt: move.attempt, nextRunAt: move.nextRunAt })
-      .where(and(eq(jobs.id, id), eq(jobs.state, job.state)))
-      .returning({ id: jobs.id })
-    if (updated.length !== 1) throw new Error(`move ${job.state} -> ${move.to} matched no job row for ${id}`)
-
-    await tx.insert(jobEvents).values({
-      jobId: id,
-      fromState: job.state,
-      toState: move.to,
-      at: now,
-      failureKind: move.failure?.kind ?? null,
-      failureReason: move.failure?.reason ?? null,
-    })
-    return { ...job, state: move.to, attempt: move.attempt, nextRunAt: move.nextRunAt }
+    return applyMove(tx, job, { to: 'running', attempt: job.attempt, nextRunAt: null }, now)
   })
 }

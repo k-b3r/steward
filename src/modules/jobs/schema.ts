@@ -32,6 +32,8 @@ export const jobs = pgTable(
     attempt: integer('attempt').notNull().default(0),
     maxAttempts: integer('max_attempts').notNull(),
     nextRunAt: timestamp('next_run_at', { withTimezone: true }),
+    // When the job was created. It sets the order jobs are picked up in, and is never changed.
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index().on(t.state)],
 )
