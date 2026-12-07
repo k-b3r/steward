@@ -4,8 +4,8 @@ import { toJob, type JobRow } from './row-mapper'
 const ROW: JobRow = {
   id: 'job-1',
   source: 'linear',
-  externalId: 'ext-1',
-  identifier: 'TST-1',
+  trackerId: 'ext-1',
+  ticketKey: 'TST-1',
   title: 'Add pagination',
   body: 'Body',
   url: 'https://example.com/TST-1',

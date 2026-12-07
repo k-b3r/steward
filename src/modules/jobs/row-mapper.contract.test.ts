@@ -5,8 +5,8 @@ import type { JobState } from './types'
 const row: JobRow = {
   id: 'job-1',
   source: 'linear',
-  externalId: 'ext-1',
-  identifier: 'TST-1',
+  trackerId: 'ext-1',
+  ticketKey: 'TST-1',
   title: 'A title',
   body: 'A body',
   url: 'https://example.com/TST-1',
@@ -22,8 +22,8 @@ describe('toJob', () => {
       id: 'job-1',
       workItem: {
         source: 'linear',
-        externalId: 'ext-1',
-        identifier: 'TST-1',
+        trackerId: 'ext-1',
+        ticketKey: 'TST-1',
         title: 'A title',
         body: 'A body',
         url: 'https://example.com/TST-1',

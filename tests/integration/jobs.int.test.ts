@@ -9,8 +9,8 @@ import { openCleanTestDb } from './test-db'
 const NOW = new Date('2026-11-21T09:00:00Z')
 const WORK_ITEM: WorkItem = {
   source: 'linear',
-  externalId: 'ext-1',
-  identifier: 'TST-1',
+  trackerId: 'ext-1',
+  ticketKey: 'TST-1',
   title: 'Add pagination',
   body: 'Body',
   url: 'https://example.com/TST-1',
@@ -52,7 +52,7 @@ describe('createJob', () => {
 
 describe('getJob', () => {
   it('getJob returns the stored job with its work item', async () => {
-    const created = await createJob(db, { ...WORK_ITEM, externalId: 'ext-get' }, 3, NOW)
+    const created = await createJob(db, { ...WORK_ITEM, trackerId: 'ext-get' }, 3, NOW)
 
     expect(await getJob(db, created!.id)).toEqual(created)
   })
@@ -65,7 +65,7 @@ describe('getJob', () => {
 let nextTicket = 0
 async function newJob(maxAttempts = 3): Promise<Job> {
   nextTicket += 1
-  const job = await createJob(db, { ...WORK_ITEM, externalId: `ext-move-${nextTicket}` }, maxAttempts, NOW)
+  const job = await createJob(db, { ...WORK_ITEM, trackerId: `ext-move-${nextTicket}` }, maxAttempts, NOW)
   return job!
 }
 

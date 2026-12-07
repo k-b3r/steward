@@ -10,7 +10,7 @@ import type { Job, Move, WorkItem } from './types'
  * (`from` null, `to` queued), in one transaction. `id` comes from the database.
  *
  * Returns null, and writes no work item, job or event, when a work item with the same `source`
- * and `externalId` already exists.
+ * and `trackerId` already exists.
  */
 export function createJob(db: Db, workItem: WorkItem, maxAttempts: number, now: Date): Promise<Job | null> {
   return db.transaction(async (tx) => {
@@ -30,8 +30,8 @@ function selectJobRows(db: Pick<Db, 'select'>) {
     .select({
       id: jobs.id,
       source: workItems.source,
-      externalId: workItems.externalId,
-      identifier: workItems.identifier,
+      trackerId: workItems.trackerId,
+      ticketKey: workItems.ticketKey,
       title: workItems.title,
       body: workItems.body,
       url: workItems.url,

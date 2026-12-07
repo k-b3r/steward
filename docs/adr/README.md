@@ -12,3 +12,4 @@ One short file per hard-to-reverse decision. An ADR is never rewritten: a change
 | [0006](0006-manual-retry-resets-attempt.md)  | A manual retry resets attempt to 0                   | accepted |
 | [0007](0007-runs-derived-from-job-events.md) | No runs table, runs are derived from job events      | accepted |
 | [0008](0008-flat-module-layout.md)           | Modules start flat, no domain folder yet             | accepted |
+| [0009](0009-name-ids-by-owner.md)            | Name ids after who owns them                         | accepted |

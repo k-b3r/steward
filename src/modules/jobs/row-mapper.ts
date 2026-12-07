@@ -16,8 +16,8 @@ function isSource(value: string): value is Source {
 export type JobRow = {
   id: string
   source: string
-  externalId: string
-  identifier: string
+  trackerId: string
+  ticketKey: string
   title: string
   body: string
   url: string
@@ -41,8 +41,8 @@ export function toJob(row: JobRow): Job {
     id: row.id,
     workItem: {
       source: row.source,
-      externalId: row.externalId,
-      identifier: row.identifier,
+      trackerId: row.trackerId,
+      ticketKey: row.ticketKey,
       title: row.title,
       body: row.body,
       url: row.url,

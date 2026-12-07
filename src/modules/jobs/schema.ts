@@ -5,15 +5,18 @@ import { sql } from 'drizzle-orm'
 export const workItems = pgTable(
   'work_items',
   {
+    // Our own key. `jobs.work_item_id` points here.
     id: uuid('id').primaryKey().defaultRandom(),
     source: text('source').notNull(),
-    externalId: text('external_id').notNull(),
-    identifier: text('identifier').notNull(),
+    // The tracker's permanent id for the ticket (Linear's uuid). Unique with `source`.
+    trackerId: text('tracker_id').notNull(),
+    // The human label (`TST-12`), shown to people. It can change, so never match on it.
+    ticketKey: text('ticket_key').notNull(),
     title: text('title').notNull(),
     body: text('body').notNull(),
     url: text('url').notNull(),
   },
-  (t) => [unique().on(t.source, t.externalId)],
+  (t) => [unique().on(t.source, t.trackerId)],
 )
 
 /** Our effort on one work item. The worker changes these rows. */
