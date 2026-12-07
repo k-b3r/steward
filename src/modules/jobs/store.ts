@@ -69,24 +69,30 @@ export function moveJob(db: Db, id: string, move: Move, now: Date): Promise<Job>
     // `of: jobs` locks only the job row: the work item is not ours to hold.
     const [row] = await selectJobRows(tx).where(eq(jobs.id, id)).for('update', { of: jobs })
     if (!row) throw new Error(`no job ${id}`)
-    const job = toJob(row)
-    checkMove(job, move)
-
-    const updated = await tx
-      .update(jobs)
-      .set({ state: move.to, attempt: move.attempt, nextRunAt: move.nextRunAt })
-      .where(and(eq(jobs.id, id), eq(jobs.state, job.state)))
-      .returning({ id: jobs.id })
-    if (updated.length !== 1) throw new Error(`move ${job.state} -> ${move.to} matched no job row for ${id}`)
-
-    await tx.insert(jobEvents).values({
-      jobId: id,
-      fromState: job.state,
-      toState: move.to,
-      at: now,
-      failureKind: move.failure?.kind ?? null,
-      failureReason: move.failure?.reason ?? null,
-    })
-    return { ...job, state: move.to, attempt: move.attempt, nextRunAt: move.nextRunAt }
+    return applyMove(tx, toJob(row), move, now)
   })
+}
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
+
+/** Checks the move, then writes the new state and its event. The caller holds the job's row lock. */
+async function applyMove(tx: Tx, job: Job, move: Move, now: Date): Promise<Job> {
+  checkMove(job, move)
+
+  const updated = await tx
+    .update(jobs)
+    .set({ state: move.to, attempt: move.attempt, nextRunAt: move.nextRunAt })
+    .where(and(eq(jobs.id, job.id), eq(jobs.state, job.state)))
+    .returning({ id: jobs.id })
+  if (updated.length !== 1) throw new Error(`move ${job.state} -> ${move.to} matched no job row for ${job.id}`)
+
+  await tx.insert(jobEvents).values({
+    jobId: job.id,
+    fromState: job.state,
+    toState: move.to,
+    at: now,
+    failureKind: move.failure?.kind ?? null,
+    failureReason: move.failure?.reason ?? null,
+  })
+  return { ...job, state: move.to, attempt: move.attempt, nextRunAt: move.nextRunAt }
 }
