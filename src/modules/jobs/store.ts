@@ -6,22 +6,41 @@ import { jobEvents, jobs, workItems } from './schema'
 import type { Job, Move, WorkItem } from './types'
 
 /**
- * Inserts the work item (a new `work_items` row), then a job in state `queued` with `attempt` 0 and `nextRunAt` null, and its first event
- * (`from` null, `to` queued), in one transaction. `id` comes from the database.
+ * Gives a ticket its job: finds or inserts the work item, then inserts a job in state `queued`
+ * with `attempt` 0 and `nextRunAt` null, and its first event (`from` null, `to` queued), in one
+ * transaction. `id` comes from the database.
  *
- * Returns null, and writes no work item, job or event, when a work item with the same `source`
- * and `trackerId` already exists.
+ * A work item that already exists (same `source` and `trackerId`) is reused as stored: its
+ * fields are not updated from `workItem`. This covers a work item that has no job yet.
+ *
+ * Returns null, and writes no job and no event, when that work item already has a job. Two
+ * concurrent calls on one ticket give exactly one job and one null.
  */
 export function createJob(db: Db, workItem: WorkItem, maxAttempts: number, now: Date): Promise<Job | null> {
   return db.transaction(async (tx) => {
-    const [item] = await tx.insert(workItems).values(workItem).onConflictDoNothing().returning()
-    if (!item) return null
-    const [job] = await tx.insert(jobs).values({ workItemId: item.id, state: 'queued', maxAttempts }).returning()
-    if (!job) throw new Error('job insert returned no row')
+    const item = await findOrInsertWorkItem(tx, workItem)
+    const [job] = await tx
+      .insert(jobs)
+      .values({ workItemId: item.id, state: 'queued', maxAttempts })
+      .onConflictDoNothing({ target: jobs.workItemId })
+      .returning()
+    if (!job) return null
     await tx.insert(jobEvents).values({ jobId: job.id, fromState: null, toState: 'queued', at: now })
     // Both rows have an `id`; the job's comes last so it wins, as `Job.id` is the job's.
     return toJob({ ...item, ...job })
   })
+}
+
+/** A concurrent insert of the same ticket makes `DO NOTHING` return no row, so read the winner's. */
+async function findOrInsertWorkItem(tx: Tx, workItem: WorkItem) {
+  const [inserted] = await tx.insert(workItems).values(workItem).onConflictDoNothing().returning()
+  if (inserted) return inserted
+  const [existing] = await tx
+    .select()
+    .from(workItems)
+    .where(and(eq(workItems.source, workItem.source), eq(workItems.trackerId, workItem.trackerId)))
+  if (!existing) throw new Error(`work item ${workItem.source}/${workItem.trackerId} vanished during createJob`)
+  return existing
 }
 
 /** The job columns joined to their work item, in the flat shape `toJob` takes. */

@@ -50,6 +50,47 @@ describe('createJob', () => {
   })
 })
 
+describe('createJob for a work item that exists without a job', () => {
+  it('createJob gives the ticket its job and keeps the stored work item unchanged', async () => {
+    const [stored] = await db
+      .insert(workItems)
+      .values({ ...WORK_ITEM, trackerId: 'ext-orphan', title: 'Title as first stored' })
+      .returning()
+
+    const job = await createJob(db, { ...WORK_ITEM, trackerId: 'ext-orphan', title: 'Title from a later poll' }, 3, NOW)
+
+    expect(job).toMatchObject({ state: 'queued', attempt: 0, workItem: { title: 'Title as first stored' } })
+    expect(await db.select({ n: count() }).from(workItems).where(eq(workItems.id, stored!.id))).toEqual([{ n: 1 }])
+    expect(await db.select().from(jobs).where(eq(jobs.workItemId, stored!.id))).toHaveLength(1)
+    const events = await db.select().from(jobEvents).where(eq(jobEvents.jobId, job!.id))
+    expect(events).toEqual([expect.objectContaining({ fromState: null, toState: 'queued', at: NOW })])
+  })
+
+  it('createJob returns null for a second call on that ticket and adds no second job', async () => {
+    const item = { ...WORK_ITEM, trackerId: 'ext-orphan-twice' }
+    await db.insert(workItems).values(item)
+    await createJob(db, item, 3, NOW)
+
+    expect(await createJob(db, item, 3, NOW)).toBeNull()
+
+    const stored = await db.select().from(workItems).where(eq(workItems.trackerId, item.trackerId))
+    expect(await db.select().from(jobs).where(eq(jobs.workItemId, stored[0]!.id))).toHaveLength(1)
+  })
+
+  it('createJob gives exactly one job when two calls race on a ticket that has a work item and no job', async () => {
+    const item = { ...WORK_ITEM, trackerId: 'ext-orphan-race' }
+    await db.insert(workItems).values(item)
+
+    const results = await Promise.all([createJob(db, item, 3, NOW), createJob(db, item, 3, NOW)])
+
+    expect(results.filter((r) => r !== null)).toHaveLength(1)
+    const stored = await db.select().from(workItems).where(eq(workItems.trackerId, item.trackerId))
+    const rows = await db.select().from(jobs).where(eq(jobs.workItemId, stored[0]!.id))
+    expect(rows).toHaveLength(1)
+    expect(await db.select().from(jobEvents).where(eq(jobEvents.jobId, rows[0]!.id))).toHaveLength(1)
+  })
+})
+
 describe('getJob', () => {
   it('getJob returns the stored job with its work item', async () => {
     const created = await createJob(db, { ...WORK_ITEM, trackerId: 'ext-get' }, 3, NOW)
