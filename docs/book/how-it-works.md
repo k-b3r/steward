@@ -1,0 +1,30 @@
+# How it works
+
+This chapter follows one ticket, for example `TST-12`, from start to end. Parts marked **not built yet** are planned. Everything else exists today.
+
+## The journey of a ticket
+
+1. **Intake** _(not built yet)_. Steward reads the tracker and finds a ticket assigned to you. It turns the ticket into a **work item**.
+2. **Create a job** _(built)_. `createJob` stores the work item and a new **job** in the state `queued`. It also writes the first **event**. If the ticket already has a job, nothing new is made.
+3. **Claim** _(built)_. A worker calls `claimNextJob`. It picks the oldest job that is due and moves it to `running`. Two workers never get the same job.
+4. **Run** _(not built yet)_. The worker prepares a clean copy of the repository and starts the coding agent in a container. The container has no credentials.
+5. **Result** _(partly built)_. The worker moves the job to its next state with `moveJob`:
+   - Success: `done`.
+   - A failure that may pass on a second try (the machine ran out of memory): back to `queued`, to wait, with a later start time.
+   - A failure that will not pass (bad configuration), or no tries left: `failed`.
+6. **Validate, push, pull request** _(not built yet)_. Steward checks the agent's work, pushes it, and opens a draft pull request. The pull request is where a person takes over.
+
+## Who decides what
+
+| Decision                                          | Made by                                          |
+| ------------------------------------------------- | ------------------------------------------------ |
+| Is this move between states allowed?              | `canTransition` and `checkMove`, plain functions |
+| Should a failed attempt be tried again, and when? | `decideRetry`, a plain function                  |
+| Which job runs next?                              | `claimNextJob`, a database query                 |
+| Can two workers take one job?                     | No: the database lock stops it                   |
+
+Each answer comes from code you can read and test. See [The jobs module](jobs-module.md).
+
+## What a person still does
+
+Steward opens a **draft** pull request. A person reads it and marks it ready. Steward never merges a pull request.

@@ -1,0 +1,41 @@
+# Glossary
+
+**ADR.** Architecture decision record. A short file that records one hard-to-reverse decision. It is never rewritten. A changed decision gets a new ADR that supersedes the old one.
+
+**Agent.** The coding tool (a language model with tools) that does the ticket's coding work inside a container.
+
+**Attempt.** One failed try, counted on the job. It resets on a manual retry.
+
+**Claim.** Taking the next due job and moving it to `running`, safely, so no other worker takes it.
+
+**Contract test.** A test written from a function's stub and doc comment alone, before the code exists. It is never edited afterwards.
+
+**Draft pull request.** A pull request marked not ready. Steward opens these. A person marks them ready.
+
+**Event.** One row in the append-only log of state changes.
+
+**Failure kind.** `infra`, `agent` or `setup`. It decides whether a retry is allowed.
+
+**Instance.** One full copy of steward for one account, with its own configuration and database.
+
+**Integration test.** A test against a real Postgres. Unit tests use plain data and no database.
+
+**Job.** Our effort on one work item. It has a state and an attempt count.
+
+**Module.** One feature folder under `src/modules/`, with a public entry point.
+
+**Move.** A requested state change for a job, with its new `attempt`, `nextRunAt` and failure.
+
+**Pure function.** A function that takes data and returns data, with no clock, network or database.
+
+**Run.** One execution of a job. It is derived from events, with no table of its own.
+
+**Shell.** The thin code that reads and writes, and calls the pure decisions.
+
+**Spike.** A throwaway build, made to find out what a plan got wrong. It is deleted afterwards.
+
+**Tracker.** The tool where tickets live. Today Linear.
+
+**Work item.** A ticket as the tracker reports it, stored in our database.
+
+**Worker.** The process that claims jobs and runs them. Not built yet.
