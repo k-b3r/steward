@@ -1,5 +1,14 @@
 # Working on steward
 
+## Read this book
+
+```sh
+pnpm docs:dev       # serves the book at http://localhost:5173, updating as files change
+pnpm docs:build     # builds it, and fails on a broken link
+```
+
+The site is built with VitePress. Its sidebar is in `docs/.vitepress/config.mjs`, so a new chapter is added there and in `SUMMARY.md`. Decision records appear by themselves.
+
 ## Run the checks
 
 ```sh
