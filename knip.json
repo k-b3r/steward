@@ -4,8 +4,6 @@
   "project": ["src/**/*.ts", "tests/**/*.ts"],
   "ignoreIssues": {
     "src/modules/jobs/index.ts": ["exports", "types"],
-    "src/modules/jobs/types.ts": ["types"],
-    "src/modules/runner/index.ts": ["files", "exports", "types"],
-    "src/platform/delay.ts": ["exports", "types"]
+    "src/modules/jobs/types.ts": ["types"]
   }
 }
