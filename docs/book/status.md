@@ -10,7 +10,7 @@ Last updated: 2026-12-26.
 | `jobs` module: create, read, move and claim jobs, retry decisions | Done, merged into `dev` |
 | Database tables and three migrations                              | Done                    |
 | 120 unit tests and 25 integration tests                           | Passing                 |
-| 11 decision records                                               | Written                 |
+| 12 decision records                                               | Written                 |
 | Fake runner, delay, and the moves for a finished run              | Done                    |
 | Worker loop with the fake runner                                  | Done                    |
 
@@ -43,3 +43,4 @@ Last updated: 2026-12-26.
 - Whether the failure classifier uses plain rules only, or also a model for unclear cases (Jev was noted as an option).
 - Where each run's working copy lives. The leading idea is a fresh local clone per run, with the pushed branch as the truth for the code, and the database as the truth for the job.
 - How two accounts (work and personal) are kept apart. The leading idea is one instance per account, with separate config, database and credentials.
+- Which kind of model key is used (API key or subscription token) is not decided.
