@@ -25,6 +25,7 @@ Last updated: 2026-12-26.
 | Reconciler          | After a crash, fail jobs stuck in `running` and clean up. |
 | Pull request states | Open pull request, in review, merged.                     |
 | API and dashboard   | Read and act on jobs.                                     |
+| Review helper       | Answer the reviewer's questions about a pull request.     |
 
 ## Known gaps
 
