@@ -28,6 +28,8 @@
 
 **Pure function.** A function that takes data and returns data, with no clock, network or database.
 
+**Runner.** The module that does the work of one job and reports success or a failure kind. Only a fake exists today.
+
 **Run.** One execution of a job. It is derived from events, with no table of its own.
 
 **Shell.** The thin code that reads and writes, and calls the pure decisions.

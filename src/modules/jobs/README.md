@@ -19,7 +19,7 @@ The record of a ticket we are working on, and the rules for how it moves through
 
 ## Public API (`index.ts`)
 
-- Functions: `createJob`, `getJob`, `moveJob`, `claimNextJob`, `decideRetry`, `canTransition`.
+- Functions: `createJob`, `getJob`, `moveJob`, `claimNextJob`, `successMove`, `failureMove`, `decideRetry`, `canTransition`.
 - Types: `Job`, `WorkItem`, `JobState`, `Source`, `FailureKind`, `FailureRecord`, `JobEvent`, `Move`, `RetryDecision`.
 
 ## Layers

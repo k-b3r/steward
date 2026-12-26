@@ -38,3 +38,5 @@ Each answer comes from code you can read and test. See [The jobs module](jobs-mo
 ## What a person still does
 
 Steward opens a **draft** pull request. A person reads it and marks it ready. Steward never merges a pull request.
+
+While reviewing, the person can ask an agent questions about the change _(not built yet, [issue #79](https://github.com/k-b3r/steward/issues/79))_. It answers, then recommends fixes or next steps when it can. It changes nothing itself; the person decides.

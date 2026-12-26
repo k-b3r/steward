@@ -16,14 +16,16 @@ Last updated: 2026-12-26.
 
 ## Not built yet
 
-| Part                | What it will do                                           |
-| ------------------- | --------------------------------------------------------- |
-| Intake              | Read tickets from Linear and call `createJob`.            |
-| Failure classifier  | Turn an error into `infra`, `agent` or `setup`.           |
-| Real agent runner   | A fresh clone, a sandboxed container, no credentials.     |
-| Reconciler          | After a crash, fail jobs stuck in `running` and clean up. |
-| Pull request states | Open pull request, in review, merged.                     |
-| API and dashboard   | Read and act on jobs.                                     |
+| Part                | What it will do                                              |
+| ------------------- | ------------------------------------------------------------ |
+| Intake              | Read tickets from Linear and call `createJob`.               |
+| Linear writes       | Write back to Linear. See the gaps below.                    |
+| Failure classifier  | Turn an error into `infra`, `agent` or `setup`.              |
+| Real agent runner   | A fresh clone, a sandboxed container, no credentials.        |
+| Reconciler          | After a crash, fail jobs stuck in `running` and clean up.    |
+| Pull request states | Open pull request, in review, merged.                        |
+| API and dashboard   | Read and act on jobs.                                        |
+| Review helper       | Answer questions about a pull request, then recommend fixes. |
 
 ## Known gaps
 
@@ -31,6 +33,9 @@ Last updated: 2026-12-26.
 - No test proves the rollback when a failure happens after the update inside `moveJob`.
 - A work item that already exists is reused as stored. Refreshing work items from the tracker is a separate feature.
 - With several workers, a late result could land on a newer run of the same job ([issue #74](https://github.com/k-b3r/steward/issues/74)). One worker is safe.
+
+- The old steward had a pull request (#55) for writing to Linear. It was closed, not merged. [Issue #77](https://github.com/k-b3r/steward/issues/77) records two Linear-write gaps that the rebuild must cover. Nothing of this is built here.
+- The worker runs only the fake runner, and there is no command to add a job, so the loop cannot yet do real work.
 
 ## Next
 
