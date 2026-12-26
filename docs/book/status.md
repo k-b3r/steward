@@ -30,7 +30,7 @@ Last updated: 2026-12-26.
 - A worker that crashes after claiming a job leaves it in `running`. The reconciler closes this gap.
 - No test proves the rollback when a failure happens after the update inside `moveJob`.
 - A work item that already exists is reused as stored. Refreshing work items from the tracker is a separate feature.
-- The knip configuration still ignores the unused public exports of `jobs`. The worker will use them, and the ignore goes then.
+- The knip configuration still ignores the unused public exports of `jobs`, `runner` and `delay`. The worker will use them, and the ignore goes then.
 
 ## Next
 
