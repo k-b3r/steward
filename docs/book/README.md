@@ -1,0 +1,26 @@
+# Steward
+
+Steward is a tool that turns tracker tickets into draft pull requests. It runs on one Linux machine, for one person.
+
+A ticket arrives from a tracker (Linear). Steward makes a **job** for it. A coding agent works on the job inside a sandbox. Steward checks the result, pushes it, and opens a draft pull request. A person reviews the pull request.
+
+The control code is plain TypeScript. No language model decides anything in the control loop. A model runs only inside the agent, doing the coding work.
+
+## Status
+
+Steward is being rebuilt, one module at a time, so that every part is understood. Today one module exists: **jobs**. It stores jobs and moves them through their states. Nothing runs an agent yet. See [Status and roadmap](status.md).
+
+## How to read this book
+
+| If you want to know                      | Read                                        |
+| ---------------------------------------- | ------------------------------------------- |
+| What happens to a ticket, start to end   | [How it works](how-it-works.md)             |
+| What a job, a work item and an event are | [Concepts](concepts.md)                     |
+| What the code does today                 | [The jobs module](jobs-module.md)           |
+| Why the code is laid out this way        | [Architecture](architecture.md)             |
+| How to run the tests and ship a change   | [Working on steward](working-on-steward.md) |
+| What is built and what is next           | [Status and roadmap](status.md)             |
+| What a word means                        | [Glossary](glossary.md)                     |
+| Why a decision was made                  | [Decision records](../adr/README.md)        |
+
+This book is kept current. A change that alters behavior, a module or a decision updates the matching page in the same pull request.
