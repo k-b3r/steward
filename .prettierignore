@@ -9,3 +9,5 @@ SESSION_RESUME.md
 TODOS.md
 TRACKER_OUTBOX.md
 drizzle/
+docs/.vitepress/cache/
+docs/.vitepress/dist/
