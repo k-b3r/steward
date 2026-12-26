@@ -16,16 +16,16 @@ Last updated: 2026-12-26.
 
 ## Not built yet
 
-| Part                | What it will do                                           |
-| ------------------- | --------------------------------------------------------- |
-| Intake              | Read tickets from Linear and call `createJob`.            |
-| Linear writes       | Write back to Linear. See the gaps below.                 |
-| Failure classifier  | Turn an error into `infra`, `agent` or `setup`.           |
-| Real agent runner   | A fresh clone, a sandboxed container, no credentials.     |
-| Reconciler          | After a crash, fail jobs stuck in `running` and clean up. |
-| Pull request states | Open pull request, in review, merged.                     |
-| API and dashboard   | Read and act on jobs.                                     |
-| Review helper       | Answer the reviewer's questions about a pull request.     |
+| Part                | What it will do                                              |
+| ------------------- | ------------------------------------------------------------ |
+| Intake              | Read tickets from Linear and call `createJob`.               |
+| Linear writes       | Write back to Linear. See the gaps below.                    |
+| Failure classifier  | Turn an error into `infra`, `agent` or `setup`.              |
+| Real agent runner   | A fresh clone, a sandboxed container, no credentials.        |
+| Reconciler          | After a crash, fail jobs stuck in `running` and clean up.    |
+| Pull request states | Open pull request, in review, merged.                        |
+| API and dashboard   | Read and act on jobs.                                        |
+| Review helper       | Answer questions about a pull request, then recommend fixes. |
 
 ## Known gaps
 
