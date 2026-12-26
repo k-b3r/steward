@@ -10,5 +10,7 @@ export type Db = NodePgDatabase
  */
 export function createDb(url: string): { db: Db; close: () => Promise<void> } {
   const pool = new pg.Pool({ connectionString: url })
+  // An idle connection the server drops is emitted here; unhandled, it would end the process.
+  pool.on('error', (error) => process.stderr.write(`database connection lost: ${error.message}\n`))
   return { db: drizzle(pool), close: () => pool.end() }
 }

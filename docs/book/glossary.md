@@ -38,4 +38,4 @@
 
 **Work item.** A ticket as the tracker reports it, stored in our database.
 
-**Worker.** The process that claims jobs and runs them. Not built yet.
+**Worker.** The process that claims jobs, runs them and records the result.

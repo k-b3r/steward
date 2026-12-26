@@ -19,7 +19,7 @@ src/
     jobs/         jobs, their states and tables (lowest tier)
     runner/       does the work of one job (fake only so far)
   platform/       shared plumbing with no business rules (db.ts, delay.ts)
-  workers/        entry points that wire things together (none yet)
+  workers/        entry points that wire things together (worker/)
 drizzle/          generated database migrations
 tests/integration real-database tests
 docs/
@@ -59,4 +59,4 @@ Each id says who owns it: `id` is ours, `trackerId` is the tracker's, and `ticke
 
 TypeScript (strict, ESM), Node 22, pnpm, Drizzle with Postgres, and Vitest. ESLint, dependency-cruiser and knip check the structure.
 
-Not chosen yet: the API framework (the earlier version used Hono). There is no Redis and no job-queue library, because the queue is a Postgres query (`claimNextJob`). That is not a recorded decision yet, so it may get an ADR when the worker is built.
+Not chosen yet: the API framework (the earlier version used Hono). There is no Redis and no job-queue library: the queue is a Postgres query ([ADR 0011](../adr/0011-postgres-is-the-queue.md)).

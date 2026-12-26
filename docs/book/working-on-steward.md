@@ -32,6 +32,14 @@ TEST_DATABASE_URL=postgres://$USER@127.0.0.1:55432/steward_test pnpm test:integr
 
 `/tmp` is emptied on reboot, so run the first three commands again after a restart. On Ubuntu the programs are in `/usr/lib/postgresql/<version>/bin`.
 
+## Run the worker
+
+```sh
+DATABASE_URL=postgres://... pnpm worker
+```
+
+It needs a database that already has the migrations. It runs the **fake** runner, which marks every job `done` without doing work. There is no command to add a job yet; that arrives with intake. Ctrl-C stops it after the job in hand.
+
 ## Change the database
 
 1. Edit `src/modules/<module>/schema.ts`.
