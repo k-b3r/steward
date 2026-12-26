@@ -16,6 +16,8 @@ export default withMermaid({
   title: 'Steward',
   description: 'Tracker tickets to draft pull requests',
   srcExclude: ['spikes/**', 'book/SUMMARY.md'],
+  // Mermaid pulls in CommonJS packages (dayjs); without pre-bundling, the dev server shows a blank page.
+  vite: { optimizeDeps: { include: ['mermaid'] } },
   themeConfig: {
     search: { provider: 'local' },
     sidebar: [
