@@ -64,6 +64,10 @@ A failure has a **kind** and a **reason**.
 | `agent` | The agent ran but its result is not usable.           | No, not by backoff. A later feature handles it. |
 | `setup` | Bad configuration or credentials.                     | Never.                                          |
 
+## Runner
+
+The **runner** does the work of one job and answers with success, or a failure kind and reason ([ADR 0010](../adr/0010-runner-reports-failure-kind.md)). Today only a fake exists.
+
 ## Run
 
 A **run** is one execution of a job. There is no table for runs. A run starts at an event that moves the job to `running` and ends at the next event for that job. Its outcome and failure are on that next event ([ADR 0007](../adr/0007-runs-derived-from-job-events.md)).

@@ -1,6 +1,6 @@
 # Status and roadmap
 
-Last updated: 2026-12-17.
+Last updated: 2026-12-26.
 
 ## Built
 
@@ -9,20 +9,21 @@ Last updated: 2026-12-17.
 | Repository set up with shared lint, dependency and CI rules       | Done                    |
 | `jobs` module: create, read, move and claim jobs, retry decisions | Done, merged into `dev` |
 | Database tables and three migrations                              | Done                    |
-| 101 unit tests and 22 integration tests                           | Passing                 |
-| 9 decision records                                                | Written                 |
+| 113 unit tests and 22 integration tests                           | Passing                 |
+| 10 decision records                                               | Written                 |
+| Fake runner, delay, and the moves for a finished run              | Done                    |
 
 ## Not built yet
 
-| Part                | What it will do                                                                          |
-| ------------------- | ---------------------------------------------------------------------------------------- |
-| **Worker loop**     | Claim a job, run a fake agent, record the result. The first consumer of `jobs`. Next up. |
-| Intake              | Read tickets from Linear and call `createJob`.                                           |
-| Failure classifier  | Turn an error into `infra`, `agent` or `setup`.                                          |
-| Real agent runner   | A fresh clone, a sandboxed container, no credentials.                                    |
-| Reconciler          | After a crash, fail jobs stuck in `running` and clean up.                                |
-| Pull request states | Open pull request, in review, merged.                                                    |
-| API and dashboard   | Read and act on jobs.                                                                    |
+| Part                | What it will do                                                                         |
+| ------------------- | --------------------------------------------------------------------------------------- |
+| **Worker loop**     | Claim a job, run the fake runner, record the result. Its parts exist; the loop is next. |
+| Intake              | Read tickets from Linear and call `createJob`.                                          |
+| Failure classifier  | Turn an error into `infra`, `agent` or `setup`.                                         |
+| Real agent runner   | A fresh clone, a sandboxed container, no credentials.                                   |
+| Reconciler          | After a crash, fail jobs stuck in `running` and clean up.                               |
+| Pull request states | Open pull request, in review, merged.                                                   |
+| API and dashboard   | Read and act on jobs.                                                                   |
 
 ## Known gaps
 
