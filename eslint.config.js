@@ -21,5 +21,7 @@ export default [
     // Flat shape (fit check 1: one module, no module folders): list the pure files instead.
     // pureCorePaths: ['src/pricing.ts', 'src/parse.ts'],
   }),
+  // VitePress output, generated.
+  { ignores: ['docs/.vitepress/cache/**', 'docs/.vitepress/dist/**'] },
   // Repo-specific blocks (framework plugins, extra bans) go here.
 ]
