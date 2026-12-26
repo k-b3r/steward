@@ -7,7 +7,7 @@ This chapter follows one ticket, for example `TST-12`, from start to end. Parts 
 1. **Intake** _(not built yet)_. Steward reads the tracker and finds a ticket assigned to you. It turns the ticket into a **work item**.
 2. **Create a job** _(built)_. `createJob` stores the work item and a new **job** in the state `queued`. It also writes the first **event**. If the ticket already has a job, nothing new is made.
 3. **Claim** _(built)_. A worker calls `claimNextJob`. It picks the oldest job that is due and moves it to `running`. Two workers never get the same job.
-4. **Run** _(not built yet)_. The worker prepares a clean copy of the repository and starts the coding agent in a container. The container has no credentials.
+4. **Run** _(only a fake runner exists)_. The worker prepares a clean copy of the repository and starts the coding agent in a container. The container has no credentials.
 5. **Result** _(partly built)_. The worker moves the job to its next state with `moveJob`:
    - Success: `done`.
    - A failure that may pass on a second try (the machine ran out of memory): back to `queued`, to wait, with a later start time.

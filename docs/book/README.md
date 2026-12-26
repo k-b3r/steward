@@ -8,7 +8,7 @@ The control code is plain TypeScript. No language model decides anything in the 
 
 ## Status
 
-Steward is being rebuilt, one module at a time, so that every part is understood. Today one module exists: **jobs**. It stores jobs and moves them through their states. Nothing runs an agent yet. See [Status and roadmap](status.md).
+Steward is being rebuilt, one module at a time, so that every part is understood. Today two modules exist: **jobs**, which stores jobs and moves them through their states, and **runner**, which so far is only a fake. No worker runs them yet, and nothing runs a real agent. See [Status and roadmap](status.md).
 
 ## How to read this book
 

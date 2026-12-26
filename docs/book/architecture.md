@@ -16,8 +16,9 @@ Why this shape:
 ```text
 src/
   modules/        one folder per feature, each with index.ts
-    jobs/         the only module so far
-  platform/       shared plumbing with no business rules (db.ts)
+    jobs/         jobs, their states and tables (lowest tier)
+    runner/       does the work of one job (fake only so far)
+  platform/       shared plumbing with no business rules (db.ts, delay.ts)
   workers/        entry points that wire things together (none yet)
 drizzle/          generated database migrations
 tests/integration real-database tests
@@ -26,6 +27,8 @@ docs/
   adr/            decision records
   spikes/         records of how a feature was planned
 ```
+
+A module may import only modules in lower tiers: `runner` may use `jobs`, never the reverse.
 
 A module starts flat: `index.ts` and the files beside it. A layer folder such as `domain/` is added only when it earns its place, for example at about six pure files ([ADR 0008](../adr/0008-flat-module-layout.md)).
 

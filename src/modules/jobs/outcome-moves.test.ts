@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest'
+import { checkMove } from './move-rules'
+import { failureMove, successMove } from './outcome-moves'
+import type { FailureKind, Job } from './types'
+
+const NOW = new Date('2026-11-21T09:00:00Z')
+
+function running(attempt: number, maxAttempts = 3): Job {
+  return {
+    id: 'job-1',
+    workItem: {
+      source: 'linear',
+      trackerId: 'ext-1',
+      ticketKey: 'TST-1',
+      title: 'Add pagination',
+      body: 'Body',
+      url: 'https://example.com/TST-1',
+    },
+    state: 'running',
+    attempt,
+    maxAttempts,
+    nextRunAt: null,
+  }
+}
+
+const failure = (kind: FailureKind) => ({ kind, reason: 'boom' })
+
+describe('successMove', () => {
+  it('successMove goes to done and keeps the attempt', () => {
+    expect(successMove(running(1))).toEqual({ to: 'done', attempt: 1, nextRunAt: null })
+  })
+})
+
+describe('failureMove', () => {
+  it('failureMove requeues an infra failure with a backoff while attempts are left', () => {
+    expect(failureMove(running(0), failure('infra'), NOW)).toEqual({
+      to: 'queued',
+      attempt: 1,
+      nextRunAt: new Date('2026-11-21T09:00:30Z'),
+      failure: failure('infra'),
+    })
+  })
+
+  it('failureMove fails an infra failure on the last attempt', () => {
+    expect(failureMove(running(2), failure('infra'), NOW)).toEqual({
+      to: 'failed',
+      attempt: 3,
+      nextRunAt: null,
+      failure: failure('infra'),
+    })
+  })
+
+  it.each<FailureKind>(['agent', 'setup'])('failureMove fails a %s failure at once', (kind) => {
+    expect(failureMove(running(0), failure(kind), NOW)).toMatchObject({ to: 'failed', attempt: 1 })
+  })
+
+  it.each<[FailureKind, number]>([
+    ['infra', 0],
+    ['infra', 2],
+    ['agent', 0],
+    ['setup', 2],
+  ])('failureMove for a %s failure at attempt %i passes checkMove', (kind, attempt) => {
+    const job = running(attempt)
+    expect(() => checkMove(job, failureMove(job, failure(kind), NOW))).not.toThrow()
+  })
+})

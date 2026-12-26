@@ -1,17 +1,18 @@
 # The jobs module
 
-The jobs module lives in `src/modules/jobs/`. It is the only module built so far. It stores jobs and decides how they move.
+The jobs module lives in `src/modules/jobs/`. It stores jobs and decides how they move.
 
 ## What you can call
 
-| Function                                    | What it does                                                                                                                  |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `createJob(db, workItem, maxAttempts, now)` | Stores the ticket and a `queued` job and the first event, in one transaction. A ticket that already has a job returns `null`. |
-| `getJob(db, id)`                            | Returns a job with its work item, or `null`.                                                                                  |
-| `moveJob(db, id, move, now)`                | Moves one job to a new state and writes its event, in one transaction.                                                        |
-| `claimNextJob(db, now)`                     | Takes the next due job and moves it to `running`. Returns `null` when nothing is due.                                         |
-| `decideRetry(job, kind, now)`               | Says whether a failed attempt is retried, and when. Pure.                                                                     |
-| `canTransition(from, to)`                   | Says whether a state change is allowed. Pure.                                                                                 |
+| Function                                             | What it does                                                                                                                  |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `createJob(db, workItem, maxAttempts, now)`          | Stores the ticket and a `queued` job and the first event, in one transaction. A ticket that already has a job returns `null`. |
+| `getJob(db, id)`                                     | Returns a job with its work item, or `null`.                                                                                  |
+| `moveJob(db, id, move, now)`                         | Moves one job to a new state and writes its event, in one transaction.                                                        |
+| `claimNextJob(db, now)`                              | Takes the next due job and moves it to `running`. Returns `null` when nothing is due.                                         |
+| `decideRetry(job, kind, now)`                        | Says whether a failed attempt is retried, and when. Pure.                                                                     |
+| `successMove(job)`, `failureMove(job, failure, now)` | Build the `Move` for a finished run. Pure.                                                                                    |
+| `canTransition(from, to)`                            | Says whether a state change is allowed. Pure.                                                                                 |
 
 ## Pure code and the shell
 
@@ -19,12 +20,13 @@ Code that decides is separate from code that touches the database.
 
 **Pure files.** They take data and return data. They read no clock, make no network call and use no database. They are easy to test with plain values.
 
-| File              | Job                                                                            |
-| ----------------- | ------------------------------------------------------------------------------ |
-| `transitions.ts`  | The legal moves between states.                                                |
-| `retry-policy.ts` | The wait before a retry.                                                       |
-| `move-rules.ts`   | `checkMove`: whether a requested move is allowed and carries the right fields. |
-| `row-mapper.ts`   | Turns a table row into a `Job`. It throws on an unknown state.                 |
+| File               | Job                                                                            |
+| ------------------ | ------------------------------------------------------------------------------ |
+| `transitions.ts`   | The legal moves between states.                                                |
+| `retry-policy.ts`  | The wait before a retry.                                                       |
+| `move-rules.ts`    | `checkMove`: whether a requested move is allowed and carries the right fields. |
+| `outcome-moves.ts` | The `Move` for a successful or failed run.                                     |
+| `row-mapper.ts`    | Turns a table row into a `Job`. It throws on an unknown state.                 |
 
 **Shell files.** They read and write.
 
@@ -49,7 +51,7 @@ There is no random spread, because there is one machine and one instance.
 
 ## Who decides, who writes
 
-`moveJob` decides nothing about retries. The caller (the worker) calls `decideRetry`, builds a `Move` from the answer, and passes it in. `moveJob` then runs `checkMove`, and writes only if the move passes ([ADR 0005](../adr/0005-caller-decides-the-retry.md)).
+`moveJob` decides nothing about retries. The caller (the worker) builds a `Move` with `successMove` or `failureMove` and passes it in. `moveJob` then runs `checkMove`, and writes only if the move passes ([ADR 0005](../adr/0005-caller-decides-the-retry.md)).
 
 A `Move` has the new state, the new `attempt`, the new `nextRunAt`, and a failure when there is one.
 
@@ -81,4 +83,4 @@ Some rules need more than one row or more than one caller. A plain function cann
 
 ## Tests
 
-101 unit tests cover the pure files. 22 integration tests run against a real Postgres. They cover duplicate tickets, a rejected move writing nothing, a retry stored with its failure, a manual retry resetting `attempt`, two callers moving one job, and the claim order. One gap is known: no test proves the rollback when a failure happens after the update. The code uses one transaction, and no input can make the event insert fail.
+Unit tests cover the pure files. 22 integration tests run against a real Postgres. They cover duplicate tickets, a rejected move writing nothing, a retry stored with its failure, a manual retry resetting `attempt`, two callers moving one job, and the claim order. One gap is known: no test proves the rollback when a failure happens after the update. The code uses one transaction, and no input can make the event insert fail.
