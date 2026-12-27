@@ -1,6 +1,6 @@
 # Status and roadmap
 
-Last updated: 2026-12-26.
+Last updated: 2026-12-27.
 
 ## Built
 
@@ -23,6 +23,7 @@ Last updated: 2026-12-26.
 | Failure classifier  | Turn an error into `infra`, `agent` or `setup`.              |
 | Real agent runner   | A fresh clone, a sandboxed container, no credentials.        |
 | Reconciler          | After a crash, fail jobs stuck in `running` and clean up.    |
+| Check and push      | Run tests and lint on the agent's work, push it.             |
 | Pull request states | Open pull request, in review, merged.                        |
 | API and dashboard   | Read and act on jobs.                                        |
 | Review helper       | Answer questions about a pull request, then recommend fixes. |
