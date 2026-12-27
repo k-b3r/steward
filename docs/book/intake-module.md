@@ -1,0 +1,112 @@
+# The intake module
+
+Intake answers one question: which of your Linear tickets should steward work on?
+
+Linear is the **tracker**, the tool where tickets live. Intake looks at tickets that are in the state "In Progress" and assigned to the key's owner. A **ticket key** is the short label people say, such as `TST-12`. Intake turns each ticket into a **work item**, which is the ticket as steward stores it. Then it decides whether to make a **job**, which is steward's effort on that work item.
+
+The module lives in `src/modules/intake/`. It owns no tables.
+
+## The parts
+
+| File               | Kind  | What it does                                                                                                      |
+| ------------------ | ----- | ----------------------------------------------------------------------------------------------------------------- |
+| `map-issue.ts`     | pure  | Turns one Linear issue into a work item, or a skip with a fixed reason. Checks the id, key, title, body and link. |
+| `match-key.ts`     | pure  | `namesKey` says whether a branch name or pull request text names a ticket key as a whole token.                   |
+| `decide.ts`        | pure  | For each ticket, in input order: create, or report known, skip or defer with a reason.                            |
+| `linear-client.ts` | shell | `fetchIssues` reads the In Progress issues from Linear, page by page.                                             |
+| `types.ts`         | types | The shapes shared inside the module.                                                                              |
+
+Pure code takes data and returns data. It reads no clock and makes no network call. The shell does the reading and writing.
+
+### The Linear client
+
+`fetchIssues` asks Linear for issues with the state name `In Progress` that match `assignee.isMe`. It sends the personal API key in the `Authorization` header, without `Bearer`.
+
+It reads 50 issues per page, with up to 20 pages. If more pages remain after the 20th, the fetch fails. It retries only HTTP 429 and 5xx, up to 4 tries in total. The wait starts at 1 second and doubles on each try, never above 30 seconds. A valid `Retry-After` header in seconds wins over the doubling, also capped at 30 seconds. Each request aborts after 15 seconds.
+
+Any failure ends the whole fetch with `{ ok: false, error }`. That covers a timeout at any point, a network error, a body that is not valid JSON, a bad envelope, a missing or repeated cursor, and a 21st page. A partial list is never returned as complete.
+
+A malformed issue is skipped with a warning. The warning carries only a safe id and a fixed reason. The API key and ticket text never enter a log line, an error or a skip.
+
+### The key match
+
+`namesKey` matches a ticket key as a whole token, ignoring case. The character before the key must not be a letter or a digit. The character after the key must not be a digit.
+
+- `TST-1` matches `feat/tst-1-fix` and `TST-1: add x`.
+- `TST-1` does not match `TST-12`, `TST-100` or `XTST-1`.
+- `TST-1-2` counts as `TST-1`, because the character after the key is not a digit.
+- An empty key matches nothing.
+
+A false skip is safe. A false take is not.
+
+## What is not built
+
+The module is only part of a feature.
+
+- The GitHub check (`github-check.ts`) is not written. Nothing asks GitHub for branches and pull requests.
+- The poll loop (`run-intake.ts`) is not written. Nothing reads Linear, calls the GitHub check, calls `decide`, logs, and creates jobs.
+- The intake worker entry point is not written. There is no command that runs a poll.
+
+No code outside tests calls `decide` or `fetchIssues`. So intake does not run today. Nothing polls Linear, and no ticket becomes a job by itself. See [Status and roadmap](status.md).
+
+## The decision order
+
+`decide` takes a list of candidates. A candidate is a work item plus what GitHub said about it. The checks run in this order, for each ticket:
+
+| Order | Check                                                             | Action   | Reason           |
+| ----- | ----------------------------------------------------------------- | -------- | ---------------- |
+| 1     | A job already exists for the ticket's tracker id                  | `known`  | none             |
+| 2     | GitHub could not answer                                           | `defer`  | `github-unknown` |
+| 3     | A branch, or an open or merged pull request, names the ticket key | `skip`   | `taken`          |
+| 4     | Open jobs plus jobs created in this poll reach the open limit     | `defer`  | `open-limit`     |
+| 5     | Jobs created in this poll reach the per-poll cap                  | `defer`  | `cap`            |
+| 6     | None of the above                                                 | `create` | none             |
+
+Notes on the checks:
+
+- Check 1 matches the ticket's `trackerId`, not its ticket key. The tracker id never changes. The ticket key can change if the ticket moves to another team.
+- Check 2 fails closed. If GitHub did not answer, no job is created and the ticket is tried again next poll.
+- Check 3 looks at branch names, pull request titles and pull request head branch names. A **draft pull request** counts as open. A closed, unmerged pull request alone does not count. A branch left behind by a closed pull request does count.
+- Checks 4 and 5 count only `create` results. A ticket that is known, skipped or deferred for an earlier reason does not use an open slot or a poll slot.
+- A limit fails closed too. If `maxNewPerPoll` or `maxOpenJobs` is not a whole number above 0, no job is created. If `openJobs` is not a whole number at least 0, no job is created either.
+
+## Four tickets, one poll
+
+Suppose the open job count is 0, the open limit is 3 and the per-poll cap is 3. A poll sees four candidates:
+
+| Ticket | What intake sees                                                        | Decision                   | Why                                                   |
+| ------ | ----------------------------------------------------------------------- | -------------------------- | ----------------------------------------------------- |
+| TST-1  | A job already exists for its tracker id                                 | `known`                    | Checked first. No new job.                            |
+| TST-2  | Your draft pull request names TST-2                                     | `skip` (`taken`)           | A draft pull request counts as open. You are on it.   |
+| TST-3  | Only a closed, unmerged pull request names TST-3, and no branch is left | `create`                   | A closed, unmerged pull request alone does not count. |
+| TST-4  | GitHub could not answer                                                 | `defer` (`github-unknown`) | Fail closed. Tried again next poll.                   |
+
+The poll creates one job, for TST-3.
+
+## Keeping a ticket for yourself
+
+Intake looks only at GitHub to tell whether someone is on a ticket. When you do a ticket by hand, leave one of these on GitHub:
+
+- A branch on GitHub with the ticket key in its name, as a whole token. For example `TST-7` or `feat/TST-7-fix`.
+- Or a pull request whose title or head branch names the key. An open pull request, draft or not, is enough. A merged one is enough too.
+
+A local-only branch is invisible. If the branch is never pushed to GitHub, intake cannot see it. The safe habit is to open a draft pull request first, then move the ticket to In Progress ([ADR 0013](../adr/0013-poll-intake-fail-closed.md)).
+
+If you delete the branch without a pull request, nothing on GitHub names the key any more. Steward then takes the ticket on a later poll. The same happens when a pull request is closed without merge and its branch is deleted: a closed, unmerged pull request alone does not keep the ticket.
+
+## Limits
+
+An **open job** is a job in `queued` or `running`. Jobs in `done`, `failed` or `cancelled` are not open.
+
+- **Open limit.** Before a poll creates a job, it adds the open jobs to the jobs created earlier in the same poll. If that sum is at or above the open limit, the ticket is deferred with `open-limit` and tried again next poll.
+- **Per-poll cap.** One poll creates at most the cap in new jobs. The rest are deferred with `cap`.
+- **Defaults.** The plan and the ADRs set both defaults to 3: 3 open jobs and 3 new jobs per poll. The limits are parameters to `decide`. The code that reads them from the environment is not built yet ([ADR 0013](../adr/0013-poll-intake-fail-closed.md), [ADR 0014](../adr/0014-limit-open-jobs.md)).
+- **Finished jobs free a slot.** The open limit counts only `queued` and `running`. A draft pull request waiting for review does not count, so draft pull requests can pile up past the limit.
+- **A manual retry can exceed the limit.** A manual retry moves a `failed` or `cancelled` job back to `queued`. Intake checks the limit only when it creates a job, so the open count can pass the limit this way.
+- **Not atomic.** Counting the open jobs and creating new ones are separate steps. Two intake processes could both pass the check. The plan assumes one intake process.
+
+## See also
+
+- [Plan: Linear intake](../plans/intake.md)
+- [ADR 0013: Intake polls, fails closed on GitHub, and starts in dry run](../adr/0013-poll-intake-fail-closed.md)
+- [ADR 0014: Intake also limits open jobs](../adr/0014-limit-open-jobs.md)
