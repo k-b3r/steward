@@ -9,6 +9,7 @@ The jobs module lives in `src/modules/jobs/`. It stores jobs and decides how the
 | `createJob(db, workItem, maxAttempts, now)`          | Stores the ticket and a `queued` job and the first event, in one transaction. A ticket that already has a job returns `null`.            |
 | `getJob(db, id)`                                     | Returns a job with its work item, or `null`.                                                                                             |
 | `findKnownTrackerIds(db, source, trackerIds)`        | Returns the ids from the list that already have a job for that source, in any state. A set. An empty list returns empty without a query. |
+| `countOpenJobs(db)`                                  | Returns how many jobs are in `queued` or `running`. A job in `done`, `failed` or `cancelled` does not count.                             |
 | `moveJob(db, id, move, now)`                         | Moves one job to a new state and writes its event, in one transaction.                                                                   |
 | `claimNextJob(db, now)`                              | Takes the next due job and moves it to `running`. Returns `null` when nothing is due.                                                    |
 | `decideRetry(job, kind, now)`                        | Says whether a failed attempt is retried, and when. Pure.                                                                                |
@@ -84,4 +85,4 @@ Some rules need more than one row or more than one caller. A plain function cann
 
 ## Tests
 
-Unit tests cover the pure files. 32 integration tests run against a real Postgres. They cover duplicate tickets, a rejected move writing nothing, a retry stored with its failure, a manual retry resetting `attempt`, two callers moving one job, the claim order, and the lookup of known tracker ids. One gap is known: no test proves the rollback when a failure happens after the update. The code uses one transaction, and no input can make the event insert fail.
+Unit tests cover the pure files. 39 integration tests run against a real Postgres. They cover duplicate tickets, a rejected move writing nothing, a retry stored with its failure, a manual retry resetting `attempt`, two callers moving one job, the claim order, the lookup of known tracker ids, and the count of open jobs. One gap is known: no test proves the rollback when a failure happens after the update. The code uses one transaction, and no input can make the event insert fail.

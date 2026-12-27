@@ -3,6 +3,7 @@ export type {
   Decision,
   Evidence,
   IntakeConfig,
+  IntakeLimits,
   IssueSkip,
   MapResult,
   PollSummary,

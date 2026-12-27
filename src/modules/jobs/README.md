@@ -7,6 +7,7 @@ The record of a ticket we are working on, and the rules for how it moves through
 - Create a job from a ticket (`createJob`): one work item and one job per ticket.
 - Read a job (`getJob`).
 - Find which tracker ids already have a job for a source (`findKnownTrackerIds`).
+- Count open jobs, meaning jobs in `queued` or `running` (`countOpenJobs`).
 - Move a job to a new state, with its event, in one transaction (`moveJob`).
 - Take the next due job and move it to `running` in one step, safe with several workers (`claimNextJob`).
 - Decide whether a failed attempt is retried, and when (`decideRetry`).
@@ -20,7 +21,7 @@ The record of a ticket we are working on, and the rules for how it moves through
 
 ## Public API (`index.ts`)
 
-- Functions: `createJob`, `getJob`, `findKnownTrackerIds`, `moveJob`, `claimNextJob`, `successMove`, `failureMove`, `decideRetry`, `canTransition`.
+- Functions: `createJob`, `getJob`, `findKnownTrackerIds`, `countOpenJobs`, `moveJob`, `claimNextJob`, `successMove`, `failureMove`, `decideRetry`, `canTransition`.
 - Types: `Job`, `WorkItem`, `JobState`, `Source`, `FailureKind`, `FailureRecord`, `JobEvent`, `Move`, `RetryDecision`.
 
 ## Layers
