@@ -60,7 +60,7 @@ The key (`TST-1`) is matched as a whole token, case-insensitive: the character b
 4. If GitHub cannot answer, no job is created for that ticket, and the next poll tries again.
 5. A key matches a branch, PR title or PR head branch only as a whole token: `TST-1` never matches `TST-12`.
 6. One poll never creates more than 3 jobs. The rest are deferred and logged.
-7. A poll leaves at most 3 jobs in `queued` or `running`. Jobs in `done`, `failed` or `cancelled` do not count.
+7. A poll creates no job once 3 are in `queued` or `running`. Jobs in `done`, `failed` or `cancelled` do not count.
 8. With dry run on, no row is written in any table. The log says would create, skip, defer or known.
 9. Dry run is on unless `INTAKE_DRY_RUN` is exactly `false`.
 10. Neither the Linear key nor the GitHub token is ever in a log line, error, thrown object or the repo.
@@ -72,7 +72,7 @@ The key (`TST-1`) is matched as a whole token, case-insensitive: the character b
 
 `createJob` already returns `null` when the ticket has a job, and its insert is conflict-safe, so restarts, repeat polls and two intake processes cannot double a job. Intake stores no cursor and no skip list: each poll reads the filtered set again and the database is the truth. A skipped ticket is simply checked again next poll, so a PR closed later makes it eligible.
 
-First run has no special mode. With dry run on, the log shows what would be created and what was skipped as taken. The owner reads it, sets `INTAKE_DRY_RUN=false`, and eligible tickets become jobs, up to 3 per poll and with at most 3 jobs in `queued` or `running`. A job that is `done` or `failed` never gets a new job from intake (retry is manual, ADR 0006).
+First run has no special mode. With dry run on, the log shows what would be created and what was skipped as taken. The owner reads it, sets `INTAKE_DRY_RUN=false`, and eligible tickets become jobs, up to 3 per poll, and only while fewer than 3 jobs are `queued` or `running`. A job that is `done` or `failed` never gets a new job from intake (retry is manual, ADR 0006).
 
 ## Pagination, rate limits, errors (Linear)
 
@@ -118,4 +118,4 @@ Intake stays on dry run, or on the fake runner, until 1 and 2 exist. One race st
 - A merged pull request for the key counts as taken. A closed, unmerged pull request alone does not.
 - Intake stays in dry run until the claim and the real runner exist.
 
-[ADR 0014](../adr/0014-limit-open-jobs.md) added the open job limit: at most 3 jobs in `queued` or `running` after a poll, with `done`, `failed` and `cancelled` not counted.
+[ADR 0014](../adr/0014-limit-open-jobs.md) added the open job limit: a poll creates no job once 3 are in `queued` or `running`, with `done`, `failed` and `cancelled` not counted.
