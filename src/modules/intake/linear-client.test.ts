@@ -14,6 +14,15 @@ type FakeFetch = {
   calls: FetchCall[]
 }
 
+function failingBodyResponse(error: unknown): Response {
+  const body = new ReadableStream({
+    start(controller) {
+      controller.error(error)
+    },
+  })
+  return new Response(body, { status: 200, headers: { 'content-type': 'application/json' } })
+}
+
 function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -306,6 +315,19 @@ describe('fetchIssues', () => {
     expect(fake.calls[0]?.init?.signal).toBeInstanceOf(AbortSignal)
     expect(delays).toEqual([])
   })
+
+  it.each(['TimeoutError', 'AbortError'])(
+    'fetchIssues reports a timeout when reading the body throws %s',
+    async (name) => {
+      const fake = fakeFetch([() => failingBodyResponse(new DOMException('body aborted', name))])
+      const { deps } = makeDeps(fake.fetch)
+
+      const result = await fetchIssues(deps)
+
+      expect(result).toEqual({ ok: false, error: 'Linear request timed out' })
+      expect(fake.calls).toHaveLength(1)
+    },
+  )
 
   it('fetchIssues fails on a response that is not valid JSON', async () => {
     const fake = fakeFetch([() => new Response('<html>', { status: 200 })])

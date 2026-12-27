@@ -127,7 +127,8 @@ async function readJson(response: Response): Promise<PageResult> {
   let json: unknown
   try {
     json = await response.json()
-  } catch {
+  } catch (error) {
+    if (isTimeout(error)) return fail('Linear request timed out')
     return fail('Linear response was not valid JSON')
   }
   return parsePage(json)
