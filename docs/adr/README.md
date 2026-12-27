@@ -18,3 +18,4 @@ One short file per hard-to-reverse decision. An ADR is never rewritten: a change
 | [0012](0012-model-key-by-env-var.md)         | Pass the model key as an environment variable        | accepted |
 | [0013](0013-poll-intake-fail-closed.md)      | Intake polls, fails closed, and starts in dry run    | accepted |
 | [0014](0014-limit-open-jobs.md)              | Intake also limits open jobs                         | accepted |
+| [0015](0015-untrusted-agent-folder.md)       | Treat the folder an agent edited as untrusted        | accepted |
