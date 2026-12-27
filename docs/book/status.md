@@ -6,16 +6,16 @@ Last updated: 2026-12-27.
 
 ## Built
 
-| Part                                                                                           | State                     |
-| ---------------------------------------------------------------------------------------------- | ------------------------- |
-| Repository set up with shared lint, dependency and CI rules                                    | Done                      |
-| `jobs` module: create, read, move and claim jobs, known-ticket lookup, retry decisions         | Done                      |
-| Database tables and three migrations                                                           | Done                      |
-| 198 unit tests and 32 integration tests                                                        | Passing                   |
-| 13 decision records                                                                            | Written                   |
-| Fake runner, delay, and the moves for a finished run                                           | Done                      |
-| Worker loop with the fake runner                                                               | Done                      |
-| `intake` rules: ticket mapping, key matching, create/skip/defer; known-ticket lookup in `jobs` | Built, intake not running |
+| Part                                                                                                                                            | State                     |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| Repository set up with shared lint, dependency and CI rules                                                                                     | Done                      |
+| `jobs` module: create, read, move and claim jobs, known-ticket lookup, open-job count, retry decisions                                          | Done                      |
+| Database tables and three migrations                                                                                                            | Done                      |
+| 215 unit tests and 39 integration tests                                                                                                         | Passing                   |
+| 14 decision records                                                                                                                             | Written                   |
+| Fake runner, delay, and the moves for a finished run                                                                                            | Done                      |
+| Worker loop with the fake runner                                                                                                                | Done                      |
+| `intake` rules: ticket mapping, key matching, create/skip/defer, open-job and per-poll limits; known-ticket lookup and open-job count in `jobs` | Built, intake not running |
 
 ## Not built yet
 
@@ -36,6 +36,7 @@ Last updated: 2026-12-27.
 - A worker that crashes after claiming a job leaves it in `running`. The reconciler closes this gap.
 - No test proves the rollback when a failure happens after the update inside `moveJob`.
 - A work item that already exists is reused as stored. Refreshing work items from the tracker is a separate feature.
+- The open job limit counts then creates, not atomically, and assumes one intake process. A manual retry can also exceed it.
 - With several workers, a late result could land on a newer run of the same job ([issue #74](https://github.com/k-b3r/steward/issues/74)). One worker is safe.
 
 - The old steward had a pull request (#55) for writing to Linear. It was closed, not merged. [Issue #77](https://github.com/k-b3r/steward/issues/77) records two Linear-write gaps that the rebuild must cover. Nothing of this is built here.

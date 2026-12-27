@@ -1,6 +1,6 @@
 # Plan: Linear intake
 
-Status: updated after the owner's decisions of 2026-12-27. Steps 1 and 2 are built: the pure rules in `src/modules/intake/` (ticket mapping, key matching, create, skip and defer) and `jobs.findKnownTrackerIds`. The Linear and GitHub clients and the poll loop are not yet built.
+Status: updated after the owner's decisions of 2026-12-27. Steps 1 and 2 are built: the pure rules in `src/modules/intake/` (ticket mapping, key matching, create, skip and defer, including the open job limit), plus `jobs.findKnownTrackerIds` and `jobs.countOpenJobs`. The Linear and GitHub clients and the poll loop are not yet built.
 
 ## What it does
 
@@ -13,9 +13,13 @@ flowchart LR
   M --> G{GitHub: branch or PR for the key?}
   G -->|yes| S[skip, log]
   G -->|cannot tell| W[defer, log]
-  G -->|no| D[cap 3 per poll]
-  D -->|dry run on| LOG[log only]
-  D -->|dry run off| J[createJob]
+  G -->|no| O{open jobs plus this poll below 3?}
+  O -->|no| W
+  O -->|yes| D{under 3 new jobs this poll?}
+  D -->|no| W
+  D -->|yes| R{dry run on?}
+  R -->|on| LOG[log only]
+  R -->|off| J[createJob]
 ```
 
 The owner's habit is the signal: for a ticket done by hand, open a draft PR first, then move the ticket to In Progress. Steward sees that PR and stays away. Out of scope: Todo proposals, writing to Linear, work accounts, webhooks, cancelling a job when the ticket moves away, several repos.
@@ -24,17 +28,17 @@ The owner's habit is the signal: for a ticket done by hand, open a draft PR firs
 
 New module `src/modules/intake/`, a new top tier above `jobs` and `runner` (`tiers: [['jobs'], ['runner'], ['intake']]`). Flat ([ADR 0008](../adr/0008-flat-module-layout.md)).
 
-| File               | Kind  | Job                                                                  |
-| ------------------ | ----- | -------------------------------------------------------------------- |
-| `types.ts`         | types | `IntakeConfig`, `Evidence`, `PollSummary`                            |
-| `map-issue.ts`     | pure  | Linear node to `WorkItem`, or a typed skip                           |
-| `match-key.ts`     | pure  | Does a branch name, PR title or PR head branch name this ticket key? |
-| `decide.ts`        | pure  | Per ticket: create, skip (taken), defer (cap or unknown)             |
-| `linear-client.ts` | shell | GraphQL, pages, retries. `fetch` and delay injected                  |
-| `github-check.ts`  | shell | Read-only: list branches, search PRs. `fetch` injected               |
-| `run-intake.ts`    | shell | One poll: fetch, check, decide, log, `createJob`                     |
+| File               | Kind  | Job                                                                       |
+| ------------------ | ----- | ------------------------------------------------------------------------- |
+| `types.ts`         | types | `IntakeConfig`, `Evidence`, `PollSummary`                                 |
+| `map-issue.ts`     | pure  | Linear node to `WorkItem`, or a typed skip                                |
+| `match-key.ts`     | pure  | Does a branch name, PR title or PR head branch name this ticket key?      |
+| `decide.ts`        | pure  | Per ticket: create, skip (taken), defer (github-unknown, open-limit, cap) |
+| `linear-client.ts` | shell | GraphQL, pages, retries. `fetch` and delay injected                       |
+| `github-check.ts`  | shell | Read-only: list branches, search PRs. `fetch` injected                    |
+| `run-intake.ts`    | shell | One poll: fetch, check, decide, log, `createJob`                          |
 
-Each has a test beside it; pure files join `pureCorePaths`. Entry point `src/workers/intake/` (`index.ts` wires and reads env, `run.ts` loops through the injected `delay`). `jobs` gains one read, `findKnownTrackerIds`, so a dry run can say "known". Linear and GitHub types never leave their client files.
+Each has a test beside it; pure files join `pureCorePaths`. Entry point `src/workers/intake/` (`index.ts` wires and reads env, `run.ts` loops through the injected `delay`). `jobs` gains two reads: `findKnownTrackerIds`, so a dry run can say "known", and `countOpenJobs`, the open count passed to `decide`. Linear and GitHub types never leave their client files.
 
 ## Key matching
 
@@ -56,18 +60,19 @@ The key (`TST-1`) is matched as a whole token, case-insensitive: the character b
 4. If GitHub cannot answer, no job is created for that ticket, and the next poll tries again.
 5. A key matches a branch, PR title or PR head branch only as a whole token: `TST-1` never matches `TST-12`.
 6. One poll never creates more than 3 jobs. The rest are deferred and logged.
-7. With dry run on, no row is written in any table. The log says would create, skip, defer or known.
-8. Dry run is on unless `INTAKE_DRY_RUN` is exactly `false`.
-9. Neither the Linear key nor the GitHub token is ever in a log line, error, thrown object or the repo.
-10. A malformed issue is skipped with a warning (id only) and never stops the page.
-11. Intake makes no write call to GitHub or Linear.
-12. The same poll twice creates no second job for a ticket. Ticket text is never logged.
+7. A poll leaves at most 3 jobs in `queued` or `running`. Jobs in `done`, `failed` or `cancelled` do not count.
+8. With dry run on, no row is written in any table. The log says would create, skip, defer or known.
+9. Dry run is on unless `INTAKE_DRY_RUN` is exactly `false`.
+10. Neither the Linear key nor the GitHub token is ever in a log line, error, thrown object or the repo.
+11. A malformed issue is skipped with a warning (id only) and never stops the page.
+12. Intake makes no write call to GitHub or Linear.
+13. The same poll twice creates no second job for a ticket. Ticket text is never logged.
 
 ## Duplicates, restarts, first run
 
 `createJob` already returns `null` when the ticket has a job, and its insert is conflict-safe, so restarts, repeat polls and two intake processes cannot double a job. Intake stores no cursor and no skip list: each poll reads the filtered set again and the database is the truth. A skipped ticket is simply checked again next poll, so a PR closed later makes it eligible.
 
-First run has no special mode. With dry run on, the log shows what would be created and what was skipped as taken. The owner reads it, sets `INTAKE_DRY_RUN=false`, and eligible tickets become jobs, 3 per poll. A job that is `done` or `failed` never gets a new job from intake (retry is manual, ADR 0006).
+First run has no special mode. With dry run on, the log shows what would be created and what was skipped as taken. The owner reads it, sets `INTAKE_DRY_RUN=false`, and eligible tickets become jobs, up to 3 per poll and with at most 3 jobs in `queued` or `running`. A job that is `done` or `failed` never gets a new job from intake (retry is manual, ADR 0006).
 
 ## Pagination, rate limits, errors (Linear)
 
@@ -77,7 +82,7 @@ Not verified from official docs: the filters `assignee: { isMe: { eq: true } }` 
 
 ## What is stored
 
-No new table, no migration. Settings are env: `LINEAR_API_KEY`, `GH_ACCOUNT`, `INTAKE_REPO`, `INTAKE_DRY_RUN`, `INTAKE_POLL_SECONDS` (300), `INTAKE_MAX_NEW_PER_POLL` (3). Names go in `.env.example`, no values.
+No new table, no migration. Settings are env: `LINEAR_API_KEY`, `GH_ACCOUNT`, `INTAKE_REPO`, `INTAKE_DRY_RUN`, `INTAKE_POLL_SECONDS` (300), `INTAKE_MAX_NEW_PER_POLL` (3), `INTAKE_MAX_OPEN_JOBS` (3). Names go in `.env.example`, no values.
 
 ## The claim, and what is still missing
 
@@ -102,7 +107,7 @@ Intake stays on dry run, or on the fake runner, until 1 and 2 exist. One race st
 2. `jobs.findKnownTrackerIds` with an integration test.
 3. `linear-client.ts` (fake fetch: pages, retries, 429, 401, malformed node, key never in output).
 4. `github-check.ts` (same style; also confirm token permissions and search behavior).
-5. `run-intake.ts`, integration test; then `workers/intake`, task-runner script, `.env.example`, README, book pages, `status.md` date.
+5. `run-intake.ts` (calls `countOpenJobs` and passes the count and `INTAKE_MAX_OPEN_JOBS` to `decide`), integration test; then `workers/intake`, task-runner script, `.env.example`, README, book pages, `status.md` date.
 6. Owner runs it once in dry run on the personal workspace, reads the log, fixes filter surprises.
 7. Later, separate plans: claim, real runner. Before any work repo: employer approval for sending code to the model, and the key proxy (ADR 0012).
 
@@ -112,3 +117,5 @@ Intake stays on dry run, or on the fake runner, until 1 and 2 exist. One race st
 
 - A merged pull request for the key counts as taken. A closed, unmerged pull request alone does not.
 - Intake stays in dry run until the claim and the real runner exist.
+
+[ADR 0014](../adr/0014-limit-open-jobs.md) added the open job limit: at most 3 jobs in `queued` or `running` after a poll, with `done`, `failed` and `cancelled` not counted.

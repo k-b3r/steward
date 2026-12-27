@@ -26,6 +26,8 @@
 
 **Move.** A requested state change for a job, with its new `attempt`, `nextRunAt` and failure.
 
+**Open job.** A job in `queued` or `running`. Jobs in `done`, `failed` or `cancelled` are not open. Intake limits how many open jobs exist.
+
 **Pure function.** A function that takes data and returns data, with no clock, network or database.
 
 **Runner.** The module that does the work of one job and reports success or a failure kind. Only a fake exists today.
