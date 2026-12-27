@@ -17,7 +17,6 @@ Steward is being rebuilt, one module at a time, so that every part is understood
 | What happens to a ticket, start to end   | [How it works](how-it-works.md)             |
 | What a job, a work item and an event are | [Concepts](concepts.md)                     |
 | What the code does today                 | [The jobs module](jobs-module.md)           |
-| Which tickets intake takes               | [The intake module](intake-module.md)       |
 | Why the code is laid out this way        | [Architecture](architecture.md)             |
 | What the code looks like, as diagrams    | [Code shape](code-shape.md)                 |
 | How to run the tests and ship a change   | [Working on steward](working-on-steward.md) |
