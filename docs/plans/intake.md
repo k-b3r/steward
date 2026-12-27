@@ -44,7 +44,7 @@ The key (`TST-1`) is matched as a whole token, case-insensitive: the character b
 
 - Skipped as taken: any remote branch matching the key; any PR matching the key that is open (draft or not) or merged. A closed, unmerged PR alone does not count (abandoned), but its branch, if still there, does. Reason: an open or merged PR means someone is on it or done. See question 1.
 - Config: one target repo `INTAKE_REPO=owner/name`. Only that repo is checked.
-- Token: a fine-grained personal access token for the `k-b3r` account (personal projects, per the global git rules), limited to that one repo, read-only: Pull requests read, Contents read (branches), Metadata read. Env `GITHUB_READ_TOKEN`, read only by the entry point. Not `gh auth token` of whichever account is active, since that can flip. No write scope: intake can never push. Exact permission names are unverified, I did not read the GitHub docs yet; step 3 checks them.
+- Token (owner's decision): the existing `gh` login, one per account. The account is named in config (`GH_ACCOUNT`, here `k-b3r`) and read with `gh auth token --user`, never the active account. That token can write, so intake only ever calls read endpoints, and the token never enters an agent container.
 - Cannot reach GitHub (network, 401, 403, 429, 5xx, bad JSON): the ticket is deferred, never created. Same retry rule as Linear, then the poll ends for that ticket, logged with status only. Fail closed.
 - Cost: branches listed once per poll (paginated); PR search once per new ticket only. Known tickets are never rechecked.
 
@@ -58,9 +58,9 @@ The key (`TST-1`) is matched as a whole token, case-insensitive: the character b
 6. One poll never creates more than 3 jobs. The rest are deferred and logged.
 7. With dry run on, no row is written in any table. The log says would create, skip, defer or known.
 8. Dry run is on unless `INTAKE_DRY_RUN` is exactly `false`.
-9. Neither key (Linear, GitHub) is ever in a log line, error, thrown object or the repo.
+9. Neither the Linear key nor the GitHub token is ever in a log line, error, thrown object or the repo.
 10. A malformed issue is skipped with a warning (id only) and never stops the page.
-11. Intake holds no write credential for GitHub and no write call for Linear.
+11. Intake makes no write call to GitHub or Linear.
 12. The same poll twice creates no second job for a ticket. Ticket text is never logged.
 
 ## Duplicates, restarts, first run
@@ -77,7 +77,7 @@ Not verified from official docs: the filters `assignee: { isMe: { eq: true } }` 
 
 ## What is stored
 
-No new table, no migration. Settings are env: `LINEAR_API_KEY`, `GITHUB_READ_TOKEN`, `INTAKE_REPO`, `INTAKE_DRY_RUN`, `INTAKE_POLL_SECONDS` (300), `INTAKE_MAX_NEW_PER_POLL` (3). Names go in `.env.example`, no values.
+No new table, no migration. Settings are env: `LINEAR_API_KEY`, `GH_ACCOUNT`, `INTAKE_REPO`, `INTAKE_DRY_RUN`, `INTAKE_POLL_SECONDS` (300), `INTAKE_MAX_NEW_PER_POLL` (3). Names go in `.env.example`, no values.
 
 ## The claim, and what is still missing
 
@@ -108,6 +108,5 @@ Intake stays on dry run, or on the fake runner, until 1 and 2 exist. One race st
 
 ## Open questions
 
-1. Merged PR for the key: skip (recommended) or take? Closed-unmerged: not skipped (recommended).
-2. Token: a fine-grained PAT in `.env` (recommended) or the `gh` login?
-3. Keep intake live-off until claim and real runner exist (recommended yes)?
+- Merged PR for the key: skip (recommended) or take? Closed-unmerged: not skipped (recommended).
+- Keep intake live-off until claim and real runner exist (recommended yes)?
