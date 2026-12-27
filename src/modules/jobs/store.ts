@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, lte, or } from 'drizzle-orm'
+import { and, asc, count, eq, inArray, isNull, lte, or } from 'drizzle-orm'
 import type { Db } from '../../platform/db'
 import { checkMove } from './move-rules'
 import { toJob } from './row-mapper'
@@ -67,6 +67,18 @@ function selectJobRows(db: Pick<Db, 'select'>) {
 export async function getJob(db: Db, id: string): Promise<Job | null> {
   const [row] = await selectJobRows(db).where(eq(jobs.id, id))
   return row ? toJob(row) : null
+}
+
+/**
+ * Returns how many jobs are open, which means their state is `queued` or `running`. Jobs in
+ * `done`, `failed` or `cancelled` are not open. Returns 0 when no job is open.
+ */
+export async function countOpenJobs(db: Db): Promise<number> {
+  const [row] = await db
+    .select({ n: count() })
+    .from(jobs)
+    .where(inArray(jobs.state, ['queued', 'running']))
+  return row?.n ?? 0
 }
 
 /**
