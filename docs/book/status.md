@@ -1,24 +1,25 @@
 # Status and roadmap
 
-Last updated: 2026-12-26.
+Last updated: 2026-12-27.
 
 ## Built
 
-| Part                                                              | State                   |
-| ----------------------------------------------------------------- | ----------------------- |
-| Repository set up with shared lint, dependency and CI rules       | Done                    |
-| `jobs` module: create, read, move and claim jobs, retry decisions | Done, merged into `dev` |
-| Database tables and three migrations                              | Done                    |
-| 120 unit tests and 25 integration tests                           | Passing                 |
-| 12 decision records                                               | Written                 |
-| Fake runner, delay, and the moves for a finished run              | Done                    |
-| Worker loop with the fake runner                                  | Done                    |
+| Part                                                              | State                     |
+| ----------------------------------------------------------------- | ------------------------- |
+| Repository set up with shared lint, dependency and CI rules       | Done                      |
+| `jobs` module: create, read, move and claim jobs, retry decisions | Done, merged into `dev`   |
+| Database tables and three migrations                              | Done                      |
+| 198 unit tests and 25 integration tests                           | Passing                   |
+| 13 decision records                                               | Written                   |
+| Fake runner, delay, and the moves for a finished run              | Done                      |
+| Worker loop with the fake runner                                  | Done                      |
+| `intake` rules: ticket mapping, key matching, create/skip/defer   | Built, intake not running |
 
 ## Not built yet
 
 | Part                | What it will do                                              |
 | ------------------- | ------------------------------------------------------------ |
-| Intake              | Read tickets from Linear and call `createJob`.               |
+| Intake (rest)       | Linear and GitHub clients, the poll loop, the worker.        |
 | Linear writes       | Write back to Linear. See the gaps below.                    |
 | Failure classifier  | Turn an error into `infra`, `agent` or `setup`.              |
 | Real agent runner   | A fresh clone, a sandboxed container, no credentials.        |
@@ -39,7 +40,7 @@ Last updated: 2026-12-26.
 
 ## Next
 
-1. **Intake from Linear.**
+1. **Intake from Linear**: the clients and the poll loop (plan: `docs/plans/intake.md`).
 2. The reconciler.
 3. The real runner.
 

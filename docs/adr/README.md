@@ -16,3 +16,4 @@ One short file per hard-to-reverse decision. An ADR is never rewritten: a change
 | [0010](0010-runner-reports-failure-kind.md)  | The runner reports the failure kind                  | accepted |
 | [0011](0011-postgres-is-the-queue.md)        | Postgres is the queue                                | accepted |
 | [0012](0012-model-key-by-env-var.md)         | Pass the model key as an environment variable        | accepted |
+| [0013](0013-poll-intake-fail-closed.md)      | Intake polls, fails closed, and starts in dry run    | accepted |

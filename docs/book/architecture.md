@@ -18,6 +18,7 @@ src/
   modules/        one folder per feature, each with index.ts
     jobs/         jobs, their states and tables (lowest tier)
     runner/       does the work of one job (fake only so far)
+    intake/       decides which Linear tickets become jobs (pure rules only so far, top tier)
   platform/       shared plumbing with no business rules (db.ts, delay.ts)
   workers/        entry points that wire things together (worker/)
 drizzle/          generated database migrations
@@ -28,7 +29,7 @@ docs/
   spikes/         records of how a feature was planned
 ```
 
-A module may import only modules in lower tiers: `runner` may use `jobs`, never the reverse.
+A module may import only modules in lower tiers: `runner` may use `jobs`, never the reverse. `intake` sits above both.
 
 A module starts flat: `index.ts` and the files beside it. A layer folder such as `domain/` is added only when it earns its place, for example at about six pure files ([ADR 0008](../adr/0008-flat-module-layout.md)).
 
