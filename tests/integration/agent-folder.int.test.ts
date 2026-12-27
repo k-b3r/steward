@@ -246,27 +246,22 @@ describe('host git that uses only what the host wrote', { timeout: 60_000 }, () 
 
 describe('the check after the container stops', { timeout: 60_000 }, () => {
   it.each([
-    { dir: 'nested', what: 'a .git folder in a subfolder', script: 'new_repo sub; booby_trap sub', found: 'sub/.git' },
-    {
-      dir: 'file',
-      what: 'a .git file that points at another folder',
-      script: 'new_repo sub; mv sub/.git store; echo "gitdir: ../store" > sub/.git; booby_trap sub',
-      found: 'sub/.git',
-    },
-    {
-      dir: 'link',
-      what: 'a .git symlink',
-      script: 'new_repo sub; mv sub/.git store; ln -s ../store sub/.git; booby_trap sub',
-      found: 'sub/.git',
-    },
-    {
-      // The second folder's name is what the first one's turns into when its bytes are read as text.
-      dir: 'bytes',
-      what: 'a .git under a folder name that is not UTF-8, next to a look-alike',
-      script: 'bad=$(printf "x\\377"); new_repo "$bad"; booby_trap "$bad"; mkdir "$(printf "x\\357\\277\\275")"',
-      found: 'x\uFFFD/.git',
-    },
-  ])('fails the run for $what, which host git would otherwise execute', ({ dir, script, found }) => {
+    ['a .git folder in a subfolder', 'nested', 'new_repo sub; booby_trap sub', 'sub/.git'],
+    [
+      'a .git file that points at another folder',
+      'file',
+      'new_repo sub; mv sub/.git store; echo "gitdir: ../store" > sub/.git; booby_trap sub',
+      'sub/.git',
+    ],
+    ['a .git symlink', 'link', 'new_repo sub; mv sub/.git store; ln -s ../store sub/.git; booby_trap sub', 'sub/.git'],
+    // The second folder's name is what the first one's turns into when its bytes are read as text.
+    [
+      'a .git under a folder name that is not UTF-8, next to a look-alike',
+      'bytes',
+      'bad=$(printf "x\\377"); new_repo "$bad"; booby_trap "$bad"; mkdir "$(printf "x\\357\\277\\275")"',
+      'x\uFFFD/.git',
+    ],
+  ])('fails the run for %s, which host git would otherwise execute', (_what, dir, script, found) => {
     const run = newRun(dir)
     plant(run, script)
     const hostGit = vi.fn(run.git)
