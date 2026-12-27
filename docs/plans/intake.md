@@ -81,6 +81,8 @@ No new table, no migration. Settings are env: `LINEAR_API_KEY`, `GITHUB_READ_TOK
 
 ## The claim, and what is still missing
 
+Decided by the owner: the branch is named exactly the ticket key (for example `TST-12`), with no prefix.
+
 The claim is a draft PR opened first, then the agent works in it. It needs push access, so it is not intake: it belongs to the worker, after a job is claimed and before the run. Old design (`origin/main:src/claim.ts`): check identity, look for open PRs for the key, then reuse, skip or push an empty commit on branch `TST-1` and open a draft PR. Lessons to keep: the PR body holds only the ticket link and one fixed line (ticket text is untrusted, the PR may be public); PRs by other accounts are ignored; a retry after a failed PR call finds the branch already pushed and goes straight to the PR. The empty commit exists because GitHub refuses a PR with no commits between the branches; I believe this but did not verify it now, a probe on the scratch repo does.
 
 The claim also closes the gap between intake and the run: if the owner opens a PR after the job exists, the claim sees it and skips.
@@ -109,4 +111,3 @@ Intake stays on dry run, or on the fake runner, until 1 and 2 exist. One race st
 1. Merged PR for the key: skip (recommended) or take? Closed-unmerged: not skipped (recommended).
 2. Token: a fine-grained PAT in `.env` (recommended) or the `gh` login?
 3. Keep intake live-off until claim and real runner exist (recommended yes)?
-4. Claim branch name: the bare key, as before (recommended), or a `steward/` prefix? A prefix still matches the key rule.
