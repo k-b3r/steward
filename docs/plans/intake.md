@@ -1,6 +1,6 @@
 # Plan: Linear intake
 
-Status: updated after the owner's decisions of 2026-12-27. No code yet.
+Status: updated after the owner's decisions of 2026-12-27. Step 1 is built: the pure rules in `src/modules/intake/` (ticket mapping, key matching, create, skip and defer). The Linear and GitHub clients and the poll loop are not yet built.
 
 ## What it does
 
