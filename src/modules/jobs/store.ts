@@ -1,9 +1,9 @@
-import { and, asc, eq, isNull, lte, or } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, lte, or } from 'drizzle-orm'
 import type { Db } from '../../platform/db'
 import { checkMove } from './move-rules'
 import { toJob } from './row-mapper'
 import { jobEvents, jobs, workItems } from './schema'
-import type { Job, Move, WorkItem } from './types'
+import type { Job, Move, Source, WorkItem } from './types'
 
 /**
  * Gives a ticket its job: finds or inserts the work item, then inserts a job in state `queued`
@@ -67,6 +67,24 @@ function selectJobRows(db: Pick<Db, 'select'>) {
 export async function getJob(db: Db, id: string): Promise<Job | null> {
   const [row] = await selectJobRows(db).where(eq(jobs.id, id))
   return row ? toJob(row) : null
+}
+
+/**
+ * Returns the ids from `trackerIds` that already have a job for `source`, in any state. A work
+ * item with no job is not known.
+ *
+ * `source` and `trackerId` must both match, and `source` matches exactly. Duplicate ids in
+ * `trackerIds` appear once in the result. Returns an empty set, and runs no query, when
+ * `trackerIds` is empty.
+ */
+export async function findKnownTrackerIds(db: Db, source: Source, trackerIds: readonly string[]): Promise<Set<string>> {
+  if (trackerIds.length === 0) return new Set()
+  const rows = await db
+    .select({ trackerId: workItems.trackerId })
+    .from(workItems)
+    .innerJoin(jobs, eq(jobs.workItemId, workItems.id))
+    .where(and(eq(workItems.source, source), inArray(workItems.trackerId, trackerIds)))
+  return new Set(rows.map((row) => row.trackerId))
 }
 
 /**

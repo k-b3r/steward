@@ -11,5 +11,5 @@ export type {
 } from './types'
 export { failureMove, successMove } from './outcome-moves'
 export { decideRetry } from './retry-policy'
-export { claimNextJob, createJob, getJob, moveJob } from './store'
+export { claimNextJob, createJob, findKnownTrackerIds, getJob, moveJob } from './store'
 export { canTransition } from './transitions'
