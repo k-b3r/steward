@@ -17,6 +17,9 @@ export default [
       'src/modules/jobs/row-mapper.ts',
       'src/modules/jobs/move-rules.ts',
       'src/modules/jobs/outcome-moves.ts',
+      'src/modules/intake/map-issue.ts',
+      'src/modules/intake/match-key.ts',
+      'src/modules/intake/decide.ts',
     ],
     // Flat shape (fit check 1: one module, no module folders): list the pure files instead.
     // pureCorePaths: ['src/pricing.ts', 'src/parse.ts'],

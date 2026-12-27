@@ -8,7 +8,7 @@ The control code is plain TypeScript. No language model decides anything in the 
 
 ## Status
 
-Steward is being rebuilt, one module at a time, so that every part is understood. Today two modules exist: **jobs**, which stores jobs and moves them through their states, and **runner**, which so far is only a fake. A **worker** runs them in a loop. Nothing runs a real agent yet. See [Status and roadmap](status.md).
+Steward is being rebuilt, one module at a time, so that every part is understood. Today three modules exist: **jobs**, which stores jobs and moves them through their states, **runner**, which so far is only a fake, and **intake**, whose rules are built as pure code only, so intake does not run yet. A **worker** runs them in a loop. Nothing runs a real agent yet. See [Status and roadmap](status.md).
 
 ## How to read this book
 

@@ -11,6 +11,9 @@
     "src/modules/jobs/row-mapper.ts",
     "src/modules/jobs/move-rules.ts",
     "src/modules/jobs/outcome-moves.ts",
+    "src/modules/intake/map-issue.ts",
+    "src/modules/intake/match-key.ts",
+    "src/modules/intake/decide.ts",
     "!src/**/*.test.ts"
   ],
   "coverageAnalysis": "perTest",

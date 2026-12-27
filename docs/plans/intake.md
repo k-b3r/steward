@@ -1,6 +1,6 @@
 # Plan: Linear intake
 
-Status: updated after the owner's decisions of 2026-12-27. No code yet.
+Status: updated after the owner's decisions of 2026-12-27. Step 1 is built: the pure rules in `src/modules/intake/` (ticket mapping, key matching, create, skip and defer). The Linear and GitHub clients and the poll loop are not yet built.
 
 ## What it does
 
@@ -24,25 +24,25 @@ The owner's habit is the signal: for a ticket done by hand, open a draft PR firs
 
 New module `src/modules/intake/`, a new top tier above `jobs` and `runner` (`tiers: [['jobs'], ['runner'], ['intake']]`). Flat ([ADR 0008](../adr/0008-flat-module-layout.md)).
 
-| File               | Kind  | Job                                                      |
-| ------------------ | ----- | -------------------------------------------------------- |
-| `types.ts`         | types | `IntakeConfig`, `Evidence`, `PollSummary`                |
-| `map-issue.ts`     | pure  | Linear node to `WorkItem`, or a typed skip               |
-| `match-key.ts`     | pure  | Does a branch name or PR title name this ticket key?     |
-| `decide.ts`        | pure  | Per ticket: create, skip (taken), defer (cap or unknown) |
-| `linear-client.ts` | shell | GraphQL, pages, retries. `fetch` and delay injected      |
-| `github-check.ts`  | shell | Read-only: list branches, search PRs. `fetch` injected   |
-| `run-intake.ts`    | shell | One poll: fetch, check, decide, log, `createJob`         |
+| File               | Kind  | Job                                                                  |
+| ------------------ | ----- | -------------------------------------------------------------------- |
+| `types.ts`         | types | `IntakeConfig`, `Evidence`, `PollSummary`                            |
+| `map-issue.ts`     | pure  | Linear node to `WorkItem`, or a typed skip                           |
+| `match-key.ts`     | pure  | Does a branch name, PR title or PR head branch name this ticket key? |
+| `decide.ts`        | pure  | Per ticket: create, skip (taken), defer (cap or unknown)             |
+| `linear-client.ts` | shell | GraphQL, pages, retries. `fetch` and delay injected                  |
+| `github-check.ts`  | shell | Read-only: list branches, search PRs. `fetch` injected               |
+| `run-intake.ts`    | shell | One poll: fetch, check, decide, log, `createJob`                     |
 
 Each has a test beside it; pure files join `pureCorePaths`. Entry point `src/workers/intake/` (`index.ts` wires and reads env, `run.ts` loops through the injected `delay`). `jobs` gains one read, `findKnownTrackerIds`, so a dry run can say "known". Linear and GitHub types never leave their client files.
 
 ## Key matching
 
-The key (`TST-1`) is matched as a whole token, case-insensitive: the character before it is not a letter or digit, and the character after it is not a digit. So `TST-1`, `feat/tst-1-fix`, `TST-1: add x` match; `TST-12`, `TST-100`, `XTST-1` do not. Because of the digit rule, `TST-1-2` counts as `TST-1`, which is acceptable (a false skip is safe, a false take is not). GitHub search is fuzzy, so its hits are only candidates: `match-key.ts` makes the final call on every branch name and PR title.
+The key (`TST-1`) is matched as a whole token, case-insensitive: the character before it is not a letter or digit, and the character after it is not a digit. So `TST-1`, `feat/tst-1-fix`, `TST-1: add x` match; `TST-12`, `TST-100`, `XTST-1` do not. Because of the digit rule, `TST-1-2` counts as `TST-1`, which is acceptable (a false skip is safe, a false take is not). GitHub search is fuzzy, so its hits are only candidates: `match-key.ts` makes the final call on every branch name, PR title and PR head branch.
 
 ## GitHub check
 
-- Skipped as taken: any remote branch matching the key; any PR matching the key that is open (draft or not) or merged. A closed, unmerged PR alone does not count (abandoned), but its branch, if still there, does. Reason: an open or merged PR means someone is on it or done. See question 1.
+- Skipped as taken: any remote branch matching the key; any PR whose title or head branch matches the key that is open (draft or not) or merged. A closed, unmerged PR alone does not count (abandoned), but its branch, if still there, does. A merged PR often has its branch deleted and a title without the key, so the head branch name is checked too. Reason: an open or merged PR means someone is on it or done. See question 1.
 - Config: one target repo `INTAKE_REPO=owner/name`. Only that repo is checked.
 - Token (owner's decision): the existing `gh` login, one per account. The account is named in config (`GH_ACCOUNT`, here `k-b3r`) and read with `gh auth token --user`, never the active account. That token can write, so intake only ever calls read endpoints, and the token never enters an agent container.
 - Cannot reach GitHub (network, 401, 403, 429, 5xx, bad JSON): the ticket is deferred, never created. Same retry rule as Linear, then the poll ends for that ticket, logged with status only. Fail closed.
@@ -54,7 +54,7 @@ The key (`TST-1`) is matched as a whole token, case-insensitive: the character b
 2. A ticket is matched to a job by `trackerId`, never by `ticketKey`.
 3. A ticket is created only when GitHub answered and showed no matching branch or open or merged PR.
 4. If GitHub cannot answer, no job is created for that ticket, and the next poll tries again.
-5. A key matches a branch or PR title only as a whole token: `TST-1` never matches `TST-12`.
+5. A key matches a branch, PR title or PR head branch only as a whole token: `TST-1` never matches `TST-12`.
 6. One poll never creates more than 3 jobs. The rest are deferred and logged.
 7. With dry run on, no row is written in any table. The log says would create, skip, defer or known.
 8. Dry run is on unless `INTAKE_DRY_RUN` is exactly `false`.
