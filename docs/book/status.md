@@ -1,5 +1,7 @@
 # Status and roadmap
 
+Lessons kept from the old steward before pull request #57 was removed (2026-12-27): [old-steward-lessons.md](../old-steward-lessons.md).
+
 Last updated: 2026-12-27.
 
 ## Built
