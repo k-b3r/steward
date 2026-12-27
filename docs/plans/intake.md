@@ -1,6 +1,6 @@
 # Plan: Linear intake
 
-Status: updated after the owner's decisions of 2026-12-27. Steps 1 and 2 are built: the pure rules in `src/modules/intake/` (ticket mapping, key matching, create, skip and defer, including the open job limit), plus `jobs.findKnownTrackerIds` and `jobs.countOpenJobs`. The Linear and GitHub clients and the poll loop are not yet built.
+Status: updated 2026-12-27. Steps 1 to 3 are built: the pure rules in `src/modules/intake/` (ticket mapping, key matching, create, skip and defer, including the open job limit), `jobs.findKnownTrackerIds` and `jobs.countOpenJobs`, and `linear-client.ts` (pagination, retries, bounded waits, fail on an incomplete fetch). The GitHub client and the poll loop are not yet built.
 
 ## What it does
 
@@ -76,7 +76,7 @@ First run has no special mode. With dry run on, the log shows what would be crea
 
 ## Pagination, rate limits, errors (Linear)
 
-Checked on linear.app/developers, 2026-12-27: Relay cursors (`first`, `after`, `pageInfo.hasNextPage`, `endCursor`), 50 by default; we use `first: 50` and a cap of 20 pages. Personal key header is `Authorization: <key>`, no `Bearer`. Limits: 2,500 requests and 3,000,000 complexity points per hour, 10,000 per query; we use about 12 requests an hour. HTTP 429 carries `RATELIMITED` and `Retry-After` in seconds. Retry only 429 and 5xx, 4 tries, doubling delay, through the injected delay. A 401 or a GraphQL `errors` array ends the poll with status and first message only; the loop logs and waits, it does not spin.
+Checked on linear.app/developers, 2026-12-27: Relay cursors (`first`, `after`, `pageInfo.hasNextPage`, `endCursor`), 50 by default; we use `first: 50` and a cap of 20 pages. Personal key header is `Authorization: <key>`, no `Bearer`. Limits: 2,500 requests and 3,000,000 complexity points per hour, 10,000 per query; we use about 12 requests an hour. HTTP 429 carries `RATELIMITED` and `Retry-After` in seconds. Retry only 429 and 5xx, 4 tries, doubling delay, through the injected delay; a valid `Retry-After` wins over the doubling and every wait is capped at 30 s. A 401 or a GraphQL `errors` array ends the poll with status and first message only; the loop logs and waits, it does not spin. Each request aborts after 15 s. A timeout, network error, bad JSON, malformed envelope, missing or repeated cursor, or a 21st page fails the whole fetch: a partial result is never returned.
 
 Not verified from official docs: the filters `assignee: { isMe: { eq: true } }` and `state: { name: { eq: "In Progress" } }` (docs show `state.type`, `assignee.email`; old code used both and a 2026-10-28 probe accepted them), an error with HTTP 200, a bad-key response shape. The dry run settles these. The Linear API was not called.
 

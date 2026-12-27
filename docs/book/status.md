@@ -6,22 +6,22 @@ Last updated: 2026-12-27.
 
 ## Built
 
-| Part                                                                                                                                            | State                     |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| Repository set up with shared lint, dependency and CI rules                                                                                     | Done                      |
-| `jobs` module: create, read, move and claim jobs, known-ticket lookup, open-job count, retry decisions                                          | Done                      |
-| Database tables and three migrations                                                                                                            | Done                      |
-| 215 unit tests and 39 integration tests                                                                                                         | Passing                   |
-| 14 decision records                                                                                                                             | Written                   |
-| Fake runner, delay, and the moves for a finished run                                                                                            | Done                      |
-| Worker loop with the fake runner                                                                                                                | Done                      |
-| `intake` rules: ticket mapping, key matching, create/skip/defer, open-job and per-poll limits; known-ticket lookup and open-job count in `jobs` | Built, intake not running |
+| Part                                                                                                                                                                                                                  | State                     |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| Repository set up with shared lint, dependency and CI rules                                                                                                                                                           | Done                      |
+| `jobs` module: create, read, move and claim jobs, known-ticket lookup, open-job count, retry decisions                                                                                                                | Done                      |
+| Database tables and three migrations                                                                                                                                                                                  | Done                      |
+| 249 unit tests and 39 integration tests                                                                                                                                                                               | Passing                   |
+| 14 decision records                                                                                                                                                                                                   | Written                   |
+| Fake runner, delay, and the moves for a finished run                                                                                                                                                                  | Done                      |
+| Worker loop with the fake runner                                                                                                                                                                                      | Done                      |
+| `intake` rules: ticket mapping, key matching, create/skip/defer, open-job and per-poll limits; known-ticket lookup and open-job count in `jobs`; Linear client: pages, retries, bounded waits, incomplete fetch fails | Built, intake not running |
 
 ## Not built yet
 
 | Part                | What it will do                                              |
 | ------------------- | ------------------------------------------------------------ |
-| Intake (rest)       | Linear and GitHub clients, the poll loop, the worker.        |
+| Intake (rest)       | GitHub client, the poll loop, the worker.                    |
 | Linear writes       | Write back to Linear. See the gaps below.                    |
 | Failure classifier  | Turn an error into `infra`, `agent` or `setup`.              |
 | Real agent runner   | A fresh clone, a sandboxed container, no credentials.        |
@@ -44,7 +44,7 @@ Last updated: 2026-12-27.
 
 ## Next
 
-1. **Intake from Linear**: the clients and the poll loop (plan: `docs/plans/intake.md`).
+1. **Intake from Linear**: the GitHub client and the poll loop (Linear client built; plan: `docs/plans/intake.md`).
 2. The reconciler.
 3. The real runner.
 
