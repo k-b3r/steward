@@ -30,6 +30,8 @@ docs/
 
 A module may import only modules in lower tiers: `runner` may use `jobs`, never the reverse.
 
+The generated [Code shape](code-shape.md) page draws these folders and the files inside them as diagrams.
+
 A module starts flat: `index.ts` and the files beside it. A layer folder such as `domain/` is added only when it earns its place, for example at about six pure files ([ADR 0008](../adr/0008-flat-module-layout.md)).
 
 ## Pure code and the shell

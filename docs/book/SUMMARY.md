@@ -5,6 +5,7 @@
 - [Concepts](concepts.md)
 - [The jobs module](jobs-module.md)
 - [Architecture](architecture.md)
+- [Code shape](code-shape.md)
 - [Working on steward](working-on-steward.md)
 - [Status and roadmap](status.md)
 - [Glossary](glossary.md)
