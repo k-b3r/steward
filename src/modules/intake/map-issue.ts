@@ -10,10 +10,16 @@ function skip(reason: SkipReason, id?: string): MapResult {
 
 /**
  * Turn one untrusted Linear issue node into a WorkItem, or a typed skip.
- * Expected shape: `{ id, identifier, title, description, url }`. `id`, `identifier`,
- * `title` and `url` are non-empty strings (`identifier` looks like `TST-12`, `url` is
- * http or https); `description` is a string or null. Extra fields are ignored.
- * A skip carries a fixed reason, and the id only when it looks like an id. Ticket text
+ * Expected shape: `{ id, identifier, title, description, url }`. Extra fields are ignored.
+ * Input rules, checked in this order:
+ * - the node is an object and not null;
+ * - `id` is a string of 1 to 64 characters, each in `[A-Za-z0-9-]`;
+ * - `identifier` is a string matching `^[A-Za-z][A-Za-z0-9]*-[0-9]+$` (for example `TST-12`);
+ * - `title` is a string that is not empty and not whitespace only;
+ * - `description` is a string or null;
+ * - `url` is a string that starts with `http://` or `https://`, followed by at least one
+ *   character, and contains no whitespace.
+ * A skip carries a fixed reason, and the id only when it matches the id rule. Ticket text
  * never goes into a skip.
  */
 export function mapIssue(node: unknown): MapResult {
