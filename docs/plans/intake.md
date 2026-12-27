@@ -1,6 +1,6 @@
 # Plan: Linear intake
 
-Status: updated after the owner's decisions of 2026-12-27. Step 1 is built: the pure rules in `src/modules/intake/` (ticket mapping, key matching, create, skip and defer). The Linear and GitHub clients and the poll loop are not yet built.
+Status: updated after the owner's decisions of 2026-12-27. Steps 1 and 2 are built: the pure rules in `src/modules/intake/` (ticket mapping, key matching, create, skip and defer) and `jobs.findKnownTrackerIds`. The Linear and GitHub clients and the poll loop are not yet built.
 
 ## What it does
 
@@ -42,7 +42,7 @@ The key (`TST-1`) is matched as a whole token, case-insensitive: the character b
 
 ## GitHub check
 
-- Skipped as taken: any remote branch matching the key; any PR whose title or head branch matches the key that is open (draft or not) or merged. A closed, unmerged PR alone does not count (abandoned), but its branch, if still there, does. A merged PR often has its branch deleted and a title without the key, so the head branch name is checked too. Reason: an open or merged PR means someone is on it or done. See question 1.
+- Skipped as taken: any remote branch matching the key; any PR whose title or head branch matches the key that is open (draft or not) or merged. A closed, unmerged PR alone does not count (abandoned), but its branch, if still there, does. A merged PR often has its branch deleted and a title without the key, so the head branch name is checked too. Reason: an open or merged PR means someone is on it or done. See [ADR 0013](../adr/0013-poll-intake-fail-closed.md).
 - Config: one target repo `INTAKE_REPO=owner/name`. Only that repo is checked.
 - Token (owner's decision): the existing `gh` login, one per account. The account is named in config (`GH_ACCOUNT`, here `k-b3r`) and read with `gh auth token --user`, never the active account. That token can write, so intake only ever calls read endpoints, and the token never enters an agent container.
 - Cannot reach GitHub (network, 401, 403, 429, 5xx, bad JSON): the ticket is deferred, never created. Same retry rule as Linear, then the poll ends for that ticket, logged with status only. Fail closed.
@@ -106,7 +106,9 @@ Intake stays on dry run, or on the fake runner, until 1 and 2 exist. One race st
 6. Owner runs it once in dry run on the personal workspace, reads the log, fixes filter surprises.
 7. Later, separate plans: claim, real runner. Before any work repo: employer approval for sending code to the model, and the key proxy (ADR 0012).
 
-## Open questions
+## Decided
 
-- Merged PR for the key: skip (recommended) or take? Closed-unmerged: not skipped (recommended).
-- Keep intake live-off until claim and real runner exist (recommended yes)?
+[ADR 0013](../adr/0013-poll-intake-fail-closed.md) decided both earlier open questions:
+
+- A merged pull request for the key counts as taken. A closed, unmerged pull request alone does not.
+- Intake stays in dry run until the claim and the real runner exist.

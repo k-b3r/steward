@@ -4,16 +4,16 @@ Last updated: 2026-12-27.
 
 ## Built
 
-| Part                                                              | State                     |
-| ----------------------------------------------------------------- | ------------------------- |
-| Repository set up with shared lint, dependency and CI rules       | Done                      |
-| `jobs` module: create, read, move and claim jobs, retry decisions | Done, merged into `dev`   |
-| Database tables and three migrations                              | Done                      |
-| 198 unit tests and 25 integration tests                           | Passing                   |
-| 13 decision records                                               | Written                   |
-| Fake runner, delay, and the moves for a finished run              | Done                      |
-| Worker loop with the fake runner                                  | Done                      |
-| `intake` rules: ticket mapping, key matching, create/skip/defer   | Built, intake not running |
+| Part                                                                                           | State                     |
+| ---------------------------------------------------------------------------------------------- | ------------------------- |
+| Repository set up with shared lint, dependency and CI rules                                    | Done                      |
+| `jobs` module: create, read, move and claim jobs, known-ticket lookup, retry decisions         | Done                      |
+| Database tables and three migrations                                                           | Done                      |
+| 198 unit tests and 32 integration tests                                                        | Passing                   |
+| 13 decision records                                                                            | Written                   |
+| Fake runner, delay, and the moves for a finished run                                           | Done                      |
+| Worker loop with the fake runner                                                               | Done                      |
+| `intake` rules: ticket mapping, key matching, create/skip/defer; known-ticket lookup in `jobs` | Built, intake not running |
 
 ## Not built yet
 
