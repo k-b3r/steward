@@ -2,7 +2,7 @@
 
 Lessons kept from the old steward before pull request #57 was removed (2026-12-27): [old-steward-lessons.md](../old-steward-lessons.md).
 
-Last updated: 2026-12-28.
+Last updated: 2026-12-29.
 
 ## Built
 
@@ -19,17 +19,18 @@ Last updated: 2026-12-28.
 
 ## Not built yet
 
-| Part                | What it will do                                              |
-| ------------------- | ------------------------------------------------------------ |
-| Intake (rest)       | GitHub client, the poll loop, the worker.                    |
-| Linear writes       | Write back to Linear. See the gaps below.                    |
-| Failure classifier  | Turn an error into `infra`, `agent` or `setup`.              |
-| Real agent runner   | A fresh clone, a sandboxed container, no credentials.        |
-| Reconciler          | After a crash, fail jobs stuck in `running` and clean up.    |
-| Check and push      | Run tests and lint on the agent's work, push it.             |
-| Pull request states | Open pull request, in review, merged.                        |
-| API and dashboard   | Read and act on jobs.                                        |
-| Review helper       | Answer questions about a pull request, then recommend fixes. |
+| Part                | What it will do                                                  |
+| ------------------- | ---------------------------------------------------------------- |
+| Intake (rest)       | GitHub client, the poll loop, the worker.                        |
+| Claim               | Mark a ticket taken with a draft PR ([plan](../plans/claim.md)). |
+| Linear writes       | Write back to Linear. See the gaps below.                        |
+| Failure classifier  | Turn an error into `infra`, `agent` or `setup`.                  |
+| Real agent runner   | A fresh clone, a sandboxed container, no credentials.            |
+| Reconciler          | After a crash, fail jobs stuck in `running` and clean up.        |
+| Check and push      | Run tests and lint on the agent's work, push it.                 |
+| Pull request states | Open pull request, in review, merged.                            |
+| API and dashboard   | Read and act on jobs.                                            |
+| Review helper       | Answer questions about a pull request, then recommend fixes.     |
 
 ## Known gaps
 
