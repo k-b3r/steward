@@ -2,6 +2,7 @@ import { claimNextJob, listRunningJobs, moveJob } from '../../modules/jobs'
 import { fakeKiller, fakeRunner } from '../../modules/runner'
 import { createDb, takeLock } from '../../platform/db'
 import { delay } from '../../platform/delay'
+import { flushed } from '../../platform/flush'
 import { runWorker, waitForLock, writeOnlyWhileLocked } from './run'
 
 /** The advisory lock that makes this the only worker on its database (the ASCII bytes of "stew"). */
@@ -67,6 +68,8 @@ if (waited.status === 'fatal') {
   await close()
   await lock.release()
   log('worker stopped')
-  // An abandoned run or a pending timer must not keep the process alive.
+  // An abandoned run or a pending timer must not keep the process alive, so the exit is forced, once
+  // the log is out. The stop deadline still runs, so a reader that never takes it cannot hang this.
+  await flushed(process.stdout)
   process.exit(lock.lost.aborted ? 1 : 0)
 }
