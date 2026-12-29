@@ -29,12 +29,16 @@ export const killRun = (deps: Pick<RecoveryDeps, 'kill' | 'delay'>, job: Job) =>
  * Call it only while holding the worker lock and before the first claim, so no listed job has a live
  * worker. Safe to run again: a handled job is no longer `running`. A job whose kill or write fails
  * stays `running`; the others are still handled, then it throws. Stops taking jobs once `stop`
- * aborts, then throws any failures collected so far.
+ * aborts, logs the ones it leaves, then throws any failures collected so far.
  */
 export async function recover(deps: RecoveryDeps, stop: AbortSignal): Promise<void> {
   const failed: string[] = []
-  for (const job of await deps.listRunning()) {
-    if (stop.aborted) break
+  const jobs = await deps.listRunning()
+  for (const [index, job] of jobs.entries()) {
+    if (stop.aborted) {
+      deps.log(`stopping, left running for the next start: ${jobs.slice(index).map(labelOf).join(', ')}`)
+      break
+    }
     try {
       await killRun(deps, job)
       const now = deps.now()

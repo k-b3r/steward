@@ -118,4 +118,18 @@ describe('recover', () => {
 
     expect(calls).toEqual(['move a'])
   })
+
+  it('recover logs the jobs it leaves for the next start when the worker is stopping', async () => {
+    const stop = new AbortController()
+    const kill = () => {
+      stop.abort()
+      return Promise.resolve()
+    }
+    const lines: string[] = []
+    const { all } = deps([...two, running('c', 'TST-3')], { kill, log: (line) => lines.push(line) })
+
+    await recover(all, stop.signal)
+
+    expect(lines).toContain('stopping, left running for the next start: job TST-2 (b), job TST-3 (c)')
+  })
 })
