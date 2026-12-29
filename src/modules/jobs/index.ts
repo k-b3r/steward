@@ -9,7 +9,7 @@ export type {
   Source,
   WorkItem,
 } from './types'
-export { failureMove, successMove } from './outcome-moves'
+export { failureMove, interruptedMove, successMove } from './outcome-moves'
 export { decideRetry } from './retry-policy'
 export { claimNextJob, countOpenJobs, createJob, findKnownTrackerIds, getJob, moveJob } from './store'
 export { canTransition } from './transitions'

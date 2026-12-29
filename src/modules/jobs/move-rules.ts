@@ -6,11 +6,14 @@ import type { Job, Move } from './types'
  * `Error` whose message names the broken rule when the move is not allowed.
  *
  * Throws when:
+ * - `move.from` is set and `job.state` differs;
  * - `canTransition(job.state, move.to)` is false;
  * - the move has the wrong fields for its target (all four fields below are compared exactly):
  *   - `running -> queued` (automatic retry): `failure` set with kind `infra` (a `setup` or
  *     `agent` failure is never retried), `attempt` = `job.attempt + 1` and strictly below
  *     `job.maxAttempts` (the same limit `decideRetry` applies), `nextRunAt` set.
+ *   - `running -> queued` with `from: 'running'` and no `failure` (run cut off by a stop):
+ *     `attempt` = `job.attempt`, `nextRunAt` null.
  *   - `running -> failed`: `failure` set (any kind), `attempt` = `job.attempt + 1`, `nextRunAt` null.
  *   - `failed -> queued` and `cancelled -> queued` (manual retry): no `failure`, `attempt` 0,
  *     `nextRunAt` null.
@@ -21,9 +24,10 @@ import type { Job, Move } from './types'
  * read: a move sets it fresh.
  */
 export function checkMove(job: Job, move: Move): void {
+  if (move.from && move.from !== job.state) throw new Error(`move needs a ${move.from} job, it is ${job.state}`)
   if (!canTransition(job.state, move.to)) throw new Error(`illegal move ${job.state} -> ${move.to}`)
 
-  if (job.state === 'running' && move.to === 'queued') checkRetry(job, move)
+  if (job.state === 'running' && move.to === 'queued') checkRequeue(job, move)
   else if (job.state === 'running' && move.to === 'failed') checkFinalFailure(job, move)
   else if (move.to === 'queued') checkManualRetry(move)
   else checkPlainMove(job, move)
@@ -31,6 +35,11 @@ export function checkMove(job: Job, move: Move): void {
   if (move.attempt > job.maxAttempts) {
     throw new Error(`move would exceed maxAttempts ${job.maxAttempts} with attempt ${move.attempt}`)
   }
+}
+
+function checkRequeue(job: Job, move: Move): void {
+  if (move.from === 'running' && !move.failure) checkPlainMove(job, move)
+  else checkRetry(job, move)
 }
 
 function checkRetry(job: Job, move: Move): void {
