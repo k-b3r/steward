@@ -248,6 +248,7 @@ describe('host git that uses only what the host wrote', { timeout: 60_000 }, () 
 describe('the check after the container stops', { timeout: 60_000 }, () => {
   it.each([
     ['a .git folder in a subfolder', 'nested', 'new_repo sub; booby_trap sub', 'sub/.git'],
+    ['a .git folder two folders down', 'deep', 'new_repo a/b; booby_trap a/b', 'a/b/.git'],
     [
       'a .git file that points at another folder',
       'file',
