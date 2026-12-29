@@ -30,7 +30,7 @@ The record of a ticket we are working on, and the rules for how it moves through
 
 Flat, no layer folders ([ADR 0008](../../../docs/adr/0008-flat-module-layout.md)).
 
-- Pure, no I/O: `transitions.ts`, `retry-policy.ts`, `move-rules.ts`, `row-mapper.ts`. Listed in `pureCorePaths`.
+- Pure, no I/O: `transitions.ts`, `retry-policy.ts`, `move-rules.ts`, `outcome-moves.ts`, `row-mapper.ts`. Listed in `pureCorePaths`.
 - Shell: `store.ts` (Postgres reads and writes) and `schema.ts` (Drizzle tables).
 - `types.ts`: the types.
 
