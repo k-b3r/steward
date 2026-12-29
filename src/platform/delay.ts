@@ -15,8 +15,10 @@ export const delay: Delay = (ms, signal) =>
 
 /** `work`'s outcome, or a rejection when it has not settled after `ms`. The work itself is not stopped. */
 export function withTimeout<T>(work: Promise<T>, ms: number, wait: Delay): Promise<T> {
-  const expired = wait(ms).then((): never => {
+  const settled = new AbortController()
+  const expired = wait(ms, settled.signal).then((): never => {
     throw new Error(`timed out after ${ms} ms`)
   })
-  return Promise.race([work, expired])
+  // Ends the wait, so no timer stays pending after the work has settled.
+  return Promise.race([work, expired]).finally(() => settled.abort())
 }

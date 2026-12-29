@@ -64,4 +64,13 @@ describe('withTimeout', () => {
     await expect(withTimeout(new Promise(() => {}), 5000, over)).rejects.toThrow('timed out after 5000 ms')
     expect(waits).toEqual([5000])
   })
+
+  it('withTimeout clears its timer once the work has settled, whether it succeeded or failed', async () => {
+    vi.useFakeTimers()
+
+    await withTimeout(Promise.resolve('done'), 1000, delay)
+    await expect(withTimeout(Promise.reject(new Error('boom')), 1000, delay)).rejects.toThrow('boom')
+
+    expect(vi.getTimerCount()).toBe(0)
+  })
 })
