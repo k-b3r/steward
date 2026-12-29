@@ -1,3 +1,4 @@
+import net from 'node:net'
 import { testDatabaseUrl } from '@k-b3r/agent-config/test-db'
 import { sql } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
@@ -6,6 +7,20 @@ import { delay } from '../../src/platform/delay'
 
 // Not the worker's key, so a worker running against this database is not disturbed.
 const KEY = 4242
+
+/** A PostgreSQL ErrorResponse for a fatal startup error, as the server sends before closing. */
+function fatalError(message: string): Buffer {
+  const fields = Buffer.concat([
+    Buffer.from([0x53]), // severity
+    Buffer.from('FATAL\0'),
+    Buffer.from([0x4d]), // message
+    Buffer.from(`${message}\0`),
+    Buffer.from([0x00]),
+  ])
+  const length = Buffer.alloc(4)
+  length.writeInt32BE(fields.length + 4)
+  return Buffer.concat([Buffer.from([0x45]), length, fields])
+}
 
 describe('takeLock', () => {
   it('takeLock refuses a second holder and gives the lock again after a release', async () => {
@@ -31,6 +46,30 @@ describe('takeLock', () => {
 
     expect(stderr).not.toHaveBeenCalled()
     stderr.mockRestore()
+  })
+
+  it('takeLock closes a connection the server rejects without waiting for the server to close it', async () => {
+    const sockets = new Set<net.Socket>()
+    const server = net.createServer((socket) => {
+      sockets.add(socket)
+      socket.on('close', () => sockets.delete(socket))
+      // Read what the client sends, so its FIN is seen and this socket closes too.
+      socket.resume()
+      socket.write(fatalError('go away'))
+      // The socket stays open on purpose: the rejection must not leave it to the server.
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as net.AddressInfo).port
+    const stderr = vi.spyOn(process.stderr, 'write')
+    try {
+      await expect(takeLock(`postgres://user:secret@127.0.0.1:${port}/steward_test`, KEY)).rejects.toThrow('go away')
+      await vi.waitFor(() => expect(sockets.size).toBe(0))
+      expect(stderr).not.toHaveBeenCalled()
+    } finally {
+      for (const socket of sockets) socket.destroy()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+      stderr.mockRestore()
+    }
   })
 
   it('takeLock reports the lock lost when the server ends its session, and frees it', async () => {
