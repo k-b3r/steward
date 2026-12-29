@@ -119,17 +119,19 @@ Uses from outside: \`platform\`.
   })
 
   it('renders the inner arrows of a folder with exactly eight edges', () => {
-    const sources = ['src/f/index.ts', 'src/f/a.ts', 'src/f/b.ts', 'src/f/c.ts', 'src/f/d.ts']
+    const sources = ['src/f/index.ts', 'src/f/a.ts', 'src/f/b.ts', 'src/f/c.ts', 'src/f/d.ts', 'src/f/e.ts']
     const deps = new Map([
       ['src/f/index.ts', ['src/f/a.ts', 'src/f/b.ts']],
       ['src/f/a.ts', ['src/f/b.ts', 'src/f/c.ts']],
       ['src/f/b.ts', ['src/f/c.ts', 'src/f/d.ts']],
       ['src/f/c.ts', ['src/f/d.ts']],
-      ['src/f/d.ts', []],
+      ['src/f/d.ts', ['src/f/e.ts']],
+      ['src/f/e.ts', []],
     ])
 
     const markdown = renderCodeShape({ sources, deps })
 
     expect(markdown).toContain('file_f_index_ts --> file_f_a_ts')
+    expect(markdown).toContain('file_f_d_ts --> file_f_e_ts')
   })
 })
