@@ -37,6 +37,10 @@ describe('listRunningJobs', () => {
     await newJob('TST-3', 3)
     await claimNextJob(db, NOW)
     await claimNextJob(db, NOW)
+    for (const [ticket, state] of Object.entries({ 'TST-4': 'done', 'TST-5': 'failed', 'TST-6': 'cancelled' })) {
+      const ended = await newJob(ticket)
+      await db.update(jobs).set({ state }).where(eq(jobs.id, ended.id))
+    }
 
     const running = await listRunningJobs(db)
 
