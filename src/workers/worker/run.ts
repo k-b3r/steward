@@ -18,16 +18,18 @@ export type WorkerDeps = RecoveryDeps & {
 }
 
 /**
- * `deps` with every job write refused once the worker lock is lost, since another worker may own
- * the jobs by then. The job stays `running`, for that worker or the next start to deal with.
+ * `deps` with every job write and kill refused once the worker lock is lost, since another worker
+ * may own the jobs and their runs by then. The job stays `running`, for that worker or the next
+ * start to deal with.
  */
 export function writeOnlyWhileLocked(deps: WorkerDeps, holdsLock: () => boolean): WorkerDeps {
-  const guard = <T>(write: () => Promise<T>) =>
-    holdsLock() ? write() : Promise.reject(new Error('the worker lock is lost, nothing is written'))
+  const guard = <T>(act: () => Promise<T>) =>
+    holdsLock() ? act() : Promise.reject(new Error('the worker lock is lost, nothing is written or killed'))
   return {
     ...deps,
     claim: (now) => guard(() => deps.claim(now)),
     move: (id, move, now) => guard(() => deps.move(id, move, now)),
+    kill: (job) => guard(() => deps.kill(job)),
   }
 }
 

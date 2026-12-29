@@ -27,7 +27,7 @@ Only one worker runs on a database: it holds a lock there for as long as it runs
 
 **Start.** A job still `running` at this point was left there by a worker that ended. The worker kills what is left of its run, then records an `infra` failure, so the job is queued again (using one attempt) or `failed`. It takes no job until this has worked.
 
-**Stop.** Ctrl-C or `SIGTERM` cuts off the run in hand. The worker kills what is left of it and queues the job again without using an attempt. If the run cannot be confirmed dead, the job stays `running` and the next start recovers it. A worker that loses its lock stops too with exit code 1, but writes nothing.
+**Stop.** Ctrl-C or `SIGTERM` cuts off the run in hand. The worker kills what is left of it and queues the job again without using an attempt. If the run cannot be confirmed dead, the job stays `running` and the next start recovers it. A worker that loses its lock stops too with exit code 1, but writes and kills nothing: another worker may own the job by then, and the next start recovers it.
 
 ## Who decides what
 

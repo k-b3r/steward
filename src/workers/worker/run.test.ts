@@ -272,6 +272,26 @@ describe('writeOnlyWhileLocked', () => {
     expect(claim).toHaveBeenCalledTimes(1)
     expect(moves).toEqual([])
   })
+
+  it('writeOnlyWhileLocked kills no run once the lock is lost, since another worker may be running that job', async () => {
+    const stop = new AbortController()
+    const kill = vi.fn(() => Promise.resolve())
+    let held = true
+    const losingTheLock: AgentRunner = (running, signal) => {
+      held = false
+      return untilAborted(running, signal)
+    }
+    const { all, moves, lines } = deps({ runner: stopDuring(stop, losingTheLock), kill, delay: never })
+
+    const guarded = writeOnlyWhileLocked(all, () => held)
+    const run = runOnce(guarded, stop.signal)
+    await run.catch(() => {})
+
+    expect(kill).not.toHaveBeenCalled()
+    await expect(run).resolves.toBe(true)
+    expect(moves).toEqual([])
+    expect(lines.join('\n')).toContain('kill failed (the worker lock is lost')
+  })
 })
 
 describe('waitForLock', () => {
