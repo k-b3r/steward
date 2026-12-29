@@ -2,7 +2,7 @@
 
 Lessons kept from the old steward before pull request #57 was removed (2026-12-27): [old-steward-lessons.md](../old-steward-lessons.md).
 
-Last updated: 2026-12-29.
+Last updated: 2026-12-30.
 
 ## Built
 
@@ -11,7 +11,7 @@ Last updated: 2026-12-29.
 | Repository set up with shared lint, dependency and CI rules                                                                                                                                                           | Done                      |
 | `jobs` module: create, read, move and claim jobs, known-ticket lookup, open-job count, retry decisions                                                                                                                | Done                      |
 | Database tables and three migrations                                                                                                                                                                                  | Done                      |
-| 284 unit tests and 51 integration tests                                                                                                                                                                               | Passing                   |
+| 288 unit tests and 51 integration tests                                                                                                                                                                               | Passing                   |
 | 15 decision records                                                                                                                                                                                                   | Written                   |
 | Fake runner, delay, and the moves for a finished run                                                                                                                                                                  | Done                      |
 | Worker loop with the fake runner                                                                                                                                                                                      | Done                      |
