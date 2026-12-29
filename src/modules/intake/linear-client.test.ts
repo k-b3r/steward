@@ -3,6 +3,28 @@ import { fetchIssues, type LinearClientDeps } from './linear-client'
 
 const API_KEY = 'fake-linear-key-for-tests'
 const SECRET_TEXT = 'SECRET-TICKET-TEXT'
+const EXPECTED_ISSUES_QUERY = `query StewardIntake($after: String, $first: Int!) {
+  issues(
+    filter: {
+      assignee: { isMe: { eq: true } }
+      state: { name: { eq: "In Progress" } }
+    }
+    first: $first
+    after: $after
+  ) {
+    nodes {
+      id
+      identifier
+      title
+      description
+      url
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}`
 
 type FetchCall = {
   input: string | URL | Request
@@ -110,7 +132,7 @@ function requestBody(call: FetchCall): RequestBody {
 }
 
 describe('fetchIssues', () => {
-  it('fetchIssues posts the In Progress filter with the raw API key and first 50', async () => {
+  it('fetchIssues posts the exact In Progress filter with the raw API key and first 50', async () => {
     const fake = fakeFetch([() => jsonResponse(pageOf([linearNode()]))])
     const { deps } = makeDeps(fake.fetch)
 
@@ -139,12 +161,7 @@ describe('fetchIssues', () => {
     expect(headers.get('authorization')).not.toContain('Bearer')
     expect(headers.get('content-type')).toContain('application/json')
     const body = requestBody(call as FetchCall)
-    expect(body.query).toContain('In Progress')
-    expect(body.query).toContain('isMe')
-    expect(body.query).toContain('assignee')
-    expect(body.query).toContain('state')
-    expect(body.query).not.toContain('Todo')
-    expect(body.query).not.toContain('Backlog')
+    expect(body.query).toBe(EXPECTED_ISSUES_QUERY)
     expect(body.variables).toEqual({ after: null, first: 50 })
   })
 
