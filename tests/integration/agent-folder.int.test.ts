@@ -62,7 +62,8 @@ function inContainer(run: Run, script: string) {
     '--workdir=/workspace',
     '--env=GIT_DIR=/gitdir',
     '--env=GIT_WORK_TREE=/workspace',
-    // Left alone, podman can set HOME to the folder, and tools would write their dotfiles into the repository.
+    // Confirmed live 2026-12-28 (podman 5.7.0): with keep-id and no HOME set, HOME was the working folder, and
+    // `git config --global` wrote .gitconfig into the repository.
     '--env=HOME=/tmp',
     '--entrypoint=sh',
     IMAGE,
