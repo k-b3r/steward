@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Job, Move } from '../../modules/jobs'
 import { fakeRunner } from '../../modules/runner'
-import { IDLE_MS, runOnce, runWorker, type WorkerDeps } from './run'
+import { IDLE_MS, runOnce, runWorker, writeOnlyWhileLocked, type WorkerDeps } from './run'
 
 const NOW = new Date('2026-11-21T09:00:00Z')
 const job = { id: 'job-1', state: 'running', attempt: 0, maxAttempts: 3, workItem: { ticketKey: 'TST-1' } } as Job
@@ -99,5 +99,24 @@ describe('runWorker', () => {
     await runWorker(all, stop.signal)
     expect(claims).toBe(2)
     expect(lines.join('\n')).toContain('connection lost')
+  })
+})
+
+describe('writeOnlyWhileLocked', () => {
+  it('writeOnlyWhileLocked refuses to claim or move a job once the lock is lost', async () => {
+    const claim = vi.fn(() => Promise.resolve(job))
+    const { all, moves } = deps({ claim })
+    let held = true
+    const guarded = writeOnlyWhileLocked(all, () => held)
+    await expect(guarded.claim(NOW)).resolves.toBe(job)
+
+    held = false
+    await expect(guarded.claim(NOW)).rejects.toThrow(/lock is lost/)
+    await expect(guarded.move('job-1', { to: 'done', attempt: 0, nextRunAt: null }, NOW)).rejects.toThrow(
+      /lock is lost/,
+    )
+
+    expect(claim).toHaveBeenCalledTimes(1)
+    expect(moves).toEqual([])
   })
 })

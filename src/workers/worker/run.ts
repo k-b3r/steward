@@ -14,6 +14,20 @@ export type WorkerDeps = {
   log: (line: string) => void
 }
 
+/**
+ * `deps` with every job write refused once the worker lock is lost, since another worker may own
+ * the jobs by then. The job stays `running`, for that worker or the next start to deal with.
+ */
+export function writeOnlyWhileLocked(deps: WorkerDeps, holdsLock: () => boolean): WorkerDeps {
+  const guard = <T>(write: () => Promise<T>) =>
+    holdsLock() ? write() : Promise.reject(new Error('the worker lock is lost, nothing is written'))
+  return {
+    ...deps,
+    claim: (now) => guard(() => deps.claim(now)),
+    move: (id, move, now) => guard(() => deps.move(id, move, now)),
+  }
+}
+
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 async function runSafely(runner: AgentRunner, job: Job): Promise<RunResult> {
