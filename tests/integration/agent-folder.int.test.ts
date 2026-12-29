@@ -169,7 +169,7 @@ describe('the git dir mounted read-only', { timeout: 60_000 }, () => {
 
   it.each([
     ['stage', 'git add -A'],
-    ['commit', 'git commit -am x'],
+    ['commit', 'git -c user.name=a -c user.email=a@test.invalid commit -am x'],
     ['change settings', 'git config core.fsmonitor ./trap.sh'],
     ['write to a settings file directly', 'echo "[core]" >> /gitdir/config'],
     ['add a hook', 'touch /gitdir/hooks/pre-commit'],
