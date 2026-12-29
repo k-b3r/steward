@@ -36,8 +36,37 @@ const URL_PATTERN = /\b[a-z][a-z0-9+.-]*:\/\/\S+/gi
 /** Error text for a log line, with any URL (which may hold a password) hidden. */
 const safeMessage = (error: unknown) => message(error).replace(URL_PATTERN, '<url>')
 
+const TRANSIENT_CODES = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+  '57P01',
+  '57P02',
+  '57P03',
+  '53300',
+])
+const TRANSIENT_MESSAGES = new Set(['timeout expired', 'Connection terminated unexpectedly'])
+
+/**
+ * True only for errors that may heal by trying again: connection-level network errors, a connect
+ * timeout, Postgres connection exceptions (class 08), shutdown/restart and too many connections.
+ * Bad credentials, a missing database, permissions and bad configuration are false.
+ */
+function isTransientLockError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false
+  if (TRANSIENT_MESSAGES.has(error.message)) return true
+  const code = 'code' in error && typeof error.code === 'string' ? error.code : undefined
+  if (!code) return false
+  return code.startsWith('08') || TRANSIENT_CODES.has(code)
+}
+
 /** What happened while the worker tried to take its lock. */
-export type LockWait<T> = { status: 'locked'; lock: T } | { status: 'held' } | { status: 'stopped' }
+export type LockWait<T> =
+  { status: 'locked'; lock: T } | { status: 'held' } | { status: 'stopped' } | { status: 'fatal'; reason: string }
 
 export type WaitForLockDeps = {
   delay: Delay
@@ -45,9 +74,10 @@ export type WaitForLockDeps = {
 }
 
 /**
- * Calls `tryLock` until it returns a lock, returns null (another worker holds it), or `stop`
- * aborts. A rejected `tryLock` is logged and retried: waits start at LOCK_RETRY_INITIAL_MS and
- * double up to LOCK_RETRY_MAX_MS, with no limit on attempts. A stop ends the wait at once.
+ * Calls `tryLock` until it returns a lock, returns null (another worker holds it), `stop` aborts,
+ * or `tryLock` fails with a fatal error. A transient failure is logged and retried: waits start at
+ * LOCK_RETRY_INITIAL_MS and double up to LOCK_RETRY_MAX_MS, with no limit on attempts. A fatal
+ * failure returns at once with its redacted reason. A stop ends the wait at once.
  * Only the error message is logged, never the connection string.
  */
 export async function waitForLock<T>(
@@ -64,7 +94,8 @@ export async function waitForLock<T>(
       return stop.aborted ? { status: 'stopped' } : { status: 'held' }
     } catch (error) {
       if (stop.aborted) return { status: 'stopped' }
-      log(`database unreachable, retrying in ${waitMs / 1_000}s: ${safeMessage(error)}`)
+      if (!isTransientLockError(error)) return { status: 'fatal', reason: safeMessage(error) }
+      log(`cannot take the worker lock, retrying in ${waitMs / 1_000}s: ${safeMessage(error)}`)
     }
     if (stop.aborted) return { status: 'stopped' }
     await delay(waitMs, stop)

@@ -29,8 +29,11 @@ function stopBecause(why: string) {
 }
 for (const event of ['SIGINT', 'SIGTERM'] as const) process.on(event, () => stopBecause(event))
 
-const waited = await waitForLock(() => takeLock(url, WORKER_LOCK_KEY), { delay, log }, stop.signal)
-if (waited.status === 'stopped') {
+const waited = await waitForLock(() => takeLock(url, WORKER_LOCK_KEY, stop.signal), { delay, log }, stop.signal)
+if (waited.status === 'fatal') {
+  log(`cannot take the worker lock: ${waited.reason}`)
+  process.exitCode = 1
+} else if (waited.status === 'stopped') {
   log('worker stopped')
 } else if (waited.status === 'held') {
   log('another worker holds the lock on this database, not starting')

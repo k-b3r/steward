@@ -3,6 +3,7 @@ import { testDatabaseUrl } from '@k-b3r/agent-config/test-db'
 import { sql } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import { createDb, takeLock } from '../../src/platform/db'
+import { waitForLock } from '../../src/workers/worker/run'
 import { delay } from '../../src/platform/delay'
 
 // Not the worker's key, so a worker running against this database is not disturbed.
@@ -69,6 +70,48 @@ describe('takeLock', () => {
       for (const socket of sockets) socket.destroy()
       await new Promise<void>((resolve) => server.close(() => resolve()))
       stderr.mockRestore()
+    }
+  })
+
+  it('takeLock ends a hanging connect when its signal aborts, without waiting for the timeout', async () => {
+    const sockets = new Set<net.Socket>()
+    let connected = () => {}
+    const connection = new Promise<void>((resolve) => {
+      connected = resolve
+    })
+    const server = net.createServer((socket) => {
+      sockets.add(socket)
+      socket.on('close', () => sockets.delete(socket))
+      socket.resume()
+      connected()
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as net.AddressInfo).port
+    const stop = new AbortController()
+    try {
+      const attempt = takeLock(`postgres://user:secret@127.0.0.1:${port}/steward_test`, KEY, stop.signal)
+      await connection
+      stop.abort()
+      await expect(attempt).rejects.toThrow()
+      await vi.waitFor(() => expect(sockets.size).toBe(0))
+    } finally {
+      for (const socket of sockets) socket.destroy()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  })
+
+  it('waitForLock treats a missing database and a malformed URL as fatal without retrying', async () => {
+    const url = new URL(testDatabaseUrl())
+    url.pathname = '/no_such_database_test'
+    for (const bad of [url.href, 'postgres://user:secret@127.0.0.1:notaport/steward_test']) {
+      const delay = vi.fn(() => Promise.resolve())
+      const log = vi.fn()
+      const result = await waitForLock(() => takeLock(bad, KEY), { delay, log }, new AbortController().signal)
+
+      expect(result.status).toBe('fatal')
+      if (result.status === 'fatal') expect(result.reason).not.toContain('secret')
+      expect(delay).not.toHaveBeenCalled()
+      expect(log).not.toHaveBeenCalled()
     }
   })
 

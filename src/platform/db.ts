@@ -25,8 +25,8 @@ export type Lock = { lost: AbortSignal; release: () => Promise<void> }
 
 /** Ends a connection that may have opened only partly, without waiting for the server to close it. */
 async function closeNow(client: pg.Client): Promise<void> {
-  const stream = client.connection.stream
-  if (!stream.destroyed) {
+  const stream = client.connection?.stream
+  if (stream && !stream.destroyed) {
     await new Promise<void>((resolve) => {
       stream.once('close', resolve)
       stream.destroy()
@@ -43,7 +43,8 @@ async function closeNow(client: pg.Client): Promise<void> {
  * Takes the Postgres advisory lock `key` on a connection of its own, so no pool can close or reuse
  * it. Resolves null, without waiting, when another session holds it. The lock is per database.
  */
-export async function takeLock(url: string, key: number): Promise<Lock | null> {
+export async function takeLock(url: string, key: number, signal?: AbortSignal): Promise<Lock | null> {
+  if (signal?.aborted) throw new Error('the lock attempt was aborted')
   const client = new pg.Client({
     connectionString: url,
     connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
@@ -68,14 +69,27 @@ export async function takeLock(url: string, key: number): Promise<Lock | null> {
   }
   client.on('error', (error) => dropped(error.message))
   client.on('end', () => dropped('connection ended'))
+  // A stop while connecting destroys the socket, so the attempt ends without waiting for the timeout.
+  const onAbort = () => {
+    released = true
+    client.connection?.stream?.destroy()
+  }
+  const stopListening = () => signal?.removeEventListener('abort', onAbort)
+  signal?.addEventListener('abort', onAbort, { once: true })
   // Marking released before discarding a failed connect keeps its late `end` from being reported as a lost lock.
   try {
     await client.connect()
     // A server set to end idle sessions would end this one, and the lock with it.
     await client.query('set idle_session_timeout = 0')
     const { rows } = await client.query<{ taken: boolean }>('select pg_try_advisory_lock($1) as taken', [key])
-    if (rows[0]?.taken) return { lost: lost.signal, release }
+    if (rows[0]?.taken) {
+      if (signal?.aborted) throw new Error('the lock attempt was aborted')
+      stopListening()
+      return { lost: lost.signal, release }
+    }
+    stopListening()
   } catch (error) {
+    stopListening()
     released = true
     await closeNow(client)
     throw error
