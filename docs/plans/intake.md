@@ -42,7 +42,7 @@ Each has a test beside it; pure files join `pureCorePaths`. Entry point `src/wor
 
 ## Key matching
 
-The key (`TST-1`) is matched as a whole token, case-insensitive: the character before it is not a letter or digit, and the character after it is not a digit. So `TST-1`, `feat/tst-1-fix`, `TST-1: add x` match; `TST-12`, `TST-100`, `XTST-1` do not. Because of the digit rule, `TST-1-2` counts as `TST-1`, which is acceptable (a false skip is safe, a false take is not). GitHub search is fuzzy, so its hits are only candidates: `match-key.ts` makes the final call on every branch name, PR title and PR head branch.
+The key (`TST-1`) is matched as a whole token, case-insensitive: the character before it is not a letter or digit, and the character after it is not a digit. So `TST-1`, `feat/tst-1-fix`, `TST-1: add x` match; `TST-12`, `TST-100`, `XTST-1` do not. Because of the digit rule, `TST-1-2` counts as `TST-1`, which is acceptable (a false skip is safe, a false take is not). All branches and pull requests are listed, not searched: `match-key.ts` decides on every branch name, PR title and PR head branch.
 
 ## GitHub check
 
@@ -108,7 +108,7 @@ Intake stays on dry run, or on the fake runner, until 1 and 2 exist. One race st
 1. ADR 0013 (poll, no cursor, fail closed on GitHub, dry run default), skeleton, `map-issue`, `match-key`, `decide` with tests, tier added.
 2. `jobs.findKnownTrackerIds` with an integration test.
 3. `linear-client.ts` (fake fetch: pages, retries, 429, 401, malformed node, key never in output).
-4. `github-check.ts` (same style; also confirm token permissions and search behavior).
+4. `github-check.ts` (same style; also confirm token permissions).
 5. `run-intake.ts` (calls `countOpenJobs` and passes the count and `INTAKE_MAX_OPEN_JOBS` to `decide`), integration test; then `workers/intake`, task-runner script, `.env.example`, README, book pages, `status.md` date.
 6. Owner runs it once in dry run on the personal workspace, reads the log, fixes filter surprises.
 7. Later, separate plans: claim, real runner. Before any work repo: employer approval for sending code to the model, and the key proxy (ADR 0012).
