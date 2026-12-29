@@ -4,6 +4,10 @@ import type { Delay } from '../../platform/delay'
 
 /** How long the worker waits when no job is due, or after an error. */
 export const IDLE_MS = 5_000
+/** How long the worker waits before its first retry to open the lock connection. */
+export const LOCK_RETRY_INITIAL_MS = 1_000
+/** The longest wait between retries to open the lock connection. */
+export const LOCK_RETRY_MAX_MS = 60_000
 
 export type WorkerDeps = {
   claim: (now: Date) => Promise<Job | null>
@@ -29,6 +33,48 @@ export function writeOnlyWhileLocked(deps: WorkerDeps, holdsLock: () => boolean)
 }
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+const URL_PATTERN = /\b[a-z][a-z0-9+.-]*:\/\/\S+/gi
+
+/** Error text for a log line, with any URL (which may hold a password) hidden. */
+const safeMessage = (error: unknown) => message(error).replace(URL_PATTERN, '<url>')
+
+/** What happened while the worker tried to take its lock. */
+export type LockWait<T> = { status: 'locked'; lock: T } | { status: 'held' } | { status: 'stopped' }
+
+export type WaitForLockDeps = {
+  delay: Delay
+  log: (line: string) => void
+}
+
+/**
+ * Calls `tryLock` until it returns a lock, returns null (another worker holds it), or `stop`
+ * aborts. A rejected `tryLock` is logged and retried: waits start at LOCK_RETRY_INITIAL_MS and
+ * double up to LOCK_RETRY_MAX_MS, with no limit on attempts. A stop ends the wait at once.
+ * Only the error message is logged, never the connection string.
+ */
+export async function waitForLock<T>(
+  tryLock: () => Promise<T | null>,
+  { delay, log }: WaitForLockDeps,
+  stop: AbortSignal,
+): Promise<LockWait<T>> {
+  let waitMs = LOCK_RETRY_INITIAL_MS
+  for (;;) {
+    if (stop.aborted) return { status: 'stopped' }
+    try {
+      const lock = await tryLock()
+      if (lock) return { status: 'locked', lock }
+      return stop.aborted ? { status: 'stopped' } : { status: 'held' }
+    } catch (error) {
+      if (stop.aborted) return { status: 'stopped' }
+      log(`database unreachable, retrying in ${waitMs / 1_000}s: ${safeMessage(error)}`)
+    }
+    if (stop.aborted) return { status: 'stopped' }
+    await delay(waitMs, stop)
+    if (stop.aborted) return { status: 'stopped' }
+    waitMs = Math.min(waitMs * 2, LOCK_RETRY_MAX_MS)
+  }
+}
 
 async function runSafely(runner: AgentRunner, job: Job): Promise<RunResult> {
   try {
