@@ -42,6 +42,8 @@ async function closeNow(client: pg.Client): Promise<void> {
 /**
  * Takes the Postgres advisory lock `key` on a connection of its own, so no pool can close or reuse
  * it. Resolves null, without waiting, when another session holds it. The lock is per database.
+ * It lasts only as long as that connection. An already aborted `signal` rejects before connecting;
+ * one that aborts during the attempt destroys the socket, so it rejects without waiting.
  */
 export async function takeLock(url: string, key: number, signal?: AbortSignal): Promise<Lock | null> {
   if (signal?.aborted) throw new Error('the lock attempt was aborted')
