@@ -38,7 +38,7 @@ TEST_DATABASE_URL=postgres://$USER@127.0.0.1:55432/steward_test pnpm test:integr
 DATABASE_URL=postgres://... pnpm worker
 ```
 
-It needs a database that already has the migrations. It runs the **fake** runner, which marks every job `done` without doing work. There is no command to add a job yet; that arrives with intake. Ctrl-C stops it after the job in hand.
+It needs a database that already has the migrations. Only one worker runs on a database: a second one exits at once. It runs the **fake** runner, which marks every job `done` without doing work. There is no command to add a job yet; that arrives with intake. Ctrl-C stops it after the job in hand.
 
 ## Change the database
 

@@ -2,7 +2,7 @@
 
 Lessons kept from the old steward before pull request #57 was removed (2026-12-27): [old-steward-lessons.md](../old-steward-lessons.md).
 
-Last updated: 2026-12-28.
+Last updated: 2026-12-29.
 
 ## Built
 
@@ -11,10 +11,11 @@ Last updated: 2026-12-28.
 | Repository set up with shared lint, dependency and CI rules                                                                                                                                                           | Done                      |
 | `jobs` module: create, read, move and claim jobs, known-ticket lookup, open-job count, retry decisions                                                                                                                | Done                      |
 | Database tables and three migrations                                                                                                                                                                                  | Done                      |
-| 249 unit tests and 39 integration tests                                                                                                                                                                               | Passing                   |
-| 14 decision records                                                                                                                                                                                                   | Written                   |
+| 257 unit tests and 43 integration tests                                                                                                                                                                               | Passing                   |
+| 15 decision records                                                                                                                                                                                                   | Written                   |
 | Fake runner, delay, and the moves for a finished run                                                                                                                                                                  | Done                      |
 | Worker loop with the fake runner                                                                                                                                                                                      | Done                      |
+| One worker per database, held by a Postgres lock                                                                                                                                                                      | Done                      |
 | `intake` rules: ticket mapping, key matching, create/skip/defer, open-job and per-poll limits; known-ticket lookup and open-job count in `jobs`; Linear client: pages, retries, bounded waits, incomplete fetch fails | Built, intake not running |
 
 ## Not built yet
@@ -37,7 +38,8 @@ Last updated: 2026-12-28.
 - No test proves the rollback when a failure happens after the update inside `moveJob`.
 - A work item that already exists is reused as stored. Refreshing work items from the tracker is a separate feature.
 - The open job limit counts then creates, not atomically, and assumes one intake process. A manual retry can also exceed it.
-- With several workers, a late result could land on a newer run of the same job ([issue #74](https://github.com/k-b3r/steward/issues/74)). One worker is safe.
+- With several workers, a late result could land on a newer run of the same job ([issue #74](https://github.com/k-b3r/steward/issues/74)). The worker lock allows only one.
+- A result that cannot be written leaves the job `running` until the worker restarts ([issue #100](https://github.com/k-b3r/steward/issues/100)).
 
 - The old steward had a pull request (#55) for writing to Linear. It was closed, not merged. [Issue #77](https://github.com/k-b3r/steward/issues/77) records two Linear-write gaps that the rebuild must cover. Nothing of this is built here.
 - The worker runs only the fake runner, and there is no command to add a job, so the loop cannot yet do real work.

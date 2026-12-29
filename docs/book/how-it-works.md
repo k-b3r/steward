@@ -22,7 +22,7 @@ flowchart LR
     take -->|nothing due| pause[Pause 5 seconds] --> take
 ```
 
-If the runner crashes, the worker records an `infra` failure, so the job is not left `running`. If the database is unreachable, it logs the error, waits and tries again. Stopping the worker lets it finish the job in hand.
+Only one worker runs on a database: it holds a lock there for as long as it runs ([ADR 0016](../adr/0016-stop-and-recover.md)). If the runner crashes, the worker records an `infra` failure, so the job is not left `running`. If the database is unreachable, it logs the error, waits and tries again. Stopping the worker lets it finish the job in hand.
 
 ## Who decides what
 
