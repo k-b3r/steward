@@ -72,6 +72,33 @@ describe('takeLock', () => {
     }
   })
 
+  it('takeLock ends a hanging connect when its signal aborts, without waiting for the timeout', async () => {
+    const sockets = new Set<net.Socket>()
+    let connected = () => {}
+    const connection = new Promise<void>((resolve) => {
+      connected = resolve
+    })
+    const server = net.createServer((socket) => {
+      sockets.add(socket)
+      socket.on('close', () => sockets.delete(socket))
+      socket.resume()
+      connected()
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as net.AddressInfo).port
+    const stop = new AbortController()
+    try {
+      const attempt = takeLock(`postgres://user:secret@127.0.0.1:${port}/steward_test`, KEY, stop.signal)
+      await connection
+      stop.abort()
+      await expect(attempt).rejects.toThrow()
+      await vi.waitFor(() => expect(sockets.size).toBe(0))
+    } finally {
+      for (const socket of sockets) socket.destroy()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  })
+
   it('takeLock reports the lock lost when the server ends its session, and frees it', async () => {
     const held = (await takeLock(testDatabaseUrl(), KEY))!
     const lost = new Promise<void>((resolve) => held.lost.addEventListener('abort', () => resolve()))

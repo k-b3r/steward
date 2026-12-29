@@ -14,7 +14,7 @@ const stop = new AbortController()
 for (const event of ['SIGINT', 'SIGTERM']) process.once(event, () => stop.abort())
 const log = (line: string) => process.stdout.write(`${new Date().toISOString()} ${line}\n`)
 
-const waited = await waitForLock(() => takeLock(url, WORKER_LOCK_KEY), { delay, log }, stop.signal)
+const waited = await waitForLock(() => takeLock(url, WORKER_LOCK_KEY, stop.signal), { delay, log }, stop.signal)
 if (waited.status === 'stopped') {
   log('worker stopped')
 } else if (waited.status === 'held') {
