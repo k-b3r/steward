@@ -120,8 +120,11 @@ pushed commit can be stored when the push step needs them.
 
 ## Errors
 
-- Each call: 15 s limit, 4 tries with doubling delay on 429, 5xx, network
-  errors and rate-limit 403. Same rules as the Linear client.
+- Each call: 15 s limit. Up to 4 tries in total on 429, 5xx and a GitHub
+  rate-limit 403 only; the wait starts at 1 s, doubles and is capped at 30 s, and
+  a valid `Retry-After` in seconds wins, also capped at 30 s. Same retry and wait
+  rules as the intake GitHub check; a timeout or network error fails at once,
+  without a retry.
 - Still failing: `infra` failure, so the normal job retry applies.
 - 401, other 403, 404 on the repo, repeated 422, draft PRs not supported:
   `setup` failure, never retried.
@@ -197,6 +200,6 @@ owner's.
 - Intake counts a stranger's fork PR as taken; the claim ignores it. Align?
   Until the owner decides, intake keeps its own `isTaken`.
 - There is no manual retry command yet. Where does it come from?
-- A GitHub outage longer than the three attempts fails the job. Acceptable?
+- A GitHub outage longer than the four tries fails the job. Acceptable?
 - Which author name and email should the claim commit use?
 - Should a startup cleanup that fails a job also post the comment?
