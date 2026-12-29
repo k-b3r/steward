@@ -10,6 +10,7 @@ A stop (`SIGTERM`) let the job in hand finish first ([issue #89](https://github.
 ## Decision
 
 - **One worker per database.** The worker holds a Postgres advisory lock on a connection of its own while it runs. A second worker exits at once. If the connection drops, the lock is gone, so the worker stops, writes nothing more and exits with code 1.
+- **Wait for the database at start.** If the lock connection cannot be opened, the worker logs the failure and retries with an exponential backoff: 1 second, doubling, capped at 60 seconds, with no limit on attempts. A stop during the wait ends at once and the worker exits with code 0. Another worker holding the lock is not a failure to retry: the worker exits with code 1 at once. The log carries no database URL or credentials.
 - **A stop cuts the run off.** On `SIGINT` or `SIGTERM` the worker aborts the runner's `AbortSignal`, kills what is left of the run and queues the job again without using an attempt. A result not yet in hand is dropped. A result being written is written.
 - **The interrupted move names its state.** It has `from: 'running'`. Its other fields are those of a manual retry, so without `from` it would undo a cancel.
 - **Requeue only what is surely dead.** The runner gets 20 seconds to end and the kill 20 seconds to confirm. If either fails, the job stays `running` for the next start. A stop is cut off after 60 seconds. A repeated signal does nothing.
@@ -26,6 +27,7 @@ A stop (`SIGTERM`) let the job in hand finish first ([issue #89](https://github.
 ## Consequences
 
 - The work of a stopped run is lost, and a job that is often stopped is never failed for it.
+- A worker started while the database is down waits without limit, until it connects or is stopped.
 - A run that cannot be confirmed dead blocks all claiming until a person fixes it. The log repeats why.
 - A job cancelled while no worker runs is not `running`, so recovery does not kill its run ([issue #101](https://github.com/k-b3r/steward/issues/101)).
 - The lock needs a direct connection. A pooler that shares sessions would break it.

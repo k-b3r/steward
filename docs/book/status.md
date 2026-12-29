@@ -11,7 +11,7 @@ Last updated: 2026-12-29.
 | Repository set up with shared lint, dependency and CI rules                                                                                                                                                           | Done                      |
 | `jobs` module: create, read, move and claim jobs, known-ticket lookup, open-job count, retry decisions                                                                                                                | Done                      |
 | Database tables and three migrations                                                                                                                                                                                  | Done                      |
-| 257 unit tests and 43 integration tests                                                                                                                                                                               | Passing                   |
+| 265 unit tests and 44 integration tests                                                                                                                                                                               | Passing                   |
 | 15 decision records                                                                                                                                                                                                   | Written                   |
 | Fake runner, delay, and the moves for a finished run                                                                                                                                                                  | Done                      |
 | Worker loop with the fake runner                                                                                                                                                                                      | Done                      |
@@ -39,7 +39,7 @@ Last updated: 2026-12-29.
 - A work item that already exists is reused as stored. Refreshing work items from the tracker is a separate feature.
 - The open job limit counts then creates, not atomically, and assumes one intake process. A manual retry can also exceed it.
 - With several workers, a late result could land on a newer run of the same job ([issue #74](https://github.com/k-b3r/steward/issues/74)). The worker lock allows only one.
-- A result that cannot be written leaves the job `running` until the worker restarts ([issue #100](https://github.com/k-b3r/steward/issues/100)).
+- A result that cannot be written leaves the job `running` (recovery at start is part 2, [issue #100](https://github.com/k-b3r/steward/issues/100)).
 
 - The old steward had a pull request (#55) for writing to Linear. It was closed, not merged. [Issue #77](https://github.com/k-b3r/steward/issues/77) records two Linear-write gaps that the rebuild must cover. Nothing of this is built here.
 - The worker runs only the fake runner, and there is no command to add a job, so the loop cannot yet do real work.
