@@ -14,7 +14,7 @@ The module lives in `src/modules/intake/`. It owns no tables.
 | `match-key.ts`     | pure  | `namesKey` says whether a branch name or pull request text names a ticket key as a whole token.                   |
 | `decide.ts`        | pure  | For each ticket, in input order: create, or report known, skip or defer with a reason.                            |
 | `linear-client.ts` | shell | `fetchIssues` reads the In Progress issues from Linear, page by page.                                             |
-| `github-check.ts`  | shell | `checkTickets` asks GitHub for branches and pull requests for each new ticket, read-only.                         |
+| `github-check.ts`  | shell | `checkTickets` asks GitHub for branches and pull requests once per poll, read-only.                               |
 | `types.ts`         | types | The shapes shared inside the module.                                                                              |
 
 Pure code takes data and returns data. It reads no clock and makes no network call. The shell does the reading and writing.
