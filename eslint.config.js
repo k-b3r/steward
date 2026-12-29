@@ -20,6 +20,7 @@ export default [
       'src/modules/intake/map-issue.ts',
       'src/modules/intake/match-key.ts',
       'src/modules/intake/decide.ts',
+      'scripts/code-shape.mjs',
     ],
     // Flat shape (fit check 1: one module, no module folders): list the pure files instead.
     // pureCorePaths: ['src/pricing.ts', 'src/parse.ts'],
