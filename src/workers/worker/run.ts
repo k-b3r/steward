@@ -158,8 +158,9 @@ async function endStoppedRun(deps: WorkerDeps, job: Job, run: Promise<RunResult>
 /**
  * Claims one due job, runs it and records the result. Returns false when no job was due.
  * A runner that throws counts as an `infra` failure, so the job does not stay `running`.
- * When `stop` aborts before the result is in hand, the run is cut off and the job is queued again
- * (`endStoppedRun`). A result already being written is written.
+ * When `stop` aborts before the result is in hand, the run is cut off (`endStoppedRun`): the job is
+ * queued again only if the runner ends within `ABORT_GRACE_MS` and the kill confirms nothing is
+ * left, else it stays `running` for startup recovery. A result already being written is written.
  * Errors from `claim` and `move` are thrown to the caller.
  */
 export async function runOnce(deps: WorkerDeps, stop: AbortSignal): Promise<boolean> {
