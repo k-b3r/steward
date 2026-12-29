@@ -90,6 +90,22 @@ describe('recover', () => {
     expect(moved).toEqual(['b'])
   })
 
+  it('recover still reports failures collected before a stop', async () => {
+    const stop = new AbortController()
+    const kill = (job: Job) => {
+      if (job.id === 'a') {
+        stop.abort()
+        return Promise.reject(new Error('no runtime'))
+      }
+      return Promise.resolve()
+    }
+    const { all, calls } = deps(two, { kill })
+
+    await expect(recover(all, stop.signal)).rejects.toThrow('TST-1 (a): no runtime')
+
+    expect(calls).toEqual([])
+  })
+
   it('recover takes no further job once the worker is stopping', async () => {
     const stop = new AbortController()
     const kill = () => {
