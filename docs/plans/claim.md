@@ -138,13 +138,15 @@ match and the GitHub read from it. Intake still calls only reads.
 | ----------------------------------------------------------------- | ----- |
 | `types.ts`                                                        | types |
 | `match-key.ts` (moved from intake)                                | pure  |
-| `holder.ts` (the table above; intake's "taken" rule moves here)   | pure  |
+| `holder.ts` (the table above: who holds the key)                  | pure  |
 | `claim-text.ts` (marker, title, body, comment)                    | pure  |
 | `github-client.ts` (reads and writes; `fetch` and delay injected) | shell |
 | `claim-ticket.ts` (read, decide, write)                           | shell |
 
-Public API: `claimTicket`, `noteFailure`, `namesKey`, the read function and its
-types. `jobs` gains `cancelMove(job)`.
+Public API: `claimTicket`, `noteFailure`, `namesKey`, `holderOf`, the read
+function and its types. `holderOf` is the pure taken rule for the table above.
+Intake keeps its own `isTaken` for now: its rule counts a stranger's fork PR as
+taken, the claim ignores it (see Open questions). `jobs` gains `cancelMove(job)`.
 
 Worker: `run.ts` calls `claimTicket` after taking the job. Its result is
 `ready`, `owner` (cancel) or throws (failure). Rename the existing `claim`
@@ -162,8 +164,9 @@ success leaves an empty PR and a `done` job.
 Each updates the book pages and `status.md`. Start after the intake GitHub
 check lands.
 
-1. Refactor only: new `claim` module, move key match, taken rule and GitHub
-   read into it, update tiers. Intake tests pass unchanged.
+1. Refactor only: new `claim` module, move key match and the GitHub read into
+   it, update tiers. Intake keeps its own `isTaken` for now; its tests pass
+   unchanged.
 2. ADR 0017, `holder.ts` and `claim-text.ts` with a test per table row.
 3. Write calls and `claimTicket`, tested with a fake `fetch`: each crash row,
    each 422, public and private bodies, token absent from all output.
@@ -192,6 +195,7 @@ owner's.
 - The commit trailer is visible on the commit page. Acceptable?
 - Private repo title: key only, or key plus ticket title?
 - Intake counts a stranger's fork PR as taken; the claim ignores it. Align?
+  Until the owner decides, intake keeps its own `isTaken`.
 - There is no manual retry command yet. Where does it come from?
 - A GitHub outage longer than the three attempts fails the job. Acceptable?
 - Which author name and email should the claim commit use?
