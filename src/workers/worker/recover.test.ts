@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest'
+import type { Job, Move } from '../../modules/jobs'
+import type { Delay } from '../../platform/delay'
+import { KILL_TIMEOUT_MS, recover, type RecoveryDeps } from './recover'
+
+const NOW = new Date('2026-11-21T09:00:00Z')
+const LEFT = { kind: 'infra', reason: 'the worker ended while the job was running' }
+const never: Delay = () => new Promise(() => {})
+const running = (id: string, ticketKey: string, attempt = 0) =>
+  ({ id, state: 'running', attempt, maxAttempts: 3, workItem: { ticketKey } }) as Job
+const two = [running('a', 'TST-1'), running('b', 'TST-2')]
+
+function deps(jobs: Job[], over: Partial<RecoveryDeps> = {}) {
+  const calls: string[] = []
+  const moves: Move[] = []
+  const all: RecoveryDeps = {
+    listRunning: () => Promise.resolve(jobs),
+    kill: (job) => {
+      calls.push(`kill ${job.id}`)
+      return Promise.resolve()
+    },
+    move: (id, move) => {
+      calls.push(`move ${id}`)
+      moves.push(move)
+      return Promise.resolve(jobs[0]!)
+    },
+    now: () => NOW,
+    delay: never,
+    log: () => {},
+    ...over,
+  }
+  return { all, calls, moves }
+}
+
+const live = () => new AbortController().signal
+
+describe('recover', () => {
+  it('recover kills each running job and only then queues it again, using one attempt', async () => {
+    const { all, calls, moves } = deps(two)
+
+    await recover(all, live())
+
+    expect(calls).toEqual(['kill a', 'move a', 'kill b', 'move b'])
+    const retryAt = new Date(NOW.getTime() + 30_000)
+    expect(moves[0]).toEqual({ from: 'running', to: 'queued', attempt: 1, nextRunAt: retryAt, failure: LEFT })
+  })
+
+  it('recover fails a job that has no attempt left', async () => {
+    const { all, moves } = deps([running('a', 'TST-1', 2)])
+
+    await recover(all, live())
+
+    expect(moves).toEqual([{ from: 'running', to: 'failed', attempt: 3, nextRunAt: null, failure: LEFT }])
+  })
+
+  it('recover leaves a job running when its kill fails, handles the others and then throws', async () => {
+    const kill = (job: Job) => (job.id === 'a' ? Promise.reject(new Error('no runtime')) : Promise.resolve())
+    const { all, calls } = deps(two, { kill })
+
+    await expect(recover(all, live())).rejects.toThrow('TST-1 (a): no runtime')
+
+    expect(calls).toEqual(['move b'])
+  })
+
+  it('recover counts a kill that does not end in time as failed', async () => {
+    const waits: number[] = []
+    const over: Delay = (ms) => {
+      waits.push(ms)
+      return Promise.resolve()
+    }
+    const { all, moves } = deps([two[0]!], { kill: () => new Promise(() => {}), delay: over })
+
+    await expect(recover(all, live())).rejects.toThrow('timed out')
+
+    expect(waits).toEqual([KILL_TIMEOUT_MS])
+    expect(moves).toEqual([])
+  })
+
+  it('recover handles the other jobs when a write fails, for example after a cancel', async () => {
+    const moved: string[] = []
+    const move = (id: string) => {
+      if (id === 'a') return Promise.reject(new Error('illegal move cancelled -> queued'))
+      moved.push(id)
+      return Promise.resolve(two[1]!)
+    }
+    const { all } = deps(two, { move })
+
+    await expect(recover(all, live())).rejects.toThrow('cancelled')
+
+    expect(moved).toEqual(['b'])
+  })
+
+  it('recover takes no further job once the worker is stopping', async () => {
+    const stop = new AbortController()
+    const kill = () => {
+      stop.abort()
+      return Promise.resolve()
+    }
+    const { all, calls } = deps(two, { kill })
+
+    await recover(all, stop.signal)
+
+    expect(calls).toEqual(['move a'])
+  })
+})

@@ -1,5 +1,5 @@
-import { claimNextJob, moveJob } from '../../modules/jobs'
-import { fakeRunner } from '../../modules/runner'
+import { claimNextJob, listRunningJobs, moveJob } from '../../modules/jobs'
+import { fakeKiller, fakeRunner } from '../../modules/runner'
 import { createDb, takeLock } from '../../platform/db'
 import { delay } from '../../platform/delay'
 import { runWorker, writeOnlyWhileLocked } from './run'
@@ -30,8 +30,10 @@ await runWorker(
   writeOnlyWhileLocked(
     {
       claim: (now) => claimNextJob(db, now),
+      listRunning: () => listRunningJobs(db),
       move: (id, move, now) => moveJob(db, id, move, now),
       runner: fakeRunner(),
+      kill: fakeKiller,
       now: () => new Date(),
       delay,
       log,

@@ -1,17 +1,13 @@
-import { failureMove, successMove, type Job, type Move } from '../../modules/jobs'
+import { failureMove, successMove, type Job } from '../../modules/jobs'
 import type { AgentRunner, RunResult } from '../../modules/runner'
-import type { Delay } from '../../platform/delay'
+import { labelOf, message, recover, type RecoveryDeps } from './recover'
 
 /** How long the worker waits when no job is due, or after an error. */
 export const IDLE_MS = 5_000
 
-export type WorkerDeps = {
+export type WorkerDeps = RecoveryDeps & {
   claim: (now: Date) => Promise<Job | null>
-  move: (id: string, move: Move, now: Date) => Promise<Job>
   runner: AgentRunner
-  now: () => Date
-  delay: Delay
-  log: (line: string) => void
 }
 
 /**
@@ -27,8 +23,6 @@ export function writeOnlyWhileLocked(deps: WorkerDeps, holdsLock: () => boolean)
     move: (id, move, now) => guard(() => deps.move(id, move, now)),
   }
 }
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 async function runSafely(runner: AgentRunner, job: Job): Promise<RunResult> {
   try {
@@ -46,7 +40,7 @@ async function runSafely(runner: AgentRunner, job: Job): Promise<RunResult> {
 export async function runOnce(deps: WorkerDeps): Promise<boolean> {
   const job = await deps.claim(deps.now())
   if (!job) return false
-  const label = `job ${job.workItem.ticketKey} (${job.id})`
+  const label = labelOf(job)
   deps.log(`${label}: running`)
 
   const result = await runSafely(deps.runner, job)
@@ -59,10 +53,20 @@ export async function runOnce(deps: WorkerDeps): Promise<boolean> {
 }
 
 /**
- * Runs jobs one after another until `signal` aborts; the job in hand is finished first.
+ * Recovers the jobs left `running` by an earlier worker, then runs jobs one after another until
+ * `signal` aborts; the job in hand is finished first. Nothing is claimed before recovery succeeds.
  * Waits `IDLE_MS` when nothing is due. An error is logged and waited out, never fatal.
  */
 export async function runWorker(deps: WorkerDeps, signal: AbortSignal): Promise<void> {
+  while (!signal.aborted) {
+    try {
+      await recover(deps, signal)
+      break
+    } catch (error) {
+      deps.log(`recovery failed: ${message(error)}`)
+    }
+    if (!signal.aborted) await deps.delay(IDLE_MS)
+  }
   while (!signal.aborted) {
     try {
       if (await runOnce(deps)) continue

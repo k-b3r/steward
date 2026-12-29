@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { claimNextJob, createJob, getJob, moveJob } from '../../src/modules/jobs'
+import { claimNextJob, createJob, getJob, listRunningJobs, moveJob } from '../../src/modules/jobs'
 import { jobEvents, jobs, workItems } from '../../src/modules/jobs/schema'
-import { fakeRunner, type AgentRunner } from '../../src/modules/runner'
+import { fakeKiller, fakeRunner, type AgentRunner } from '../../src/modules/runner'
 import type { Db } from '../../src/platform/db'
 import { runOnce, type WorkerDeps } from '../../src/workers/worker/run'
 import { openCleanTestDb } from './test-db'
@@ -34,6 +34,8 @@ const newJob = async (ticket: string) => {
 
 const depsAt = (now: Date, runner: AgentRunner): WorkerDeps => ({
   claim: (at) => claimNextJob(db, at),
+  listRunning: () => listRunningJobs(db),
+  kill: fakeKiller,
   move: (id, move, at) => moveJob(db, id, move, at),
   runner,
   now: () => now,

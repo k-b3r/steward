@@ -11,6 +11,8 @@ function deps(over: Partial<WorkerDeps> = {}) {
   const lines: string[] = []
   const all: WorkerDeps = {
     claim: () => Promise.resolve(job),
+    listRunning: () => Promise.resolve([]),
+    kill: () => Promise.resolve(),
     move: (_id, move) => {
       moves.push(move)
       return Promise.resolve(job)
@@ -84,6 +86,32 @@ describe('runWorker', () => {
     await runWorker(all, stop.signal)
     expect(claims).toBe(2)
     expect(delay).not.toHaveBeenCalled()
+  })
+
+  it('runWorker claims nothing until recovery has succeeded, retrying after IDLE_MS', async () => {
+    const stop = new AbortController()
+    const calls: string[] = []
+    let lists = 0
+    const { all, lines } = deps({
+      listRunning: () => {
+        calls.push('recover')
+        return ++lists === 1 ? Promise.reject(new Error('connection lost')) : Promise.resolve([])
+      },
+      claim: () => {
+        calls.push('claim')
+        stop.abort()
+        return Promise.resolve(null)
+      },
+      delay: (ms) => {
+        calls.push(`wait ${ms}`)
+        return Promise.resolve()
+      },
+    })
+
+    await runWorker(all, stop.signal)
+
+    expect(calls).toEqual(['recover', `wait ${IDLE_MS}`, 'recover', 'claim'])
+    expect(lines.join('\n')).toContain('recovery failed: connection lost')
   })
 
   it('runWorker logs an error, waits and carries on', async () => {
