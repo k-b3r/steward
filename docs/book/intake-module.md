@@ -31,7 +31,7 @@ A malformed issue is skipped with a warning. The warning carries only a safe id 
 
 ### The GitHub check
 
-`checkTickets` takes the ticket keys that have no job yet and returns one piece of evidence for each. It lists the repository's branches once per poll, then lists every pull request once per key. Branches are read 100 per page, pull requests 100 per page with every state (`open`, `closed` unmerged and merged), both with a 20-page cap. A branch, pull request title or pull request head branch that names the key as a whole token is kept for that key.
+`checkTickets` takes the ticket keys that have no job yet and returns one piece of evidence for each. It lists the repository's branches and every pull request once per poll, then filters them per ticket key. Branches are read 100 per page, pull requests 100 per page with every state (`open`, `closed` unmerged and merged), both with a 20-page cap. A branch, pull request title or pull request head branch that names the key as a whole token is kept for that key.
 
 A pull request merged with its branch deleted still reports its head branch name in `head.ref`, and its `state` is `closed` with a `merged_at` timestamp. The check maps that to `merged`. A closed pull request without a timestamp maps to `closed`.
 
@@ -41,7 +41,7 @@ The check is read-only. Every call is a `GET` to the branches or pulls path. The
 
 It follows the same retry rule as the Linear client: only HTTP 429, 5xx and GitHub's 403 rate limits retry, up to 4 tries. The wait starts at 1 second, doubles, uses a valid `Retry-After` in seconds when present, and is capped at 30 seconds. Each request aborts after 15 seconds, including while the body is read. Failed response bodies are cancelled before a wait or a return.
 
-Any failure, timeout, bad JSON, unexpected shape or page-cap overflow makes the evidence `unknown`. A branch list failure makes every key unknown without calling pulls. A pull request list failure makes only that key unknown. `unknown` never means "free": `decide` defers the ticket.
+Any failure, timeout, bad JSON, unexpected shape or page-cap overflow makes every key's evidence `unknown`. A branch list failure skips the pull request call; a pull request list failure makes every key unknown too. `unknown` never means "free": `decide` defers the ticket.
 
 ### The key match
 

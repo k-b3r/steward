@@ -114,7 +114,7 @@ function makeDeps(
 }
 
 describe('checkTickets', () => {
-  it('checkTickets lists branches once, then pull requests per key, matching title and head branch', async () => {
+  it('checkTickets lists branches and pull requests once, then filters per key by title and head branch', async () => {
     const fake = fakeFetch([
       () => jsonResponse([branch('main'), branch('TST-1'), branch('TST-12'), branch('feat/tst-2-x')]),
       () =>
@@ -129,9 +129,6 @@ describe('checkTickets', () => {
           pull({ title: 'TST-1: old', head: { ref: 'old-branch' }, state: 'closed' }),
           pull({ title: 'TST-12: other', head: { ref: 'TST-12' } }),
           pull({ title: 'unrelated', head: { ref: 'work-2' } }),
-        ]),
-      () =>
-        jsonResponse([
           pull({
             title: 'wip',
             head: { ref: 'feat/tst-2-x' },
@@ -158,7 +155,7 @@ describe('checkTickets', () => {
       branches: ['feat/tst-2-x'],
       pullRequests: [{ title: 'wip', headBranch: 'feat/tst-2-x', state: 'merged' }],
     })
-    expect(fake.calls.map((call) => String(call.input))).toEqual([BRANCHES_URL, PULLS_URL, PULLS_URL])
+    expect(fake.calls.map((call) => String(call.input))).toEqual([BRANCHES_URL, PULLS_URL])
     const headers = new Headers(fake.calls[0]?.init?.headers)
     expect(headers.get('authorization')).toBe(`Bearer ${TOKEN}`)
     expect(headers.get('accept')).toBe('application/vnd.github+json')
@@ -166,12 +163,12 @@ describe('checkTickets', () => {
   })
 
   it('checkTickets only makes GET calls to the branches and pulls paths', async () => {
-    const fake = fakeFetch([() => jsonResponse([]), () => jsonResponse([]), () => jsonResponse([])])
+    const fake = fakeFetch([() => jsonResponse([]), () => jsonResponse([])])
     const { deps } = makeDeps(fake.fetch)
 
     await checkTickets(deps, ['TST-1', 'TST-2'])
 
-    expect(fake.calls).toHaveLength(3)
+    expect(fake.calls).toHaveLength(2)
     for (const call of fake.calls) {
       expect(call.init?.method).toBe('GET')
       expect(call.init?.body).toBeUndefined()
@@ -241,15 +238,17 @@ describe('checkTickets', () => {
     expect(logs.join('\n')).not.toContain(TOKEN)
   })
 
-  it('checkTickets keeps other keys known when one pull request list fails', async () => {
-    const fake = fakeFetch([() => jsonResponse([branch('TST-1')]), () => statusResponse(404), () => jsonResponse([])])
+  it('checkTickets marks every key unknown when the pull request list fails', async () => {
+    const fake = fakeFetch([() => jsonResponse([branch('TST-1')]), () => statusResponse(404)])
     const { deps, logs } = makeDeps(fake.fetch)
 
     const result = await checkTickets(deps, ['TST-1', 'TST-2'])
 
-    expect(result.get('TST-1')).toEqual({ kind: 'unknown' })
-    expect(result.get('TST-2')).toEqual({ kind: 'known', branches: [], pullRequests: [] })
-    expect(fake.calls).toHaveLength(3)
+    expect([...result.entries()]).toEqual([
+      ['TST-1', { kind: 'unknown' }],
+      ['TST-2', { kind: 'unknown' }],
+    ])
+    expect(fake.calls).toHaveLength(2)
     expect(logs.join('\n')).toContain('status 404')
     expect(logs.join('\n')).not.toContain(TOKEN)
   })

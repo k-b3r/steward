@@ -162,16 +162,14 @@ function parsePulls(json: unknown): ListResult<PullRequest> {
 }
 
 /**
- * Gathers GitHub evidence for each ticket key in one poll. Branches are listed once
- * (paginated); pull requests are listed once per key (paginated, every state), and both
- * are matched by whole token with `namesKey` on branch name, PR title and PR head branch.
+ * Gathers GitHub evidence for each ticket key in one poll. Branches and pull requests
+ * are each listed once per poll (paginated; pull requests in every state), then filtered
+ * per key by whole token with `namesKey` on branch name, PR title and PR head branch.
  * Only GET calls are made.
  *
- * Any failure, timeout, bad JSON, unexpected shape or page-cap overflow makes the
- * affected evidence `{ kind: 'unknown' }` (a branch failure makes every key unknown; a
- * pull failure makes only that key unknown). `unknown` never means "free". Errors and
- * logs carry fixed words and a status only; the token travels in the `Authorization`
- * header only.
+ * Any failure, timeout, bad JSON, unexpected shape or page-cap overflow makes every key
+ * `{ kind: 'unknown' }`. `unknown` never means "free". Errors and logs carry fixed words
+ * and a status only; the token travels in the `Authorization` header only.
  */
 export async function checkTickets(deps: GitHubCheckDeps, keys: readonly string[]): Promise<Map<string, Evidence>> {
   const evidence = new Map<string, Evidence>()
@@ -190,13 +188,14 @@ export async function checkTickets(deps: GitHubCheckDeps, keys: readonly string[
     return evidence
   }
 
+  const pulls = await fetchPages(deps, (page) => pullsUrl(deps.repo, page), parsePulls)
+  if (!pulls.ok) {
+    deps.log(`github: ${pulls.error}`)
+    for (const key of uniqueKeys) evidence.set(key, { kind: 'unknown' })
+    return evidence
+  }
+
   for (const key of uniqueKeys) {
-    const pulls = await fetchPages(deps, (page) => pullsUrl(deps.repo, page), parsePulls)
-    if (!pulls.ok) {
-      deps.log(`github: ${pulls.error}`)
-      evidence.set(key, { kind: 'unknown' })
-      continue
-    }
     evidence.set(key, {
       kind: 'known',
       branches: branches.items.filter((branch) => namesKey(branch, key)),

@@ -1,6 +1,6 @@
 # Plan: Linear intake
 
-Status: updated 2026-12-29. Steps 1 to 4 are built: the pure rules in `src/modules/intake/` (ticket mapping, key matching, create, skip and defer, including the open job limit), `jobs.findKnownTrackerIds` and `jobs.countOpenJobs`, `linear-client.ts` (pagination, retries, bounded waits, fail on an incomplete fetch), and `github-check.ts` (branches once per poll, pull requests per new ticket, fail closed as unknown). The poll loop is not yet built.
+Status: updated 2026-12-29. Steps 1 to 4 are built: the pure rules in `src/modules/intake/` (ticket mapping, key matching, create, skip and defer, including the open job limit), `jobs.findKnownTrackerIds` and `jobs.countOpenJobs`, `linear-client.ts` (pagination, retries, bounded waits, fail on an incomplete fetch), and `github-check.ts` (branches and pull requests once per poll, fail closed as unknown). The poll loop is not yet built.
 
 ## What it does
 
@@ -35,7 +35,7 @@ New module `src/modules/intake/`, a new top tier above `jobs` and `runner` (`tie
 | `match-key.ts`     | pure  | Does a branch name, PR title or PR head branch name this ticket key?      |
 | `decide.ts`        | pure  | Per ticket: create, skip (taken), defer (github-unknown, open-limit, cap) |
 | `linear-client.ts` | shell | GraphQL, pages, retries. `fetch` and delay injected                       |
-| `github-check.ts`  | shell | Read-only: list branches once, list pulls per key. `fetch` injected       |
+| `github-check.ts`  | shell | Read-only: list branches and pulls once per poll. `fetch` injected        |
 | `run-intake.ts`    | shell | One poll: fetch, check, decide, log, `createJob`                          |
 
 Each has a test beside it; pure files join `pureCorePaths`. Entry point `src/workers/intake/` (`index.ts` wires and reads env, `run.ts` loops through the injected `delay`). `jobs` gains two reads: `findKnownTrackerIds`, so a dry run can say "known", and `countOpenJobs`, the open count passed to `decide`. Linear and GitHub types never leave their client files.
@@ -50,7 +50,7 @@ The key (`TST-1`) is matched as a whole token, case-insensitive: the character b
 - Config: one target repo `INTAKE_REPO=owner/name`. Only that repo is checked.
 - Token (owner's decision): the existing `gh` login, one per account. The account is named in config (`GH_ACCOUNT`, here `k-b3r`) and read with `gh auth token --user`, never the active account. That token can write, so intake only ever calls read endpoints, and the token never enters an agent container.
 - Cannot reach GitHub (network, 401, 403, 429, 5xx, bad JSON): the ticket is deferred, never created. Same retry rule as Linear, then the poll ends for that ticket, logged with status only. Fail closed.
-- Cost and lookup: branches listed once per poll (paginated); pull requests listed once per new ticket only, every state. GitHub issue search covers title and body text, not the PR head branch, and has index lag plus a lower rate limit, so intake lists `/pulls?state=all` (100 per page, 20-page cap) and matches title and head branch locally. A cap overflow is unknown. Known tickets are never rechecked.
+- Cost and lookup: branches and pull requests each listed once per poll (paginated); pull requests in every state. GitHub issue search covers title and body text, not the PR head branch, and has index lag plus a lower rate limit, so intake lists `/pulls?state=all` (100 per page, 20-page cap) and matches title and head branch locally. A cap overflow is unknown. Known tickets are never rechecked.
 
 ## Invariants
 

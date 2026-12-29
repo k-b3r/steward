@@ -16,7 +16,7 @@ Last updated: 2026-12-29.
 | Fake runner, delay, and the moves for a finished run                                                                                                                                                                  | Done                      |
 | Worker loop with the fake runner                                                                                                                                                                                      | Done                      |
 | `intake` rules: ticket mapping, key matching, create/skip/defer, open-job and per-poll limits; known-ticket lookup and open-job count in `jobs`; Linear client: pages, retries, bounded waits, incomplete fetch fails | Built, intake not running |
-| GitHub check: branches once per poll, pull requests per new ticket, read-only GET, fail closed                                                                                                                        | Built, intake not running |
+| GitHub check: branches and pull requests once per poll, read-only GET, fail closed                                                                                                                                    | Built, intake not running |
 
 ## Not built yet
 
