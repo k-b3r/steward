@@ -52,7 +52,7 @@ stateDiagram-v2
 
 ## Event
 
-An **event** is one row in an append-only log. Each state change writes one. It records the old state, the new state, the time, and the failure if there was one. Events are never edited or deleted.
+An **event** is one row in an append-only log. Each state change writes one. It records the old state, the new state, the time, and the failure if there was one. Events are never edited or deleted. A move from `running` back to `queued` with no failure means a stop cut the run off.
 
 ## Failure
 
@@ -66,7 +66,7 @@ A failure has a **kind** and a **reason**.
 
 ## Runner
 
-The **runner** does the work of one job and answers with success, or a failure kind and reason ([ADR 0010](../adr/0010-runner-reports-failure-kind.md)). Today only a fake exists.
+The **runner** does the work of one job and answers with success, or a failure kind and reason ([ADR 0010](../adr/0010-runner-reports-failure-kind.md)). It gets a signal that aborts when the worker stops, and comes with a way to kill what is left of a run. Today only a fake exists.
 
 ## Run
 
@@ -74,4 +74,4 @@ A **run** is one execution of a job. There is no table for runs. A run starts at
 
 ## Attempt and retries
 
-`attempt` counts failed attempts. A person who retries a `failed` or `cancelled` job by hand resets `attempt` to 0, so the job gets a full set of tries again. The run count keeps going and never resets ([ADR 0006](../adr/0006-manual-retry-resets-attempt.md)).
+`attempt` counts failed attempts. A stopped run uses none. A job found `running` when a worker starts uses one, as an `infra` failure. A person who retries a `failed` or `cancelled` job by hand resets `attempt` to 0, so the job gets a full set of tries again. The run count keeps going and never resets ([ADR 0006](../adr/0006-manual-retry-resets-attempt.md)).

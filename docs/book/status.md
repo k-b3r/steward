@@ -11,11 +11,12 @@ Last updated: 2026-12-29.
 | Repository set up with shared lint, dependency and CI rules                                                                                                                                                           | Done                      |
 | `jobs` module: create, read, move and claim jobs, known-ticket lookup, open-job count, retry decisions                                                                                                                | Done                      |
 | Database tables and three migrations                                                                                                                                                                                  | Done                      |
-| 257 unit tests and 43 integration tests                                                                                                                                                                               | Passing                   |
+| 273 unit tests and 48 integration tests                                                                                                                                                                               | Passing                   |
 | 15 decision records                                                                                                                                                                                                   | Written                   |
 | Fake runner, delay, and the moves for a finished run                                                                                                                                                                  | Done                      |
 | Worker loop with the fake runner                                                                                                                                                                                      | Done                      |
 | One worker per database, held by a Postgres lock                                                                                                                                                                      | Done                      |
+| Stop cuts off the run and queues the job again; at start, jobs left `running` are recovered (the kill is a stand-in)                                                                                                  | Done                      |
 | `intake` rules: ticket mapping, key matching, create/skip/defer, open-job and per-poll limits; known-ticket lookup and open-job count in `jobs`; Linear client: pages, retries, bounded waits, incomplete fetch fails | Built, intake not running |
 
 ## Not built yet
@@ -25,8 +26,7 @@ Last updated: 2026-12-29.
 | Intake (rest)       | GitHub client, the poll loop, the worker.                    |
 | Linear writes       | Write back to Linear. See the gaps below.                    |
 | Failure classifier  | Turn an error into `infra`, `agent` or `setup`.              |
-| Real agent runner   | A fresh clone, a sandboxed container, no credentials.        |
-| Reconciler          | After a crash, fail jobs stuck in `running` and clean up.    |
+| Real agent runner   | A fresh clone, a sandboxed container, no credentials, kill.  |
 | Check and push      | Run tests and lint on the agent's work, push it.             |
 | Pull request states | Open pull request, in review, merged.                        |
 | API and dashboard   | Read and act on jobs.                                        |
@@ -34,7 +34,7 @@ Last updated: 2026-12-29.
 
 ## Known gaps
 
-- A worker that crashes after claiming a job leaves it in `running`. The reconciler closes this gap.
+- A job cancelled while no worker runs keeps its agent run alive ([issue #101](https://github.com/k-b3r/steward/issues/101)).
 - No test proves the rollback when a failure happens after the update inside `moveJob`.
 - A work item that already exists is reused as stored. Refreshing work items from the tracker is a separate feature.
 - The open job limit counts then creates, not atomically, and assumes one intake process. A manual retry can also exceed it.
@@ -47,8 +47,7 @@ Last updated: 2026-12-29.
 ## Next
 
 1. **Intake from Linear**: the GitHub client and the poll loop (Linear client built; plan: `docs/plans/intake.md`).
-2. The reconciler.
-3. The real runner.
+2. The real runner.
 
 ## Open decisions
 

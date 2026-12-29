@@ -18,11 +18,16 @@ This chapter follows one ticket, for example `TST-12`, from start to end. Parts 
 
 ```mermaid
 flowchart LR
-    take[Take the next due job] -->|got one| run[Run it] --> record[Record the result] --> take
+    lock[Take the worker lock] --> recover[Recover jobs left running] --> take[Take the next due job]
+    take -->|got one| run[Run it] --> record[Record the result] --> take
     take -->|nothing due| pause[Pause 5 seconds] --> take
 ```
 
-Only one worker runs on a database: it holds a lock there for as long as it runs ([ADR 0016](../adr/0016-stop-and-recover.md)). If the runner crashes, the worker records an `infra` failure, so the job is not left `running`. If the database is unreachable, it logs the error, waits and tries again. Stopping the worker lets it finish the job in hand.
+Only one worker runs on a database: it holds a lock there for as long as it runs ([ADR 0016](../adr/0016-stop-and-recover.md)). If the runner crashes, the worker records an `infra` failure, so the job is not left `running`. If the database is unreachable, it logs the error, waits and tries again.
+
+**Start.** A job still `running` at this point was left there by a worker that ended. The worker kills what is left of its run, then records an `infra` failure, so the job is queued again (using one attempt) or `failed`. It takes no job until this has worked.
+
+**Stop.** Ctrl-C or `SIGTERM` cuts off the run in hand. The worker kills what is left of it and queues the job again without using an attempt. If the run cannot be confirmed dead, the job stays `running` and the next start recovers it. A worker that loses its lock stops too, but writes nothing.
 
 ## Who decides what
 
