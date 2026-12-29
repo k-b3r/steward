@@ -2,6 +2,19 @@ import path from 'node:path'
 
 const MAX_INNER_ARROWS = 8
 
+/**
+ * Builds the code shape graph from dependency-cruiser's module list.
+ *
+ * Keeps only modules under `src/`, sorts the sources, and maps each source to
+ * its sorted, deduplicated targets under `src/`. Dependencies outside `src/`
+ * and self dependencies are dropped; non-`src/` modules are ignored.
+ *
+ * @param {Array<{ source: string, dependencies: Array<{ resolved: string }> }>} modules
+ *   Dependency-cruiser JSON `modules`; every entry needs `source` and a
+ *   `dependencies` array whose items have a `resolved` path.
+ * @returns {{ sources: string[], deps: Map<string, string[]> }}
+ *   Sorted `src/` paths, and one sorted target list per source (empty when none).
+ */
 export function codeShapeGraph(modules) {
   const sources = modules
     .map((module) => module.source)
@@ -24,6 +37,22 @@ export function codeShapeGraph(modules) {
   return { sources, deps }
 }
 
+/**
+ * Renders the code shape graph as Markdown with Mermaid diagrams.
+ *
+ * The folder overview collapses each folder to one box. Each folder section
+ * lists its files as bullets when it has no inner arrows, or as a diagram when
+ * it does; arrows starting at `index.ts` are dropped only when a folder has
+ * more than `MAX_INNER_ARROWS` (eight) inner arrows, so exactly eight keeps
+ * them. Targets in other folders appear as "Uses from outside" lines. The
+ * returned Markdown is unformatted; the script runs Prettier over it.
+ *
+ * @param {{ sources: string[], deps: Map<string, string[]> }} graph
+ *   Output shape of `codeShapeGraph`: `sources` are `src/` paths with POSIX
+ *   separators; `deps` maps each source to its target paths, and a missing key
+ *   means no dependencies.
+ * @returns {string} Markdown ending in a newline, without Prettier formatting.
+ */
 export function renderCodeShape({ sources, deps }) {
   const slug = (value) => value.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '')
   const relative = (file) => file.slice('src/'.length)
