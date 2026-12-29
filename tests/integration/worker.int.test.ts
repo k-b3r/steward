@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { claimNextJob, createJob, getJob, listRunningJobs, moveJob } from '../../src/modules/jobs'
 import { jobEvents, jobs, workItems } from '../../src/modules/jobs/schema'
@@ -43,22 +44,53 @@ const depsAt = (now: Date, runner: AgentRunner): WorkerDeps => ({
   log: () => {},
 })
 
+const live = () => new AbortController().signal
 const broken = fakeRunner(() => ({ ok: false, failure: { kind: 'infra', reason: 'out of memory' } }))
 
 describe('worker against a real database', () => {
   it('runOnce takes a queued job to done', async () => {
     const job = await newJob('TST-1')
-    await runOnce(depsAt(NOW, fakeRunner()))
+    await runOnce(depsAt(NOW, fakeRunner()), live())
     expect((await getJob(db, job.id))?.state).toBe('done')
   })
 
   it('runOnce retries an infra failure after its backoff, until the job fails', async () => {
     const job = await newJob('TST-2')
-    await runOnce(depsAt(NOW, broken))
-    expect(await runOnce(depsAt(NOW, broken))).toBe(false)
-    await runOnce(depsAt(new Date(NOW.getTime() + 30_000), broken))
-    await runOnce(depsAt(new Date(NOW.getTime() + 90_000), broken))
+    await runOnce(depsAt(NOW, broken), live())
+    expect(await runOnce(depsAt(NOW, broken), live())).toBe(false)
+    await runOnce(depsAt(new Date(NOW.getTime() + 30_000), broken), live())
+    await runOnce(depsAt(new Date(NOW.getTime() + 90_000), broken), live())
     expect(await getJob(db, job.id)).toMatchObject({ state: 'failed', attempt: 3, nextRunAt: null })
+  })
+
+  it('a stopped run goes back to queued with no failure and no attempt used, due at once', async () => {
+    const job = await newJob('TST-5')
+    const stop = new AbortController()
+    const stopping: AgentRunner = () => {
+      stop.abort()
+      return Promise.resolve({ ok: true })
+    }
+
+    await runOnce(depsAt(NOW, stopping), stop.signal)
+
+    expect(await getJob(db, job.id)).toMatchObject({ state: 'queued', attempt: 0, nextRunAt: null })
+    const events = await db.select().from(jobEvents).where(eq(jobEvents.toState, 'queued'))
+    expect(events.map((event) => [event.fromState, event.failureKind])).toContainEqual(['running', null])
+    expect((await claimNextJob(db, NOW))?.id).toBe(job.id)
+  })
+
+  it('a job cancelled during its run stays cancelled when the worker then stops', async () => {
+    const job = await newJob('TST-6')
+    const stop = new AbortController()
+    const cancelThenStop: AgentRunner = async (running) => {
+      await moveJob(db, running.id, { to: 'cancelled', attempt: running.attempt, nextRunAt: null }, NOW)
+      stop.abort()
+      return { ok: true }
+    }
+
+    await expect(runOnce(depsAt(NOW, cancelThenStop), stop.signal)).rejects.toThrow('needs a running job')
+
+    expect((await getJob(db, job.id))?.state).toBe('cancelled')
   })
 
   it('a job cancelled during its run stays cancelled, whether the run succeeds or fails', async () => {
@@ -67,11 +99,11 @@ describe('worker against a real database', () => {
       ['TST-4', broken],
     ] as const) {
       const job = await newJob(ticket)
-      const cancelling: AgentRunner = async (running) => {
+      const cancelling: AgentRunner = async (running, signal) => {
         await moveJob(db, running.id, { to: 'cancelled', attempt: running.attempt, nextRunAt: null }, NOW)
-        return outcome(running)
+        return outcome(running, signal)
       }
-      await expect(runOnce(depsAt(NOW, cancelling))).rejects.toThrow()
+      await expect(runOnce(depsAt(NOW, cancelling), live())).rejects.toThrow()
       expect((await getJob(db, job.id))?.state).toBe('cancelled')
     }
   })

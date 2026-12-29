@@ -19,7 +19,7 @@ export const message = (error: unknown) => (error instanceof Error ? error.messa
 export const labelOf = (job: Job) => `job ${job.workItem.ticketKey} (${job.id})`
 
 /** Kills what is left of a job's run. Rejects when that is not confirmed in time. */
-const killRun = (deps: Pick<RecoveryDeps, 'kill' | 'delay'>, job: Job) =>
+export const killRun = (deps: Pick<RecoveryDeps, 'kill' | 'delay'>, job: Job) =>
   withTimeout(deps.kill(job), KILL_TIMEOUT_MS, deps.delay)
 
 /**

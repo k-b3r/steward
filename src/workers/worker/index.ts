@@ -6,23 +6,32 @@ import { runWorker, writeOnlyWhileLocked } from './run'
 
 /** The advisory lock that makes this the only worker on its database (the ASCII bytes of "stew"). */
 const WORKER_LOCK_KEY = 0x73746577
+/** A stop that takes longer is cut off. Below systemd's default stop timeout of 90 s. */
+const STOP_DEADLINE_MS = 60_000
 
 const url = process.env.DATABASE_URL
 if (!url) throw new Error('DATABASE_URL is not set')
 
-const stop = new AbortController()
-for (const event of ['SIGINT', 'SIGTERM']) process.once(event, () => stop.abort())
 const log = (line: string) => process.stdout.write(`${new Date().toISOString()} ${line}\n`)
+const stop = new AbortController()
+function stopBecause(why: string) {
+  // tsx can pass one Ctrl-C on twice, so a repeat must not force an exit.
+  if (stop.signal.aborted) return
+  log(`${why}, stopping`)
+  stop.abort()
+  void delay(STOP_DEADLINE_MS).then(() => {
+    log('the stop took too long, exiting; the next start recovers the job')
+    process.exit(1)
+  })
+}
+for (const event of ['SIGINT', 'SIGTERM'] as const) process.on(event, () => stopBecause(event))
 
 const lock = await takeLock(url, WORKER_LOCK_KEY)
 if (!lock) {
   log('another worker holds the lock on this database, not starting')
   process.exit(1)
 }
-lock.lost.addEventListener('abort', () => {
-  log('worker lock lost, stopping')
-  stop.abort()
-})
+lock.lost.addEventListener('abort', () => stopBecause('worker lock lost'))
 
 const { db, close } = createDb(url)
 log('worker started (fake runner)')
@@ -45,4 +54,5 @@ await runWorker(
 await close()
 await lock.release()
 log('worker stopped')
-process.exitCode = lock.lost.aborted ? 1 : 0
+// An abandoned run or a pending timer must not keep the process alive.
+process.exit(lock.lost.aborted ? 1 : 0)
