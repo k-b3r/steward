@@ -29,7 +29,8 @@
     ],
     "appDbEnv": "DATABASE_URL",
     "generatedPaths": [
-      "drizzle/**"
+      "drizzle/**",
+      "docs/book/code-shape.md"
     ],
     "mutationPaths": [
       "src/modules/jobs/transitions.ts",
