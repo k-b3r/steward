@@ -34,6 +34,25 @@ function statusResponse(status: number, headers: Record<string, string> = {}): R
   return jsonResponse({ errors: [{ message: `synthetic ${String(status)}` }] }, status, headers)
 }
 
+function trackedStatusResponse(
+  status: number,
+  headers: Record<string, string> = {},
+): { response: Response; cancelled: () => boolean } {
+  let cancelled = false
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('{"errors":[{"message":"synthetic"}]}'))
+    },
+    cancel() {
+      cancelled = true
+    },
+  })
+  return {
+    response: new Response(body, { status, headers: { 'content-type': 'application/json', ...headers } }),
+    cancelled: () => cancelled,
+  }
+}
+
 function fakeFetch(handlers: Array<() => Response>): FakeFetch {
   const calls: FetchCall[] = []
   let index = 0
@@ -231,7 +250,8 @@ describe('fetchIssues', () => {
   })
 
   it('fetchIssues retries 5xx four times then fails with the status only', async () => {
-    const fake = fakeFetch(Array.from({ length: 4 }, () => () => statusResponse(500)))
+    const responses = Array.from({ length: 4 }, () => trackedStatusResponse(500))
+    const fake = fakeFetch(responses.map((tracked) => () => tracked.response))
     const { deps, delays, logs } = makeDeps(fake.fetch)
 
     const result = await fetchIssues(deps)
@@ -239,8 +259,23 @@ describe('fetchIssues', () => {
     expect(result).toEqual({ ok: false, error: 'Linear request failed with status 500' })
     expect(fake.calls).toHaveLength(4)
     expect(delays).toEqual([1000, 2000, 4000])
+    expect(responses.every((tracked) => tracked.cancelled())).toBe(true)
     expect(logs.join('\n')).not.toContain(API_KEY)
     expect(JSON.stringify(result)).not.toContain(API_KEY)
+  })
+
+  it('fetchIssues cancels a failed response body before retrying and before returning', async () => {
+    const retried = trackedStatusResponse(429)
+    const terminal = trackedStatusResponse(400)
+    const fake = fakeFetch([() => retried.response, () => terminal.response])
+    const { deps, delays } = makeDeps(fake.fetch)
+
+    const result = await fetchIssues(deps)
+
+    expect(result).toEqual({ ok: false, error: 'Linear request failed with status 400' })
+    expect(retried.cancelled()).toBe(true)
+    expect(terminal.cancelled()).toBe(true)
+    expect(delays).toEqual([1000])
   })
 
   it.each([400, 401, 403, 404])('fetchIssues does not retry status %i and returns the status', async (status) => {
