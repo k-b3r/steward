@@ -7,6 +7,8 @@ import { readdirSync } from 'node:fs'
  * Names are read as bytes: decoded as text, a name that is not UTF-8 can open a look-alike folder instead of
  * itself. A folder that cannot be listed throws, because git can still open a `.git` inside it.
  *
+ * The paths returned are for the message only: bytes that are not UTF-8 show as U+FFFD there.
+ *
  * It lives beside its test until the runner module, its only caller, exists.
  */
 export function findDotGit(folder: string): string[] {
