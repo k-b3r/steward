@@ -23,6 +23,22 @@ export function createDb(url: string): { db: Db; close: () => Promise<void> } {
 /** A held lock. `lost` aborts when its connection ends before `release`, which frees the lock. */
 export type Lock = { lost: AbortSignal; release: () => Promise<void> }
 
+/** Ends a connection that may have opened only partly, without waiting for the server to close it. */
+async function closeNow(client: pg.Client): Promise<void> {
+  const stream = client.connection.stream
+  if (!stream.destroyed) {
+    await new Promise<void>((resolve) => {
+      stream.once('close', resolve)
+      stream.destroy()
+    })
+  }
+  try {
+    await client.end()
+  } catch {
+    // The socket is already gone, so there is nothing left to close.
+  }
+}
+
 /**
  * Takes the Postgres advisory lock `key` on a connection of its own, so no pool can close or reuse
  * it. Resolves null, without waiting, when another session holds it. The lock is per database.
@@ -36,9 +52,13 @@ export async function takeLock(url: string, key: number): Promise<Lock | null> {
   })
   const lost = new AbortController()
   let released = false
-  const release = () => {
+  const release = async () => {
     released = true
-    return client.end()
+    try {
+      await client.end()
+    } catch {
+      // A connection that is already broken may reject end; the lock is gone either way.
+    }
   }
   // A dropped connection can report both an error and an end: only the first counts.
   const dropped = (reason: string) => {
@@ -48,7 +68,7 @@ export async function takeLock(url: string, key: number): Promise<Lock | null> {
   }
   client.on('error', (error) => dropped(error.message))
   client.on('end', () => dropped('connection ended'))
-  // Releasing on a failed connect too keeps its late `end` from being reported as a lost lock.
+  // Marking released before discarding a failed connect keeps its late `end` from being reported as a lost lock.
   try {
     await client.connect()
     // A server set to end idle sessions would end this one, and the lock with it.
@@ -56,7 +76,8 @@ export async function takeLock(url: string, key: number): Promise<Lock | null> {
     const { rows } = await client.query<{ taken: boolean }>('select pg_try_advisory_lock($1) as taken', [key])
     if (rows[0]?.taken) return { lost: lost.signal, release }
   } catch (error) {
-    await release()
+    released = true
+    await closeNow(client)
     throw error
   }
   await release()

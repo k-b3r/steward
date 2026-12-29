@@ -23,11 +23,11 @@ flowchart LR
     take -->|nothing due| pause[Pause 5 seconds] --> take
 ```
 
-Only one worker runs on a database: it holds a lock there for as long as it runs ([ADR 0016](../adr/0016-stop-and-recover.md)). If the runner crashes, the worker records an `infra` failure, so the job is not left `running`. If the database is unreachable, it logs the error, waits and tries again.
+Only one worker runs on a database: it holds a lock there for as long as it runs ([ADR 0016](../adr/0016-stop-and-recover.md)). If the runner crashes, the worker records an `infra` failure, so the job is not left `running`. If the database cannot be reached at start, the worker logs each failure and retries with a longer wait each time, up to a minute, until it connects or is stopped. While it runs, a failed query is logged and retried, but losing the lock connection stops the worker.
 
 **Start.** A job still `running` at this point was left there by a worker that ended. The worker kills what is left of its run, then records an `infra` failure, so the job is queued again (using one attempt) or `failed`. It takes no job until this has worked.
 
-**Stop.** Ctrl-C or `SIGTERM` cuts off the run in hand. The worker kills what is left of it and queues the job again without using an attempt. If the run cannot be confirmed dead, the job stays `running` and the next start recovers it. A worker that loses its lock stops too, but writes nothing.
+**Stop.** Ctrl-C or `SIGTERM` cuts off the run in hand. The worker kills what is left of it and queues the job again without using an attempt. If the run cannot be confirmed dead, the job stays `running` and the next start recovers it. A worker that loses its lock stops too with exit code 1, but writes nothing.
 
 ## Who decides what
 

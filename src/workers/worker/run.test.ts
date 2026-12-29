@@ -2,7 +2,17 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Job, Move } from '../../modules/jobs'
 import { fakeRunner, type AgentRunner } from '../../modules/runner'
 import type { Delay } from '../../platform/delay'
-import { ABORT_GRACE_MS, IDLE_MS, runOnce, runWorker, writeOnlyWhileLocked, type WorkerDeps } from './run'
+import {
+  ABORT_GRACE_MS,
+  IDLE_MS,
+  LOCK_RETRY_INITIAL_MS,
+  LOCK_RETRY_MAX_MS,
+  runOnce,
+  runWorker,
+  waitForLock,
+  writeOnlyWhileLocked,
+  type WorkerDeps,
+} from './run'
 
 const NOW = new Date('2026-11-21T09:00:00Z')
 const job = { id: 'job-1', state: 'running', attempt: 0, maxAttempts: 3, workItem: { ticketKey: 'TST-1' } } as Job
@@ -261,5 +271,121 @@ describe('writeOnlyWhileLocked', () => {
 
     expect(claim).toHaveBeenCalledTimes(1)
     expect(moves).toEqual([])
+  })
+})
+
+describe('waitForLock', () => {
+  it('waitForLock returns the lock without logging or waiting', async () => {
+    const delay = vi.fn(() => Promise.resolve())
+    const log = vi.fn()
+
+    await expect(
+      waitForLock(() => Promise.resolve('lock'), { delay, log }, new AbortController().signal),
+    ).resolves.toEqual({
+      status: 'locked',
+      lock: 'lock',
+    })
+    expect(delay).not.toHaveBeenCalled()
+    expect(log).not.toHaveBeenCalled()
+  })
+
+  it('waitForLock reports another worker holds the lock without retrying', async () => {
+    const attempt = vi.fn(() => Promise.resolve(null))
+    const delay = vi.fn(() => Promise.resolve())
+
+    await expect(waitForLock(attempt, { delay, log: () => {} }, new AbortController().signal)).resolves.toEqual({
+      status: 'held',
+    })
+    expect(attempt).toHaveBeenCalledTimes(1)
+    expect(delay).not.toHaveBeenCalled()
+  })
+
+  it('waitForLock logs each failure and retries with doubling waits capped at one minute, without an attempt limit', async () => {
+    const waits: number[] = []
+    const lines: string[] = []
+    let attempts = 0
+
+    const result = await waitForLock(
+      () => {
+        attempts += 1
+        if (attempts <= 70) return Promise.reject(new Error(`connect ECONNREFUSED attempt ${attempts}`))
+        return Promise.resolve('lock')
+      },
+      {
+        delay: (ms) => {
+          waits.push(ms)
+          return Promise.resolve()
+        },
+        log: (line) => lines.push(line),
+      },
+      new AbortController().signal,
+    )
+
+    expect(result).toEqual({ status: 'locked', lock: 'lock' })
+    expect(attempts).toBe(71)
+    expect(LOCK_RETRY_INITIAL_MS).toBe(1_000)
+    expect(LOCK_RETRY_MAX_MS).toBe(60_000)
+    expect(waits.slice(0, 7)).toEqual([1_000, 2_000, 4_000, 8_000, 16_000, 32_000, 60_000])
+    expect(waits.slice(7).every((ms) => ms === 60_000)).toBe(true)
+    expect(lines).toHaveLength(70)
+    expect(lines[0]).toContain('database unreachable, retrying in 1s')
+    expect(lines[0]).toContain('ECONNREFUSED attempt 1')
+    expect(lines[69]).toContain('retrying in 60s')
+    expect(lines[69]).toContain('attempt 70')
+  })
+
+  it('waitForLock hides a URL or credentials in the error it logs', async () => {
+    const lines: string[] = []
+    let attempts = 0
+
+    await waitForLock(
+      () => {
+        attempts += 1
+        if (attempts === 1) return Promise.reject(new Error('cannot open postgres://user:s3cret@db.example/steward'))
+        return Promise.resolve('lock')
+      },
+      { delay: () => Promise.resolve(), log: (line) => lines.push(line) },
+      new AbortController().signal,
+    )
+
+    expect(lines[0]).toContain('cannot open')
+    expect(lines[0]).not.toContain('s3cret')
+    expect(lines[0]).not.toContain('postgres://')
+  })
+
+  it('waitForLock ends at once with stopped when the signal aborts during a wait', async () => {
+    const stop = new AbortController()
+    const attempt = vi.fn(() => Promise.reject(new Error('connect ECONNREFUSED')))
+    let waitedWith: AbortSignal | undefined
+
+    const result = await waitForLock(
+      attempt,
+      {
+        delay: (_ms, signal) => {
+          waitedWith = signal
+          stop.abort()
+          return Promise.resolve()
+        },
+        log: () => {},
+      },
+      stop.signal,
+    )
+
+    expect(result).toEqual({ status: 'stopped' })
+    expect(waitedWith).toBe(stop.signal)
+    expect(attempt).toHaveBeenCalledTimes(1)
+  })
+
+  it('waitForLock returns stopped without attempting when the signal is already aborted', async () => {
+    const stop = new AbortController()
+    stop.abort()
+    const attempt = vi.fn(() => Promise.resolve('lock'))
+
+    await expect(waitForLock(attempt, { delay: () => Promise.resolve(), log: () => {} }, stop.signal)).resolves.toEqual(
+      {
+        status: 'stopped',
+      },
+    )
+    expect(attempt).not.toHaveBeenCalled()
   })
 })
