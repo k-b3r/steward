@@ -14,6 +14,7 @@ The module lives in `src/modules/intake/`. It owns no tables.
 | `match-key.ts`     | pure  | `namesKey` says whether a branch name or pull request text names a ticket key as a whole token.                   |
 | `decide.ts`        | pure  | For each ticket, in input order: create, or report known, skip or defer with a reason.                            |
 | `linear-client.ts` | shell | `fetchIssues` reads the In Progress issues from Linear, page by page.                                             |
+| `github-check.ts`  | shell | `checkTickets` asks GitHub for branches and pull requests once per poll, read-only.                               |
 | `types.ts`         | types | The shapes shared inside the module.                                                                              |
 
 Pure code takes data and returns data. It reads no clock and makes no network call. The shell does the reading and writing.
@@ -27,6 +28,20 @@ It reads 50 issues per page, with up to 20 pages. If more pages remain after the
 Any failure ends the whole fetch with `{ ok: false, error }`. That covers a timeout at any point, a network error, a body that is not valid JSON, a bad envelope, a missing or repeated cursor, and a 21st page. A partial list is never returned as complete.
 
 A malformed issue is skipped with a warning. The warning carries only a safe id and a fixed reason. The API key and ticket text never enter a log line, an error or a skip.
+
+### The GitHub check
+
+`checkTickets` takes the ticket keys that have no job yet and returns one piece of evidence for each. It lists the repository's branches and every pull request once per poll, then filters them per ticket key. Branches are read 100 per page, pull requests 100 per page with every state (`open`, `closed` unmerged and merged), both with a 20-page cap. A branch, pull request title or pull request head branch that names the key as a whole token is kept for that key.
+
+A pull request merged with its branch deleted still reports its head branch name in `head.ref`, and its `state` is `closed` with a `merged_at` timestamp. The check maps that to `merged`. A closed pull request without a timestamp maps to `closed`.
+
+GitHub issue search is not used for the pull request lookup: it covers title and body text, not the head branch, and it has index lag plus a lower rate limit. Listing all pull requests and matching locally is reliable. A page-cap overflow is `unknown`, never a partial list.
+
+The check is read-only. Every call is a `GET` to the branches or pulls path. The token travels only in the `Authorization` header (`Bearer`), never in an error or a log line.
+
+It follows the same retry rule as the Linear client: only HTTP 429, 5xx and GitHub's 403 rate limits retry, up to 4 tries. The wait starts at 1 second, doubles, uses a valid `Retry-After` in seconds when present, and is capped at 30 seconds. Each request aborts after 15 seconds, including while the body is read. Failed response bodies are cancelled before a wait or a return.
+
+Any failure, timeout, bad JSON, unexpected shape or page-cap overflow makes every key's evidence `unknown`. A branch list failure skips the pull request call; a pull request list failure makes every key unknown too. `unknown` never means "free": `decide` defers the ticket.
 
 ### The key match
 
@@ -43,11 +58,10 @@ A false skip is safe. A false take is not.
 
 The module is only part of a feature.
 
-- The GitHub check (`github-check.ts`) is not written. Nothing asks GitHub for branches and pull requests.
 - The poll loop (`run-intake.ts`) is not written. Nothing reads Linear, calls the GitHub check, calls `decide`, logs, and creates jobs.
 - The intake worker entry point is not written. There is no command that runs a poll.
 
-No code outside tests calls `decide` or `fetchIssues`. So intake does not run today. Nothing polls Linear, and no ticket becomes a job by itself. See [Status and roadmap](status.md).
+No code outside tests calls `decide`, `fetchIssues` or `checkTickets`. So intake does not run today. Nothing polls Linear, and no ticket becomes a job by itself. See [Status and roadmap](status.md).
 
 ## The decision order
 
