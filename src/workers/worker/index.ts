@@ -15,7 +15,10 @@ for (const event of ['SIGINT', 'SIGTERM']) process.once(event, () => stop.abort(
 const log = (line: string) => process.stdout.write(`${new Date().toISOString()} ${line}\n`)
 
 const waited = await waitForLock(() => takeLock(url, WORKER_LOCK_KEY, stop.signal), { delay, log }, stop.signal)
-if (waited.status === 'stopped') {
+if (waited.status === 'fatal') {
+  log(`cannot take the worker lock: ${waited.reason}`)
+  process.exitCode = 1
+} else if (waited.status === 'stopped') {
   log('worker stopped')
 } else if (waited.status === 'held') {
   log('another worker holds the lock on this database, not starting')

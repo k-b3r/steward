@@ -3,6 +3,7 @@ import { testDatabaseUrl } from '@k-b3r/agent-config/test-db'
 import { sql } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import { createDb, takeLock } from '../../src/platform/db'
+import { waitForLock } from '../../src/workers/worker/run'
 import { delay } from '../../src/platform/delay'
 
 // Not the worker's key, so a worker running against this database is not disturbed.
@@ -96,6 +97,21 @@ describe('takeLock', () => {
     } finally {
       for (const socket of sockets) socket.destroy()
       await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  })
+
+  it('waitForLock treats a missing database and a malformed URL as fatal without retrying', async () => {
+    const url = new URL(testDatabaseUrl())
+    url.pathname = '/no_such_database_test'
+    for (const bad of [url.href, 'postgres://user:secret@127.0.0.1:notaport/steward_test']) {
+      const delay = vi.fn(() => Promise.resolve())
+      const log = vi.fn()
+      const result = await waitForLock(() => takeLock(bad, KEY), { delay, log }, new AbortController().signal)
+
+      expect(result.status).toBe('fatal')
+      if (result.status === 'fatal') expect(result.reason).not.toContain('secret')
+      expect(delay).not.toHaveBeenCalled()
+      expect(log).not.toHaveBeenCalled()
     }
   })
 
