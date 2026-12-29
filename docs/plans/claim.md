@@ -155,9 +155,11 @@ Worker: `run.ts` calls `claimTicket` after taking the job. Its result is
 `ready`, `owner` (cancel) or throws (failure). Rename the existing `claim`
 dependency to `take` so the two words do not mix.
 
-Settings: `CLAIM_ENABLED` (off unless exactly `true`), `CLAIM_REPO` (same value
-as intake's repo), `GH_ACCOUNT`, `CLAIM_AUTHOR_NAME`, `CLAIM_AUTHOR_EMAIL`.
-The token comes from `gh auth token --user` and never enters an agent container.
+Settings: `CLAIM_ENABLED` (off unless exactly `true`), `GH_ACCOUNT`,
+`CLAIM_AUTHOR_NAME`, `CLAIM_AUTHOR_EMAIL`. The repo comes from the one shared
+`GITHUB_REPO` setting that intake also reads, so the two cannot target different
+repos. The token comes from `gh auth token --user` and never enters an agent
+container.
 
 Keep it off on real repos while the runner is fake: a claim followed by a fake
 success leaves an empty PR and a `done` job.
