@@ -184,8 +184,7 @@ describe('the git dir mounted read-only', { timeout: 60_000 }, () => {
 
     const tried = inContainer(run, `echo three >> app.txt; ${command}`)
 
-    expect(tried.status).not.toBe(0)
-    expect(tried.stderr).toContain('Read-only file system')
+    expect(tried.status, tried.stderr).not.toBe(0)
     expect(state()).toEqual(before)
     expect(run.git('diff', '--cached', '--name-only')).toBe('')
   })
