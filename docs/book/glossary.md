@@ -45,3 +45,5 @@
 **Work item.** A ticket as the tracker reports it, stored in our database.
 
 **Worker.** The process that claims jobs, runs them and records the result.
+
+**Worker lock.** A lock in Postgres that a worker holds while it runs, so that only one worker uses a database.

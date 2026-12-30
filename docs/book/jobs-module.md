@@ -10,10 +10,12 @@ The jobs module lives in `src/modules/jobs/`. It stores jobs and decides how the
 | `getJob(db, id)`                                     | Returns a job with its work item, or `null`.                                                                                             |
 | `findKnownTrackerIds(db, source, trackerIds)`        | Returns the ids from the list that already have a job for that source, in any state. A set. An empty list returns empty without a query. |
 | `countOpenJobs(db)`                                  | Returns how many jobs are in `queued` or `running`. A job in `done`, `failed` or `cancelled` does not count.                             |
+| `listRunningJobs(db)`                                | Returns every job in `running`, oldest first.                                                                                            |
 | `moveJob(db, id, move, now)`                         | Moves one job to a new state and writes its event, in one transaction.                                                                   |
 | `claimNextJob(db, now)`                              | Takes the next due job and moves it to `running`. Returns `null` when nothing is due.                                                    |
 | `decideRetry(job, kind, now)`                        | Says whether a failed attempt is retried, and when. Pure.                                                                                |
 | `successMove(job)`, `failureMove(job, failure, now)` | Build the `Move` for a finished run. Pure.                                                                                               |
+| `interruptedMove(job)`                               | Builds the `Move` for a run cut off by a stop: back to `queued` with no attempt used. Pure.                                              |
 | `canTransition(from, to)`                            | Says whether a state change is allowed. Pure.                                                                                            |
 
 ## Pure code and the shell
@@ -27,7 +29,7 @@ Code that decides is separate from code that touches the database.
 | `transitions.ts`   | The legal moves between states.                                                |
 | `retry-policy.ts`  | The wait before a retry.                                                       |
 | `move-rules.ts`    | `checkMove`: whether a requested move is allowed and carries the right fields. |
-| `outcome-moves.ts` | The `Move` for a successful or failed run.                                     |
+| `outcome-moves.ts` | The `Move` for a successful, failed or cut off run.                            |
 | `row-mapper.ts`    | Turns a table row into a `Job`. It throws on an unknown state.                 |
 
 **Shell files.** They read and write.
@@ -55,12 +57,13 @@ There is no random spread, because there is one machine and one instance.
 
 `moveJob` decides nothing about retries. The caller (the worker) builds a `Move` with `successMove` or `failureMove` and passes it in. `moveJob` then runs `checkMove`, and writes only if the move passes ([ADR 0005](../adr/0005-caller-decides-the-retry.md)).
 
-A `Move` has the new state, the new `attempt`, the new `nextRunAt`, and a failure when there is one.
+A `Move` has the new state, the new `attempt`, the new `nextRunAt`, and a failure when there is one. It can also name the state it expects (`from`): the move is then refused if the job is in any other state ([ADR 0016](../adr/0016-stop-and-recover.md)).
 
 | Move                                               | Failure      | `attempt`                           | `nextRunAt` |
 | -------------------------------------------------- | ------------ | ----------------------------------- | ----------- |
 | `running` to `queued` (automatic retry)            | `infra` only | old plus 1, and below `maxAttempts` | set         |
 | `running` to `failed`                              | any kind     | old plus 1                          | empty       |
+| `running` to `queued` (cut off, `from: 'running'`) | none         | unchanged                           | empty       |
 | `failed` or `cancelled` to `queued` (manual retry) | none         | 0                                   | empty       |
 | any other allowed move                             | none         | unchanged                           | empty       |
 
@@ -85,4 +88,4 @@ Some rules need more than one row or more than one caller. A plain function cann
 
 ## Tests
 
-Unit tests cover the pure files. 39 integration tests run against a real Postgres. They cover duplicate tickets, a rejected move writing nothing, a retry stored with its failure, a manual retry resetting `attempt`, two callers moving one job, the claim order, the lookup of known tracker ids, and the count of open jobs. One gap is known: no test proves the rollback when a failure happens after the update. The code uses one transaction, and no input can make the event insert fail.
+Unit tests cover the pure files. Integration tests run against a real Postgres. They cover duplicate tickets, a rejected move writing nothing, a retry stored with its failure, a manual retry resetting `attempt`, two callers moving one job, the claim order, the lookup of known tracker ids, and the count of open jobs. One gap is known: no test proves the rollback when a failure happens after the update. The code uses one transaction, and no input can make the event insert fail.

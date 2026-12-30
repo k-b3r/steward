@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { checkMove } from './move-rules'
-import { failureMove, successMove } from './outcome-moves'
+import { failureMove, interruptedMove, successMove } from './outcome-moves'
 import type { FailureKind, Job } from './types'
 
 const NOW = new Date('2026-11-21T09:00:00Z')
@@ -62,5 +62,13 @@ describe('failureMove', () => {
   ])('failureMove for a %s failure at attempt %i passes checkMove', (kind, attempt) => {
     const job = running(attempt)
     expect(() => checkMove(job, failureMove(job, failure(kind), NOW))).not.toThrow()
+  })
+})
+
+describe('interruptedMove', () => {
+  it('interruptedMove queues a running job again at once and keeps the attempt', () => {
+    const job = running(2)
+    expect(interruptedMove(job)).toEqual({ from: 'running', to: 'queued', attempt: 2, nextRunAt: null })
+    expect(() => checkMove(job, interruptedMove(job))).not.toThrow()
   })
 })

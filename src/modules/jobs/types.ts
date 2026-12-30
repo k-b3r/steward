@@ -39,7 +39,7 @@ export type JobEvent = {
   from: JobState | null
   to: JobState
   at: Date
-  /** Present exactly on `running -> failed` and on the retry `running -> queued`. */
+  /** Present exactly on `running -> failed` and on the retry `running -> queued`. A stopped run is queued without one. */
   failure?: FailureRecord
 }
 
@@ -48,6 +48,8 @@ export type FailureRecord = { kind: FailureKind; reason: string }
 
 /** A requested state change and everything that goes with it. Built by the caller; see `moveJob`. */
 export type Move = {
+  /** When set, the move is allowed only while the job is in this state. */
+  from?: JobState
   to: JobState
   /** The job's `attempt` after the move. */
   attempt: number

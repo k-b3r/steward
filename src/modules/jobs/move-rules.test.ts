@@ -62,6 +62,27 @@ describe('checkMove: automatic retry (running -> queued)', () => {
   })
 })
 
+describe('checkMove: run cut off by a stop (running -> queued, no failure)', () => {
+  const interrupted: Move = { from: 'running', to: 'queued', attempt: 2, nextRunAt: null }
+
+  it('checkMove accepts it without using an attempt, even on the last allowed one', () => {
+    expect(() => checkMove(job('running', 2, 3), interrupted)).not.toThrow()
+  })
+
+  it('checkMove rejects it when it changes attempt or carries a nextRunAt', () => {
+    expect(() => checkMove(job('running', 2), { ...interrupted, attempt: 3 })).toThrow(/attempt/)
+    expect(() => checkMove(job('running', 2), { ...interrupted, nextRunAt: LATER })).toThrow(/nextRunAt/)
+  })
+
+  // With attempt 0 the other three fields are exactly a manual retry of a cancelled or failed job.
+  it.each<JobState>(['cancelled', 'failed', 'queued', 'done'])(
+    'checkMove rejects a move made for a running job when the job is %s',
+    (state) => {
+      expect(() => checkMove(job(state, 0), { ...interrupted, attempt: 0 })).toThrow(/needs a running job/)
+    },
+  )
+})
+
 describe('checkMove: final failure (running -> failed)', () => {
   const fail: Move = { to: 'failed', attempt: 3, nextRunAt: null, failure: failure('setup') }
 

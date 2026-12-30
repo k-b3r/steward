@@ -33,7 +33,7 @@ flowchart LR
     take -->|nothing due| pause[Pause 5 seconds] --> take
 ```
 
-If the runner crashes, the worker records an `infra` failure, so the job is not left `running`. If the database is unreachable, it logs the error, waits and tries again. Stopping the worker lets it finish the job in hand.
+Only one worker runs on a database: it holds a lock there for as long as it runs ([ADR 0016](../adr/0016-stop-and-recover.md)). If the runner crashes, the worker records an `infra` failure, so the job is not left `running`. If the database gives a transient error at start (a failed connection, a restart or too many connections), the worker logs each failure and retries with a longer wait each time, up to a minute, until it connects or is stopped; a stop ends a wait or a connect attempt at once. Any other startup error is fatal and exits with code 1. While it runs, a failed query is logged and retried, but losing the lock connection stops the worker with exit code 1. Stopping the worker lets it finish the job in hand.
 
 ## Who decides what
 

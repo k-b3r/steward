@@ -11,11 +11,12 @@ Last updated: 2026-12-30.
 | Repository set up with shared lint, dependency and CI rules                                                                                                                                                           | Done                      |
 | `jobs` module: create, read, move and claim jobs, known-ticket lookup, open-job count, retry decisions                                                                                                                | Done                      |
 | Database tables and three migrations                                                                                                                                                                                  | Done                      |
-| 287 unit tests and 57 integration tests                                                                                                                                                                               | Passing                   |
-| 15 decision records                                                                                                                                                                                                   | Written                   |
+| 305 unit tests and 64 integration tests                                                                                                                                                                               | Passing                   |
+| 16 decision records                                                                                                                                                                                                   | Written                   |
 | Rules for the folder an agent edited, with a container test ([ADR 0015](../adr/0015-untrusted-agent-folder.md))                                                                                                       | Decided, no runner yet    |
 | Fake runner, delay, and the moves for a finished run                                                                                                                                                                  | Done                      |
 | Worker loop with the fake runner                                                                                                                                                                                      | Done                      |
+| One worker per database, held by a Postgres lock                                                                                                                                                                      | Done                      |
 | `intake` rules: ticket mapping, key matching, create/skip/defer, open-job and per-poll limits; known-ticket lookup and open-job count in `jobs`; Linear client: pages, retries, bounded waits, incomplete fetch fails | Built, intake not running |
 | GitHub check: branches and pull requests once per poll, read-only GET, fail closed                                                                                                                                    | Built, intake not running |
 
@@ -40,7 +41,8 @@ Last updated: 2026-12-30.
 - No test proves the rollback when a failure happens after the update inside `moveJob`.
 - A work item that already exists is reused as stored. Refreshing work items from the tracker is a separate feature.
 - The open job limit counts then creates, not atomically, and assumes one intake process. A manual retry can also exceed it.
-- With several workers, a late result could land on a newer run of the same job ([issue #74](https://github.com/k-b3r/steward/issues/74)). One worker is safe.
+- With several workers, a late result could land on a newer run of the same job ([issue #74](https://github.com/k-b3r/steward/issues/74)). The worker lock allows only one.
+- A result that cannot be written leaves the job `running` (recovery at start is part 2, [issue #100](https://github.com/k-b3r/steward/issues/100)).
 
 - The old steward had a pull request (#55) for writing to Linear. It was closed, not merged. [Issue #77](https://github.com/k-b3r/steward/issues/77) records two Linear-write gaps that the rebuild must cover. Nothing of this is built here.
 - The worker runs only the fake runner, and there is no command to add a job, so the loop cannot yet do real work.
