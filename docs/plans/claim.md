@@ -179,8 +179,10 @@ check lands.
    `stryker.config.json`) in the same commit.
 3. Write calls and `claimTicket`, tested with a fake `fetch`: each crash row,
    each 422, public and private bodies, token absent from all output.
-4. Worker wiring, `cancelMove`, settings, `.env.example`. Tests: off means no
-   call; owner means cancel with no run; error means retry.
+4. Worker wiring, `cancelMove`, settings, `.env.example`. Rename the worker's
+   existing `claim` dependency to `take` in its own commit, separate from the
+   behavior change. Tests: off means no call; owner means cancel with no run;
+   error means retry.
 5. Failure comment, including the rerun case.
 6. One live run on the scratch repo with a `TST-` key: claim, rerun, owner
    branch, forced failure. Record the date. Then clean up.
