@@ -31,6 +31,7 @@ flowchart LR
 ```mermaid
 flowchart TD
   file_modules_intake_decide_ts["decide.ts"]
+  file_modules_intake_github_check_ts["github-check.ts"]
   file_modules_intake_index_ts["index.ts"]
   file_modules_intake_linear_client_ts["linear-client.ts"]
   file_modules_intake_map_issue_ts["map-issue.ts"]
@@ -38,6 +39,8 @@ flowchart TD
   file_modules_intake_types_ts["types.ts"]
   file_modules_intake_decide_ts --> file_modules_intake_match_key_ts
   file_modules_intake_decide_ts --> file_modules_intake_types_ts
+  file_modules_intake_github_check_ts --> file_modules_intake_match_key_ts
+  file_modules_intake_github_check_ts --> file_modules_intake_types_ts
   file_modules_intake_linear_client_ts --> file_modules_intake_map_issue_ts
   file_modules_intake_map_issue_ts --> file_modules_intake_types_ts
 ```

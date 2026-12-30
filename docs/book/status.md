@@ -11,26 +11,29 @@ Last updated: 2026-12-30.
 | Repository set up with shared lint, dependency and CI rules                                                                                                                                                           | Done                      |
 | `jobs` module: create, read, move and claim jobs, known-ticket lookup, open-job count, retry decisions                                                                                                                | Done                      |
 | Database tables and three migrations                                                                                                                                                                                  | Done                      |
-| 288 unit tests and 51 integration tests                                                                                                                                                                               | Passing                   |
-| 15 decision records                                                                                                                                                                                                   | Written                   |
+| 326 unit tests and 69 integration tests                                                                                                                                                                               | Passing                   |
+| 16 decision records                                                                                                                                                                                                   | Written                   |
+| Rules for the folder an agent edited, with a container test ([ADR 0015](../adr/0015-untrusted-agent-folder.md))                                                                                                       | Decided, no runner yet    |
 | Fake runner, delay, and the moves for a finished run                                                                                                                                                                  | Done                      |
 | Worker loop with the fake runner                                                                                                                                                                                      | Done                      |
 | One worker per database, held by a Postgres lock                                                                                                                                                                      | Done                      |
 | Stop cuts off the run and queues the job again; at start, jobs left `running` are recovered (the kill is a stand-in)                                                                                                  | Done                      |
 | `intake` rules: ticket mapping, key matching, create/skip/defer, open-job and per-poll limits; known-ticket lookup and open-job count in `jobs`; Linear client: pages, retries, bounded waits, incomplete fetch fails | Built, intake not running |
+| GitHub check: branches and pull requests once per poll, read-only GET, fail closed                                                                                                                                    | Built, intake not running |
 
 ## Not built yet
 
-| Part                | What it will do                                              |
-| ------------------- | ------------------------------------------------------------ |
-| Intake (rest)       | GitHub client, the poll loop, the worker.                    |
-| Linear writes       | Write back to Linear. See the gaps below.                    |
-| Failure classifier  | Turn an error into `infra`, `agent` or `setup`.              |
-| Real agent runner   | A fresh clone, a sandboxed container, no credentials, kill.  |
-| Check and push      | Run tests and lint on the agent's work, push it.             |
-| Pull request states | Open pull request, in review, merged.                        |
-| API and dashboard   | Read and act on jobs.                                        |
-| Review helper       | Answer questions about a pull request, then recommend fixes. |
+| Part                | What it will do                                                  |
+| ------------------- | ---------------------------------------------------------------- |
+| Intake (rest)       | The poll loop and the worker.                                    |
+| Claim               | Mark a ticket taken with a draft PR ([plan](../plans/claim.md)). |
+| Linear writes       | Write back to Linear. See the gaps below.                        |
+| Failure classifier  | Turn an error into `infra`, `agent` or `setup`.                  |
+| Real agent runner   | A fresh clone and a sandboxed container, following ADR 0015.     |
+| Check and push      | Run tests and lint on the agent's work, push it.                 |
+| Pull request states | Open pull request, in review, merged.                            |
+| API and dashboard   | Read and act on jobs.                                            |
+| Review helper       | Answer questions about a pull request, then recommend fixes.     |
 
 ## Known gaps
 
@@ -46,12 +49,12 @@ Last updated: 2026-12-30.
 
 ## Next
 
-1. **Intake from Linear**: the GitHub client and the poll loop (Linear client built; plan: `docs/plans/intake.md`).
+1. **Intake from Linear**: the poll loop and worker (Linear and GitHub clients built; plan: `docs/plans/intake.md`).
 2. The real runner.
 
 ## Open decisions
 
 - Whether the failure classifier uses plain rules only, or also a model for unclear cases (Jev was noted as an option).
-- Where each run's working copy lives. The leading idea is a fresh local clone per run, with the pushed branch as the truth for the code, and the database as the truth for the job.
+- Where each run's working copy lives. Each run gets a fresh clone ([ADR 0015](../adr/0015-untrusted-agent-folder.md)). The leading idea is that the pushed branch is the truth for the code, and the database for the job.
 - How two accounts (work and personal) are kept apart. The leading idea is one instance per account, with separate config, database and credentials.
 - Which kind of model key is used (API key or subscription token) is not decided.
