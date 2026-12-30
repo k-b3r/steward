@@ -16,9 +16,11 @@
 
 **Failure kind.** `infra`, `agent` or `setup`. It decides whether a retry is allowed.
 
+**Git dir.** The folder where git keeps a repository's history and settings, normally named `.git`.
+
 **Instance.** One full copy of steward for one account, with its own configuration and database.
 
-**Integration test.** A test against a real Postgres. Unit tests use plain data and no database.
+**Integration test.** A test against a real Postgres or a real container. Unit tests use plain data and neither.
 
 **Job.** Our effort on one work item. It has a state and an attempt count.
 

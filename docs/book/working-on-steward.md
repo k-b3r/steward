@@ -22,6 +22,8 @@ pnpm check          # format, lint, dependency rules, unused code, types, unit t
 
 They need a throwaway Postgres. The database name must contain `test`. A helper refuses any other name, so a real database is never reset by mistake.
 
+They also need `podman`. The test of the agent's folder starts real containers, and its first run downloads a small image.
+
 ```sh
 initdb -D /tmp/steward-test-pg -A trust
 pg_ctl -D /tmp/steward-test-pg -o "-p 55432 -c listen_addresses=127.0.0.1 -k /tmp" start
