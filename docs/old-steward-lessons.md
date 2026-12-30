@@ -105,7 +105,7 @@ Tags: [ran] = I ran it (plain git or old code in /tmp, or GitHub read calls; no 
 - Wrong: there was never a build script, so the systemd units could not start. dev has the same no-emit setup: choose the build early [code].
 - Wrong: user units silently ignore `ProtectSystem`, `ProtectHome`, `PrivateTmp` on this box [docs]. The container is the real wall.
 - Wrong: no timeout on git or gh calls, so one hang stops the only worker. Fetch errors are matched on English text without `LC_ALL=C` [code].
-- Now: `auto-merge.yml` fails on dev runs because the GitHub App id is empty [ran].
+- Wrong: `auto-merge.yml` failed on dev runs because the GitHub App id was empty; the workflow was removed (issue #87) [ran].
 
 ## Overall
 
