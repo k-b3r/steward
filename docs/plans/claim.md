@@ -169,10 +169,14 @@ success leaves an empty PR and a `done` job.
 Each updates the book pages and `status.md`. Start after the intake GitHub
 check lands.
 
-1. Refactor only: new `claim` module, move key match and the GitHub read into
-   it, update tiers. Intake keeps its own `isTaken` for now; its tests pass
+1. Refactor only: new `claim` module with its `README.md`; move key match and
+   the GitHub read into it; update tiers and the pure lists (`pureCorePaths`,
+   `agentConfig.mutationPaths`, `stryker.config.json`) for the moved
+   `match-key.ts`. Intake keeps its own `isTaken` for now; its tests pass
    unchanged.
-2. ADR 0017, `holder.ts` and `claim-text.ts` with a test per table row.
+2. ADR 0017, `holder.ts` and `claim-text.ts` with a test per table row. Add both
+   pure files to the pure lists (`pureCorePaths`, `agentConfig.mutationPaths`,
+   `stryker.config.json`) in the same commit.
 3. Write calls and `claimTicket`, tested with a fake `fetch`: each crash row,
    each 422, public and private bodies, token absent from all output.
 4. Worker wiring, `cancelMove`, settings, `.env.example`. Tests: off means no
