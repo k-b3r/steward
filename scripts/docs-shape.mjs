@@ -28,6 +28,16 @@ function readModules() {
   return JSON.parse(json).modules
 }
 
+/**
+ * Generates the code shape page from the current code.
+ *
+ * Runs dependency-cruiser over `src/`, renders the graph as Mermaid Markdown,
+ * and formats it with Prettier using the config for `codeShapePath`. It reads
+ * the code and Prettier config only; it does not write the page, so callers
+ * compare or save the returned Markdown themselves.
+ *
+ * @returns {Promise<string>} Prettier-formatted Markdown for docs/book/code-shape.md.
+ */
 export async function generateCodeShape() {
   const markdown = renderCodeShape(codeShapeGraph(readModules()))
   const config = await prettier.resolveConfig(codeShapePath)
