@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { delay } from './delay'
+import { delay, withTimeout, type Delay } from './delay'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -43,6 +43,34 @@ describe('delay', () => {
     await waiting
 
     expect(done).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+const never: Delay = () => new Promise(() => {})
+
+describe('withTimeout', () => {
+  it('withTimeout gives the value of work that settles in time', async () => {
+    await expect(withTimeout(Promise.resolve('done'), 1000, never)).resolves.toBe('done')
+  })
+
+  it('withTimeout rejects once the wait is over and the work has not settled', async () => {
+    const waits: number[] = []
+    const over: Delay = (ms) => {
+      waits.push(ms)
+      return Promise.resolve()
+    }
+
+    await expect(withTimeout(new Promise(() => {}), 5000, over)).rejects.toThrow('timed out after 5000 ms')
+    expect(waits).toEqual([5000])
+  })
+
+  it('withTimeout clears its timer once the work has settled, whether it succeeded or failed', async () => {
+    vi.useFakeTimers()
+
+    await withTimeout(Promise.resolve('done'), 1000, delay)
+    await expect(withTimeout(Promise.reject(new Error('boom')), 1000, delay)).rejects.toThrow('boom')
+
     expect(vi.getTimerCount()).toBe(0)
   })
 })

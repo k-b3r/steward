@@ -34,6 +34,8 @@
 
 **Runner.** The module that does the work of one job and reports success or a failure kind. Only a fake exists today.
 
+**Recovery.** What a worker does at start with jobs still `running`: it kills what is left of each run, then queues or fails the job.
+
 **Run.** One execution of a job. It is derived from events, with no table of its own.
 
 **Shell.** The thin code that reads and writes, and calls the pure decisions.
