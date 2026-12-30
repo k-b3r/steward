@@ -47,7 +47,7 @@ The key (`TST-1`) is matched as a whole token, case-insensitive: the character b
 ## GitHub check
 
 - Skipped as taken: any remote branch matching the key; any PR whose title or head branch matches the key that is open (draft or not) or merged. A closed, unmerged PR alone does not count (abandoned), but its branch, if still there, does. A merged PR often has its branch deleted and a title without the key, so the head branch name is checked too. Reason: an open or merged PR means someone is on it or done. See [ADR 0013](../adr/0013-poll-intake-fail-closed.md).
-- Config: one target repo `INTAKE_REPO=owner/name`. Only that repo is checked.
+- Config: one target repo `GITHUB_REPO=owner/name`, shared with the claim. Only that repo is checked.
 - Token (owner's decision): the existing `gh` login, one per account. The account is named in config (`GH_ACCOUNT`, here `k-b3r`) and read with `gh auth token --user`, never the active account. That token can write, so intake only ever calls read endpoints, and the token never enters an agent container.
 - Cannot reach GitHub (network, 401, 403, 429, 5xx, bad JSON): the ticket is deferred, never created. Same retry rule as Linear, then the poll ends for that ticket, logged with status only. Fail closed.
 - Cost and lookup: branches and pull requests each listed once per poll (paginated); pull requests in every state. GitHub issue search covers title and body text, not the PR head branch, and has index lag plus a lower rate limit, so intake lists `/pulls?state=all` (100 per page, 20-page cap) and matches title and head branch locally. A cap overflow is unknown. Known tickets are never rechecked.
@@ -84,7 +84,7 @@ Not verified from official docs: the filters `assignee: { isMe: { eq: true } }` 
 
 ## What is stored
 
-No new table, no migration. Settings are env: `LINEAR_API_KEY`, `GH_ACCOUNT`, `INTAKE_REPO`, `INTAKE_DRY_RUN`, `INTAKE_POLL_SECONDS` (300), `INTAKE_MAX_NEW_PER_POLL` (3), `INTAKE_MAX_OPEN_JOBS` (3). Names go in `.env.example`, no values.
+No new table, no migration. Settings are env: `LINEAR_API_KEY`, `GH_ACCOUNT`, `GITHUB_REPO`, `INTAKE_DRY_RUN`, `INTAKE_POLL_SECONDS` (300), `INTAKE_MAX_NEW_PER_POLL` (3), `INTAKE_MAX_OPEN_JOBS` (3). Names go in `.env.example`, no values.
 
 ## The claim, and what is still missing
 
