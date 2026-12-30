@@ -7,12 +7,23 @@ This chapter follows one ticket, for example `TST-12`, from start to end. Parts 
 1. **Intake** _(partly built)_. Steward asks Linear for the tickets assigned to you in the state "In Progress". It turns each ticket into a **work item**, and checks GitHub for a branch or pull request that names the ticket key. If no one is on the ticket and there is room under the limits, it makes a **job**. The rules, the Linear client and the GitHub check are built. The poll loop and the intake worker are not, so intake does not run yet. See [The intake module](intake-module.md).
 2. **Create a job** _(built)_. `createJob` stores the work item and a new **job** in the state `queued`. It also writes the first **event**. If the ticket already has a job, nothing new is made.
 3. **Claim** _(built)_. The worker calls `claimNextJob`. It picks the oldest job that is due and moves it to `running`. Two workers never get the same job.
-4. **Run** _(only a fake runner exists)_. The worker prepares a clean copy of the repository and starts the coding agent in a container. The container has no credentials.
+4. **Run** _(only a fake runner exists)_. The worker prepares a clean copy of the repository and starts the coding agent in a container. The only secret the container gets is the model key ([ADR 0012](../adr/0012-model-key-by-env-var.md)).
 5. **Result** _(built)_. The worker moves the job to its next state with `moveJob`:
    - Success: `done`.
    - A failure that may pass on a second try (the machine ran out of memory): back to `queued`, to wait, with a later start time.
    - A failure that will not pass (bad configuration), or no tries left: `failed`.
 6. **Validate, push, pull request** _(not built yet)_. Steward checks the agent's work, pushes it, and opens a draft pull request. The pull request is where a person takes over.
+
+## The folder the agent edited
+
+The agent can write anything into its copy of the repository, and some files tell git to run a program. So the host does not trust the folder. These rules are decided ([ADR 0015](../adr/0015-untrusted-agent-folder.md)), and a test with a real container proves the git ones. The runner that follows them is **not built yet**.
+
+- Each run gets its own copy.
+- Git keeps its history and settings in a folder called the **git dir**. It sits outside the agent's folder. The agent can read it but not change it.
+- On every command, the host tells git where the git dir is. It ignores the user's own git settings.
+- Before the host runs git, it looks for anything named `.git` in the folder. If there is one, the run fails.
+- The project's tests and scripts run only in a container.
+- Before the host says there is nothing to push, it compares with the branch on GitHub.
 
 ## The worker loop
 
