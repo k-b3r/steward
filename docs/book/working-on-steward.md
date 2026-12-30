@@ -44,6 +44,10 @@ DATABASE_URL=postgres://... pnpm worker
 
 It needs a database that already has the migrations, on PostgreSQL 14 or newer. Only one worker runs on a database: a second one exits at once. It runs the **fake** runner, which marks every job `done` without doing work. There is no command to add a job yet; that arrives with intake. Ctrl-C cuts off the job in hand and queues it again.
 
+The worker runs its TypeScript source through `tsx`, with no build step ([ADR 0017](../adr/0017-run-tsx-no-build-step.md)). `tsx` is a runtime dependency, so a production-only install (`pnpm install --prod`) still has it.
+
+`pnpm worker` is for local use. A service unit should start `tsx` directly (`node_modules/.bin/tsx src/workers/worker/index.ts`), not `pnpm run worker`: when only the main process gets `SIGTERM`, `pnpm run` exits and the worker never receives the signal. The stop handling needs the worker to get it.
+
 ## Change the database
 
 1. Edit `src/modules/<module>/schema.ts`.
