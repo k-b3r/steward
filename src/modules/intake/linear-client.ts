@@ -123,6 +123,14 @@ function parsePage(json: unknown): PageResult {
   return { ok: true, nodes: issues.nodes, nextCursor: cursor.nextCursor }
 }
 
+async function cancelBody(response: Response): Promise<void> {
+  try {
+    await response.body?.cancel()
+  } catch {
+    // The response already failed; releasing its body is best effort.
+  }
+}
+
 async function readJson(response: Response): Promise<PageResult> {
   let json: unknown
   try {
@@ -158,10 +166,13 @@ async function fetchPage(deps: LinearClientDeps, cursor: string | null): Promise
     if (response.ok) return readJson(response)
 
     const status = response.status
-    if (!isRetryableStatus(status) || attempt >= MAX_TRIES) {
+    const retryable = isRetryableStatus(status)
+    const retryAfter = response.headers.get('retry-after')
+    await cancelBody(response)
+    if (!retryable || attempt >= MAX_TRIES) {
       return fail(`Linear request failed with status ${status}`)
     }
-    const waitMs = retryDelayMs(attempt, response.headers.get('retry-after'))
+    const waitMs = retryDelayMs(attempt, retryAfter)
     deps.log(`linear: retry ${attempt}/${MAX_TRIES} after status ${status} in ${waitMs}ms`)
     await deps.delay(waitMs)
   }
