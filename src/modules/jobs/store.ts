@@ -69,6 +69,12 @@ export async function getJob(db: Db, id: string): Promise<Job | null> {
   return row ? toJob(row) : null
 }
 
+/** Returns every job in `running`, oldest `created_at` first. */
+export async function listRunningJobs(db: Db): Promise<Job[]> {
+  const rows = await selectJobRows(db).where(eq(jobs.state, 'running')).orderBy(asc(jobs.createdAt), asc(jobs.id))
+  return rows.map(toJob)
+}
+
 /**
  * Returns how many jobs are open, which means their state is `queued` or `running`. Jobs in
  * `done`, `failed` or `cancelled` are not open. Returns 0 when no job is open.

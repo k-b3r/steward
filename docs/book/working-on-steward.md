@@ -24,6 +24,8 @@ pnpm check          # format, lint, dependency rules, unused code, types, unit t
 
 They need a throwaway Postgres. The database name must contain `test`. A helper refuses any other name, so a real database is never reset by mistake.
 
+They also need `podman`. The test of the agent's folder starts real containers, and its first run downloads a small image.
+
 ```sh
 initdb -D /tmp/steward-test-pg -A trust
 pg_ctl -D /tmp/steward-test-pg -o "-p 55432 -c listen_addresses=127.0.0.1 -k /tmp" start
@@ -40,7 +42,7 @@ TEST_DATABASE_URL=postgres://$USER@127.0.0.1:55432/steward_test pnpm test:integr
 DATABASE_URL=postgres://... pnpm worker
 ```
 
-It needs a database that already has the migrations. It runs the **fake** runner, which marks every job `done` without doing work. There is no command to add a job yet; that arrives with intake. Ctrl-C stops it after the job in hand.
+It needs a database that already has the migrations, on PostgreSQL 14 or newer. Only one worker runs on a database: a second one exits at once. It runs the **fake** runner, which marks every job `done` without doing work. There is no command to add a job yet; that arrives with intake. Ctrl-C stops it after the job in hand.
 
 ## Change the database
 

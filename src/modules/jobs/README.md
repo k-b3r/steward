@@ -8,9 +8,11 @@ The record of a ticket we are working on, and the rules for how it moves through
 - Read a job (`getJob`).
 - Find which tracker ids already have a job for a source (`findKnownTrackerIds`).
 - Count open jobs, meaning jobs in `queued` or `running` (`countOpenJobs`).
+- List the jobs in `running` (`listRunningJobs`).
 - Move a job to a new state, with its event, in one transaction (`moveJob`).
 - Take the next due job and move it to `running` in one step, safe with several workers (`claimNextJob`).
 - Decide whether a failed attempt is retried, and when (`decideRetry`).
+- Queue a run cut off by a stop again, without using an attempt (`interruptedMove`).
 - Say whether a state change is legal (`canTransition`).
 
 ## Tables owned
@@ -21,14 +23,14 @@ The record of a ticket we are working on, and the rules for how it moves through
 
 ## Public API (`index.ts`)
 
-- Functions: `createJob`, `getJob`, `findKnownTrackerIds`, `countOpenJobs`, `moveJob`, `claimNextJob`, `successMove`, `failureMove`, `decideRetry`, `canTransition`.
+- Functions: `createJob`, `getJob`, `findKnownTrackerIds`, `countOpenJobs`, `listRunningJobs`, `moveJob`, `claimNextJob`, `successMove`, `failureMove`, `interruptedMove`, `decideRetry`, `canTransition`.
 - Types: `Job`, `WorkItem`, `JobState`, `Source`, `FailureKind`, `FailureRecord`, `JobEvent`, `Move`, `RetryDecision`.
 
 ## Layers
 
 Flat, no layer folders ([ADR 0008](../../../docs/adr/0008-flat-module-layout.md)).
 
-- Pure, no I/O: `transitions.ts`, `retry-policy.ts`, `move-rules.ts`, `row-mapper.ts`. Listed in `pureCorePaths`.
+- Pure, no I/O: `transitions.ts`, `retry-policy.ts`, `move-rules.ts`, `outcome-moves.ts`, `row-mapper.ts`. Listed in `pureCorePaths`.
 - Shell: `store.ts` (Postgres reads and writes) and `schema.ts` (Drizzle tables).
 - `types.ts`: the types.
 
