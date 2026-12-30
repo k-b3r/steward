@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { realpathSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import prettier from 'prettier'
 import { codeShapeGraph, renderCodeShape } from './code-shape.mjs'
 
@@ -44,7 +44,7 @@ export async function generateCodeShape() {
   return prettier.format(markdown, { ...config, filepath: codeShapePath })
 }
 
-const isMain = process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url
+const isMain = process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
 if (isMain) {
   writeFileSync(codeShapePath, await generateCodeShape())
 }
