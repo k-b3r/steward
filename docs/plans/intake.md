@@ -1,6 +1,6 @@
 # Plan: Linear intake
 
-Status: updated 2026-12-27. Steps 1 to 3 are built: the pure rules in `src/modules/intake/` (ticket mapping, key matching, create, skip and defer, including the open job limit), `jobs.findKnownTrackerIds` and `jobs.countOpenJobs`, and `linear-client.ts` (pagination, retries, bounded waits, fail on an incomplete fetch). The GitHub client and the poll loop are not yet built.
+Status: updated 2026-12-29. Steps 1 to 4 are built: the pure rules in `src/modules/intake/` (ticket mapping, key matching, create, skip and defer, including the open job limit), `jobs.findKnownTrackerIds` and `jobs.countOpenJobs`, `linear-client.ts` (pagination, retries, bounded waits, fail on an incomplete fetch), and `github-check.ts` (branches and pull requests once per poll, fail closed as unknown). The poll loop is not yet built.
 
 ## What it does
 
@@ -35,14 +35,14 @@ New module `src/modules/intake/`, a new top tier above `jobs` and `runner` (`tie
 | `match-key.ts`     | pure  | Does a branch name, PR title or PR head branch name this ticket key?      |
 | `decide.ts`        | pure  | Per ticket: create, skip (taken), defer (github-unknown, open-limit, cap) |
 | `linear-client.ts` | shell | GraphQL, pages, retries. `fetch` and delay injected                       |
-| `github-check.ts`  | shell | Read-only: list branches, search PRs. `fetch` injected                    |
+| `github-check.ts`  | shell | Read-only: list branches and pulls once per poll. `fetch` injected        |
 | `run-intake.ts`    | shell | One poll: fetch, check, decide, log, `createJob`                          |
 
 Each has a test beside it; pure files join `pureCorePaths`. Entry point `src/workers/intake/` (`index.ts` wires and reads env, `run.ts` loops through the injected `delay`). `jobs` gains two reads: `findKnownTrackerIds`, so a dry run can say "known", and `countOpenJobs`, the open count passed to `decide`. Linear and GitHub types never leave their client files.
 
 ## Key matching
 
-The key (`TST-1`) is matched as a whole token, case-insensitive: the character before it is not a letter or digit, and the character after it is not a digit. So `TST-1`, `feat/tst-1-fix`, `TST-1: add x` match; `TST-12`, `TST-100`, `XTST-1` do not. Because of the digit rule, `TST-1-2` counts as `TST-1`, which is acceptable (a false skip is safe, a false take is not). GitHub search is fuzzy, so its hits are only candidates: `match-key.ts` makes the final call on every branch name, PR title and PR head branch.
+The key (`TST-1`) is matched as a whole token, case-insensitive: the character before it is not a letter or digit, and the character after it is not a digit. So `TST-1`, `feat/tst-1-fix`, `TST-1: add x` match; `TST-12`, `TST-100`, `XTST-1` do not. Because of the digit rule, `TST-1-2` counts as `TST-1`, which is acceptable (a false skip is safe, a false take is not). All branches and pull requests are listed, not searched: `match-key.ts` decides on every branch name, PR title and PR head branch.
 
 ## GitHub check
 
@@ -50,7 +50,7 @@ The key (`TST-1`) is matched as a whole token, case-insensitive: the character b
 - Config: one target repo `GITHUB_REPO=owner/name`, shared with the claim. Only that repo is checked.
 - Token (owner's decision): the existing `gh` login, one per account. The account is named in config (`GH_ACCOUNT`, here `k-b3r`) and read with `gh auth token --user`, never the active account. That token can write, so intake only ever calls read endpoints, and the token never enters an agent container.
 - Cannot reach GitHub (network, 401, 403, 429, 5xx, bad JSON): the ticket is deferred, never created. Same retry rule as Linear, then the poll ends for that ticket, logged with status only. Fail closed.
-- Cost: branches listed once per poll (paginated); PR search once per new ticket only. Known tickets are never rechecked.
+- Cost and lookup: branches and pull requests each listed once per poll (paginated); pull requests in every state. GitHub issue search covers title and body text, not the PR head branch, and has index lag plus a lower rate limit, so intake lists `/pulls?state=all` (100 per page, 20-page cap) and matches title and head branch locally. A cap overflow is unknown. Known tickets are never rechecked.
 
 ## Invariants
 
@@ -76,7 +76,9 @@ First run has no special mode. With dry run on, the log shows what would be crea
 
 ## Pagination, rate limits, errors (Linear)
 
-Checked on linear.app/developers, 2026-12-27: Relay cursors (`first`, `after`, `pageInfo.hasNextPage`, `endCursor`), 50 by default; we use `first: 50` and a cap of 20 pages. Personal key header is `Authorization: <key>`, no `Bearer`. Limits: 2,500 requests and 3,000,000 complexity points per hour, 10,000 per query; we use about 12 requests an hour. HTTP 429 carries `RATELIMITED` and `Retry-After` in seconds. Retry only 429 and 5xx, 4 tries, doubling delay, through the injected delay; a valid `Retry-After` wins over the doubling and every wait is capped at 30 s. A 401 or a GraphQL `errors` array ends the poll with status and first message only; the loop logs and waits, it does not spin. Each request aborts after 15 s. A timeout, network error, bad JSON, malformed envelope, missing or repeated cursor, or a 21st page fails the whole fetch: a partial result is never returned.
+Checked on linear.app/developers, 2026-12-27: Relay cursors (`first`, `after`, `pageInfo.hasNextPage`, `endCursor`), 50 by default. Personal key header is `Authorization: <key>`, no `Bearer`. Limits: 2,500 requests and 3,000,000 complexity points per hour, 10,000 per query. HTTP 429 carries `RATELIMITED` and `Retry-After` in seconds.
+
+Our choices from that: `first: 50` and a cap of 20 pages; about 12 requests an hour; retry only 429 and 5xx, 4 tries, doubling delay through the injected delay, with a valid `Retry-After` winning over the doubling and every wait capped at 30 s; a 401 or a GraphQL `errors` array ends the poll with status and first message only (the loop logs and waits, it does not spin); each request aborts after 15 s; a timeout, network error, bad JSON, malformed envelope, missing or repeated cursor, or a 21st page fails the whole fetch, so a partial result is never returned.
 
 Not verified from official docs: the filters `assignee: { isMe: { eq: true } }` and `state: { name: { eq: "In Progress" } }` (docs show `state.type`, `assignee.email`; old code used both and a 2026-10-28 probe accepted them), an error with HTTP 200, a bad-key response shape. The dry run settles these. The Linear API was not called.
 
@@ -106,7 +108,7 @@ Intake stays on dry run, or on the fake runner, until 1 and 2 exist. One race st
 1. ADR 0013 (poll, no cursor, fail closed on GitHub, dry run default), skeleton, `map-issue`, `match-key`, `decide` with tests, tier added.
 2. `jobs.findKnownTrackerIds` with an integration test.
 3. `linear-client.ts` (fake fetch: pages, retries, 429, 401, malformed node, key never in output).
-4. `github-check.ts` (same style; also confirm token permissions and search behavior).
+4. `github-check.ts` (same style; also confirm token permissions).
 5. `run-intake.ts` (calls `countOpenJobs` and passes the count and `INTAKE_MAX_OPEN_JOBS` to `decide`), integration test; then `workers/intake`, task-runner script, `.env.example`, README, book pages, `status.md` date.
 6. Owner runs it once in dry run on the personal workspace, reads the log, fixes filter surprises.
 7. Later, separate plans: claim, real runner. Before any work repo: employer approval for sending code to the model, and the key proxy (ADR 0012).

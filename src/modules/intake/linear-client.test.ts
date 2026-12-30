@@ -3,6 +3,28 @@ import { fetchIssues, type LinearClientDeps } from './linear-client'
 
 const API_KEY = 'fake-linear-key-for-tests'
 const SECRET_TEXT = 'SECRET-TICKET-TEXT'
+const EXPECTED_ISSUES_QUERY = `query StewardIntake($after: String, $first: Int!) {
+  issues(
+    filter: {
+      assignee: { isMe: { eq: true } }
+      state: { name: { eq: "In Progress" } }
+    }
+    first: $first
+    after: $after
+  ) {
+    nodes {
+      id
+      identifier
+      title
+      description
+      url
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}`
 
 type FetchCall = {
   input: string | URL | Request
@@ -32,6 +54,25 @@ function jsonResponse(body: unknown, status = 200, headers: Record<string, strin
 
 function statusResponse(status: number, headers: Record<string, string> = {}): Response {
   return jsonResponse({ errors: [{ message: `synthetic ${String(status)}` }] }, status, headers)
+}
+
+function trackedStatusResponse(
+  status: number,
+  headers: Record<string, string> = {},
+): { response: Response; cancelled: () => boolean } {
+  let cancelled = false
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('{"errors":[{"message":"synthetic"}]}'))
+    },
+    cancel() {
+      cancelled = true
+    },
+  })
+  return {
+    response: new Response(body, { status, headers: { 'content-type': 'application/json', ...headers } }),
+    cancelled: () => cancelled,
+  }
 }
 
 function fakeFetch(handlers: Array<() => Response>): FakeFetch {
@@ -91,7 +132,7 @@ function requestBody(call: FetchCall): RequestBody {
 }
 
 describe('fetchIssues', () => {
-  it('fetchIssues posts the In Progress filter with the raw API key and first 50', async () => {
+  it('fetchIssues posts the exact In Progress filter with the raw API key and first 50', async () => {
     const fake = fakeFetch([() => jsonResponse(pageOf([linearNode()]))])
     const { deps } = makeDeps(fake.fetch)
 
@@ -120,12 +161,7 @@ describe('fetchIssues', () => {
     expect(headers.get('authorization')).not.toContain('Bearer')
     expect(headers.get('content-type')).toContain('application/json')
     const body = requestBody(call as FetchCall)
-    expect(body.query).toContain('In Progress')
-    expect(body.query).toContain('isMe')
-    expect(body.query).toContain('assignee')
-    expect(body.query).toContain('state')
-    expect(body.query).not.toContain('Todo')
-    expect(body.query).not.toContain('Backlog')
+    expect(body.query).toBe(EXPECTED_ISSUES_QUERY)
     expect(body.variables).toEqual({ after: null, first: 50 })
   })
 
@@ -231,7 +267,8 @@ describe('fetchIssues', () => {
   })
 
   it('fetchIssues retries 5xx four times then fails with the status only', async () => {
-    const fake = fakeFetch(Array.from({ length: 4 }, () => () => statusResponse(500)))
+    const responses = Array.from({ length: 4 }, () => trackedStatusResponse(500))
+    const fake = fakeFetch(responses.map((tracked) => () => tracked.response))
     const { deps, delays, logs } = makeDeps(fake.fetch)
 
     const result = await fetchIssues(deps)
@@ -239,8 +276,23 @@ describe('fetchIssues', () => {
     expect(result).toEqual({ ok: false, error: 'Linear request failed with status 500' })
     expect(fake.calls).toHaveLength(4)
     expect(delays).toEqual([1000, 2000, 4000])
+    expect(responses.every((tracked) => tracked.cancelled())).toBe(true)
     expect(logs.join('\n')).not.toContain(API_KEY)
     expect(JSON.stringify(result)).not.toContain(API_KEY)
+  })
+
+  it('fetchIssues cancels a failed response body before retrying and before returning', async () => {
+    const retried = trackedStatusResponse(429)
+    const terminal = trackedStatusResponse(400)
+    const fake = fakeFetch([() => retried.response, () => terminal.response])
+    const { deps, delays } = makeDeps(fake.fetch)
+
+    const result = await fetchIssues(deps)
+
+    expect(result).toEqual({ ok: false, error: 'Linear request failed with status 400' })
+    expect(retried.cancelled()).toBe(true)
+    expect(terminal.cancelled()).toBe(true)
+    expect(delays).toEqual([1000])
   })
 
   it.each([400, 401, 403, 404])('fetchIssues does not retry status %i and returns the status', async (status) => {
