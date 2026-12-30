@@ -1,38 +1,37 @@
-import { failureMove, successMove, type Job, type Move } from '../../modules/jobs'
+import { failureMove, interruptedMove, successMove, type Job } from '../../modules/jobs'
 import type { AgentRunner, RunResult } from '../../modules/runner'
-import type { Delay } from '../../platform/delay'
+import { withTimeout, type Delay } from '../../platform/delay'
+import { killRun, labelOf, message, recover, type RecoveryDeps } from './recover'
 
 /** How long the worker waits when no job is due, or after an error. */
 export const IDLE_MS = 5_000
+/** How long a stop waits for the runner to end before it gives the job up. */
+export const ABORT_GRACE_MS = 20_000
 /** How long the worker waits before its first retry to open the lock connection. */
 export const LOCK_RETRY_INITIAL_MS = 1_000
 /** The longest wait between retries to open the lock connection. */
 export const LOCK_RETRY_MAX_MS = 60_000
 
-export type WorkerDeps = {
+export type WorkerDeps = RecoveryDeps & {
   claim: (now: Date) => Promise<Job | null>
-  move: (id: string, move: Move, now: Date) => Promise<Job>
   runner: AgentRunner
-  now: () => Date
-  delay: Delay
-  log: (line: string) => void
 }
 
 /**
- * `deps` with every job write refused once the worker lock is lost, since another worker may own
- * the jobs by then. The job stays `running`, for that worker or the next start to deal with.
+ * `deps` with every job write and kill refused once the worker lock is lost, since another worker
+ * may own the jobs and their runs by then. The job stays `running`, for that worker or the next
+ * start to deal with.
  */
 export function writeOnlyWhileLocked(deps: WorkerDeps, holdsLock: () => boolean): WorkerDeps {
-  const guard = <T>(write: () => Promise<T>) =>
-    holdsLock() ? write() : Promise.reject(new Error('the worker lock is lost, nothing is written'))
+  const guard = <T>(act: () => Promise<T>) =>
+    holdsLock() ? act() : Promise.reject(new Error('the worker lock is lost, nothing is written or killed'))
   return {
     ...deps,
     claim: (now) => guard(() => deps.claim(now)),
     move: (id, move, now) => guard(() => deps.move(id, move, now)),
+    kill: (job) => guard(() => deps.kill(job)),
   }
 }
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 const URL_PATTERN = /\b[a-z][a-z0-9+.-]*:\/\/\S+/gi
 
@@ -107,26 +106,80 @@ export async function waitForLock<T>(
   }
 }
 
-async function runSafely(runner: AgentRunner, job: Job): Promise<RunResult> {
+async function runSafely(runner: AgentRunner, job: Job, signal: AbortSignal): Promise<RunResult> {
   try {
-    return await runner(job)
+    return await runner(job, signal)
   } catch (error) {
     return { ok: false, failure: { kind: 'infra', reason: message(error) } }
   }
 }
 
+/** `work`'s value, or null when `signal` has aborted by the time the value would be used. */
+async function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T | null> {
+  let wake = () => {}
+  const aborted = new Promise<null>((resolve) => {
+    wake = () => resolve(null)
+    signal.addEventListener('abort', wake)
+    if (signal.aborted) wake()
+  })
+  try {
+    const value = await Promise.race([work, aborted])
+    return signal.aborted ? null : value
+  } finally {
+    signal.removeEventListener('abort', wake)
+  }
+}
+
+/** Queues a run cut off by a stop again, at once and without using an attempt. */
+async function requeueStopped(deps: WorkerDeps, job: Job): Promise<void> {
+  await deps.move(job.id, interruptedMove(job), deps.now())
+  deps.log(`${labelOf(job)}: queued again (stopped)`)
+}
+
+/**
+ * Ends a run the stop cut off. The job is queued again only when the runner has ended and the kill
+ * confirms nothing is left. Otherwise it stays `running`, and startup recovery deals with it.
+ */
+async function endStoppedRun(deps: WorkerDeps, job: Job, run: Promise<RunResult>): Promise<void> {
+  const ended = await withTimeout(run, ABORT_GRACE_MS, deps.delay).then(
+    () => true,
+    () => false,
+  )
+  try {
+    await killRun(deps, job)
+  } catch (error) {
+    deps.log(`${labelOf(job)}: kill failed (${message(error)}), left running for recovery`)
+    return
+  }
+  if (ended) await requeueStopped(deps, job)
+  else deps.log(`${labelOf(job)}: the runner ignored the stop, left running for recovery`)
+}
+
 /**
  * Claims one due job, runs it and records the result. Returns false when no job was due.
  * A runner that throws counts as an `infra` failure, so the job does not stay `running`.
+ * When `stop` aborts before the result is in hand, the run is cut off (`endStoppedRun`): the job is
+ * queued again only if the runner ends within `ABORT_GRACE_MS` and the kill confirms nothing is
+ * left, else it stays `running` for startup recovery. A result already being written is written.
  * Errors from `claim` and `move` are thrown to the caller.
  */
-export async function runOnce(deps: WorkerDeps): Promise<boolean> {
+export async function runOnce(deps: WorkerDeps, stop: AbortSignal): Promise<boolean> {
   const job = await deps.claim(deps.now())
   if (!job) return false
-  const label = `job ${job.workItem.ticketKey} (${job.id})`
+  // The stop arrived while the claim was in flight: start no run.
+  if (stop.aborted) {
+    await requeueStopped(deps, job)
+    return true
+  }
+  const label = labelOf(job)
   deps.log(`${label}: running`)
 
-  const result = await runSafely(deps.runner, job)
+  const run = runSafely(deps.runner, job, stop)
+  const result = await unlessAborted(run, stop)
+  if (!result) {
+    await endStoppedRun(deps, job, run)
+    return true
+  }
   const now = deps.now()
   const move = result.ok ? successMove(job) : failureMove(job, result.failure, now)
   const why = result.ok ? '' : ` (${result.failure.kind}: ${result.failure.reason})`
@@ -136,16 +189,27 @@ export async function runOnce(deps: WorkerDeps): Promise<boolean> {
 }
 
 /**
- * Runs jobs one after another until `signal` aborts; the job in hand is finished first.
+ * Recovers the jobs left `running` by an earlier worker, then runs jobs one after another until
+ * `stop` aborts, which also cuts off the run in hand. Nothing is claimed before recovery succeeds.
  * Waits `IDLE_MS` when nothing is due. An error is logged and waited out, never fatal.
  */
-export async function runWorker(deps: WorkerDeps, signal: AbortSignal): Promise<void> {
-  while (!signal.aborted) {
+export async function runWorker(deps: WorkerDeps, stop: AbortSignal): Promise<void> {
+  const pause = () => unlessAborted(deps.delay(IDLE_MS), stop)
+  while (!stop.aborted) {
     try {
-      if (await runOnce(deps)) continue
+      await recover(deps, stop)
+      break
+    } catch (error) {
+      deps.log(`recovery failed: ${message(error)}`)
+    }
+    if (!stop.aborted) await pause()
+  }
+  while (!stop.aborted) {
+    try {
+      if (await runOnce(deps, stop)) continue
     } catch (error) {
       deps.log(`worker error: ${message(error)}`)
     }
-    if (!signal.aborted) await deps.delay(IDLE_MS)
+    if (!stop.aborted) await pause()
   }
 }

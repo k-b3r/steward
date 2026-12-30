@@ -93,14 +93,17 @@ Uses from outside: `modules/jobs`.
 
 - `db.ts`
 - `delay.ts`
+- `flush.ts`
 
 ### workers/worker
 
 ```mermaid
 flowchart TD
   file_workers_worker_index_ts["index.ts"]
+  file_workers_worker_recover_ts["recover.ts"]
   file_workers_worker_run_ts["run.ts"]
   file_workers_worker_index_ts --> file_workers_worker_run_ts
+  file_workers_worker_run_ts --> file_workers_worker_recover_ts
 ```
 
 Uses from outside: `modules/jobs`, `modules/runner`, `platform`.

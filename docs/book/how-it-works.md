@@ -29,11 +29,16 @@ The agent can write anything into its copy of the repository, and some files tel
 
 ```mermaid
 flowchart LR
-    take[Take the next due job] -->|got one| run[Run it] --> record[Record the result] --> take
+    lock[Take the worker lock] --> recover[Recover jobs left running] --> take[Take the next due job]
+    take -->|got one| run[Run it] --> record[Record the result] --> take
     take -->|nothing due| pause[Pause 5 seconds] --> take
 ```
 
-Only one worker runs on a database: it holds a lock there for as long as it runs ([ADR 0016](../adr/0016-stop-and-recover.md)). If the runner crashes, the worker records an `infra` failure, so the job is not left `running`. If the database gives a transient error at start (a failed connection, a restart or too many connections), the worker logs each failure and retries with a longer wait each time, up to a minute, until it connects or is stopped; a stop ends a wait or a connect attempt at once. Any other startup error is fatal and exits with code 1. While it runs, a failed query is logged and retried, but losing the lock connection stops the worker with exit code 1. Stopping the worker lets it finish the job in hand.
+Only one worker runs on a database: it holds a lock there for as long as it runs ([ADR 0016](../adr/0016-stop-and-recover.md)). If the runner crashes, the worker records an `infra` failure, so the job is not left `running`. If the database gives a transient error at start (a failed connection, a restart or too many connections), the worker logs each failure and retries with a longer wait each time, up to a minute, until it connects or is stopped; a stop ends a wait or a connect attempt at once. Any other startup error is fatal and exits with code 1. While it runs, a failed query is logged and retried, but losing the lock connection stops the worker.
+
+**Start.** A job still `running` at this point was left there by a worker that ended. The worker kills what is left of its run, then records an `infra` failure, so the job is queued again (using one attempt) or `failed`. It takes no job until this has worked.
+
+**Stop.** Ctrl-C or `SIGTERM` cuts off the run in hand. The worker kills what is left of it and queues the job again without using an attempt. If the run cannot be confirmed dead, the job stays `running` and the next start recovers it. A worker that loses its lock stops too with exit code 1, but writes and kills nothing: another worker may own the job by then, and the next start recovers it.
 
 ## Who decides what
 
