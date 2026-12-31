@@ -1,9 +1,18 @@
-import { claimNextJob, listRunningJobs, moveJob } from '../../modules/jobs'
+import {
+  claimNextJob,
+  countOpenJobs,
+  createJob,
+  findKnownTrackerIds,
+  listRunningJobs,
+  moveJob,
+} from '../../modules/jobs'
 import { fakeKiller, fakeRunner } from '../../modules/runner'
 import { createDb, takeLock } from '../../platform/db'
 import { delay } from '../../platform/delay'
 import { flushed } from '../../platform/flush'
-import { runWorker, waitForLock, writeOnlyWhileLocked } from './run'
+import { readGhToken } from '../../platform/gh-token'
+import { loadIntake, runWorkerAndIntake } from './intake'
+import { waitForLock, writeOnlyWhileLocked } from './run'
 
 /** The advisory lock that makes this the only worker on its database (the ASCII bytes of "stew"). */
 const WORKER_LOCK_KEY = 0x73746577
@@ -12,6 +21,9 @@ const STOP_DEADLINE_MS = 60_000
 
 const url = process.env.DATABASE_URL
 if (!url) throw new Error('DATABASE_URL is not set')
+// Intake is off unless INTAKE_ENABLED is exactly `true`. A bad setting stops the start.
+const intake = await loadIntake(process.env, readGhToken)
+if (!intake.ok) throw new Error(intake.error)
 
 const log = (line: string) => process.stdout.write(`${new Date().toISOString()} ${line}\n`)
 const stop = new AbortController()
@@ -49,7 +61,8 @@ if (waited.status === 'fatal') {
   const { db, close } = createDb(url)
   started = true
   log('worker started (fake runner)')
-  await runWorker(
+  const holdsLock = () => !lock.lost.aborted
+  await runWorkerAndIntake(
     writeOnlyWhileLocked(
       {
         claim: (now) => claimNextJob(db, now),
@@ -61,8 +74,21 @@ if (waited.status === 'fatal') {
         delay,
         log,
       },
-      () => !lock.lost.aborted,
+      holdsLock,
     ),
+    {
+      jobs: {
+        findKnownTrackerIds: (ids) => findKnownTrackerIds(db, 'linear', ids),
+        countOpenJobs: () => countOpenJobs(db),
+        createJob: (item, maxAttempts) => createJob(db, item, maxAttempts, new Date()),
+      },
+      readToken: readGhToken,
+      fetch,
+      delay,
+      log,
+      holdsLock,
+    },
+    intake.settings,
     stop.signal,
   )
   await close()
