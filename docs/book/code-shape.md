@@ -19,6 +19,7 @@ flowchart LR
   folder_modules_intake --> folder_platform
   folder_modules_jobs --> folder_platform
   folder_modules_runner --> folder_modules_jobs
+  folder_workers_worker --> folder_modules_intake
   folder_workers_worker --> folder_modules_jobs
   folder_workers_worker --> folder_modules_runner
   folder_workers_worker --> folder_platform
@@ -110,10 +111,12 @@ Uses from outside: `modules/jobs`.
 ```mermaid
 flowchart TD
   file_workers_worker_index_ts["index.ts"]
+  file_workers_worker_intake_ts["intake.ts"]
   file_workers_worker_recover_ts["recover.ts"]
   file_workers_worker_run_ts["run.ts"]
   file_workers_worker_index_ts --> file_workers_worker_run_ts
+  file_workers_worker_intake_ts --> file_workers_worker_run_ts
   file_workers_worker_run_ts --> file_workers_worker_recover_ts
 ```
 
-Uses from outside: `modules/jobs`, `modules/runner`, `platform`.
+Uses from outside: `modules/intake`, `modules/jobs`, `modules/runner`, `platform`.
