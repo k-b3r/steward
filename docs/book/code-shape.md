@@ -103,6 +103,7 @@ Uses from outside: `modules/jobs`.
 - `db.ts`
 - `delay.ts`
 - `flush.ts`
+- `gh-token.ts`
 
 ### workers/worker
 
