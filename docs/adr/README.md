@@ -20,3 +20,4 @@ One short file per hard-to-reverse decision. An ADR is never rewritten: a change
 | [0014](0014-limit-open-jobs.md)              | Intake also limits open jobs                         | accepted |
 | [0015](0015-untrusted-agent-folder.md)       | Treat the folder an agent edited as untrusted        | accepted |
 | [0016](0016-stop-and-recover.md)             | One worker, and what a stop or restart does to a job | accepted |
+| [0017](0017-run-tsx-no-build-step.md)        | Run the worker through tsx, with no build step       | accepted |
