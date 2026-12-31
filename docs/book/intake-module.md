@@ -11,10 +11,13 @@ The module lives in `src/modules/intake/`. It owns no tables.
 | File               | Kind  | What it does                                                                                                      |
 | ------------------ | ----- | ----------------------------------------------------------------------------------------------------------------- |
 | `map-issue.ts`     | pure  | Turns one Linear issue into a work item, or a skip with a fixed reason. Checks the id, key, title, body and link. |
+| `match-team.ts`    | pure  | `isTeamTicket` says whether a ticket key belongs to the one team intake works for.                                |
+| `settings.ts`      | pure  | `parseIntakeSettings` reads the settings, with off and dry run as the defaults.                                   |
 | `match-key.ts`     | pure  | `namesKey` says whether a branch name or pull request text names a ticket key as a whole token.                   |
 | `decide.ts`        | pure  | For each ticket, in input order: create, or report known, skip or defer with a reason.                            |
 | `linear-client.ts` | shell | `fetchIssues` reads the In Progress issues from Linear, page by page.                                             |
 | `github-check.ts`  | shell | `checkTickets` asks GitHub for branches and pull requests once per poll, read-only.                               |
+| `run-intake.ts`    | shell | `runPoll` does one poll: read, filter, check, decide, log, create.                                                |
 | `types.ts`         | types | The shapes shared inside the module.                                                                              |
 
 Pure code takes data and returns data. It reads no clock and makes no network call. The shell does the reading and writing.
@@ -54,14 +57,24 @@ Any failure, timeout, bad JSON, unexpected shape or page-cap overflow makes ever
 
 A false skip is safe. A false take is not.
 
+## One poll
+
+`runPoll` does these steps, in order:
+
+1. Read the In Progress tickets from Linear.
+2. Keep the tickets of one **team**: the part of the ticket key before the dash, such as `TST`, must equal the team key, ignoring case. The others are only counted.
+3. Ask the database which of them already have a job.
+4. Ask GitHub about the rest.
+5. Count the open jobs and `decide`.
+6. Log one line per ticket and a summary, and call `createJob` for each `create`.
+
+**Dry run** means step 6 only logs `would create`. No row is written.
+
+A poll never rejects. If Linear or the database fails, it logs why and returns, and the next poll tries again. It logs no ticket text: a failed database query puts the ticket text in its error message, so only the error code is shown. A ticket that cannot be stored is logged and left for the next poll, and the others still get their turn. A ticket that got a job in the meantime counts as known. After a stop, no further job is created.
+
 ## What is not built
 
-The module is only part of a feature.
-
-- The poll loop (`run-intake.ts`) is not written. Nothing reads Linear, calls the GitHub check, calls `decide`, logs, and creates jobs.
-- The intake worker entry point is not written. There is no command that runs a poll.
-
-No code outside tests calls `decide`, `fetchIssues` or `checkTickets`. So intake does not run today. Nothing polls Linear, and no ticket becomes a job by itself. See [Status and roadmap](status.md).
+The worker does not run the poll yet, and nothing reads the settings. So intake does not run today: nothing polls Linear, and no ticket becomes a job by itself. See [Status and roadmap](status.md).
 
 ## The decision order
 
@@ -114,7 +127,7 @@ An **open job** is a job in `queued` or `running`. Jobs in `done`, `failed` or `
 
 - **Open limit.** Before a poll creates a job, it adds the open jobs to the jobs created earlier in the same poll. If that sum is at or above the open limit, the ticket is deferred with `open-limit` and tried again next poll.
 - **Per-poll cap.** One poll creates at most the cap in new jobs. The rest are deferred with `cap`.
-- **Defaults.** The plan and the ADRs set both defaults to 3: 3 open jobs and 3 new jobs per poll. The limits are parameters to `decide`. The code that reads them from the environment is not built yet ([ADR 0013](../adr/0013-poll-intake-fail-closed.md), [ADR 0014](../adr/0014-limit-open-jobs.md)).
+- **Defaults.** Both defaults are 3: 3 open jobs and 3 new jobs per poll. `parseIntakeSettings` reads them from `INTAKE_MAX_OPEN_JOBS` and `INTAKE_MAX_NEW_PER_POLL` ([ADR 0013](../adr/0013-poll-intake-fail-closed.md), [ADR 0014](../adr/0014-limit-open-jobs.md)).
 - **Finished jobs free a slot.** The open limit counts only `queued` and `running`. A draft pull request waiting for review does not count, so draft pull requests can pile up past the limit.
 - **A manual retry can exceed the limit.** A manual retry moves a `failed` or `cancelled` job back to `queued`. Intake checks the limit only when it creates a job, so the open count can pass the limit this way.
 - **Not atomic.** Counting the open jobs and creating new ones are separate steps. Two intake processes could both pass the check. The plan assumes one intake process.

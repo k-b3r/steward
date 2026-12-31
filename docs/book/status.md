@@ -2,7 +2,7 @@
 
 Lessons kept from the old steward before pull request #57 was removed (2026-12-27): [old-steward-lessons.md](../old-steward-lessons.md).
 
-Last updated: 2026-12-30.
+Last updated: 2026-12-31.
 
 ## Built
 
@@ -11,7 +11,7 @@ Last updated: 2026-12-30.
 | Repository set up with shared lint, dependency and CI rules                                                                                                                                                           | Done                      |
 | `jobs` module: create, read, move and claim jobs, known-ticket lookup, open-job count, retry decisions                                                                                                                | Done                      |
 | Database tables and three migrations                                                                                                                                                                                  | Done                      |
-| 334 unit tests and 69 integration tests                                                                                                                                                                               | Passing                   |
+| 357 unit tests and 72 integration tests                                                                                                                                                                               | Passing                   |
 | 17 decision records                                                                                                                                                                                                   | Written                   |
 | Rules for the folder an agent edited, with a container test ([ADR 0015](../adr/0015-untrusted-agent-folder.md))                                                                                                       | Decided, no runner yet    |
 | Fake runner, delay, and the moves for a finished run                                                                                                                                                                  | Done                      |
@@ -20,12 +20,13 @@ Last updated: 2026-12-30.
 | Stop cuts off the run and queues the job again; at start, jobs left `running` are recovered (the kill is a stand-in)                                                                                                  | Done                      |
 | `intake` rules: ticket mapping, key matching, create/skip/defer, open-job and per-poll limits; known-ticket lookup and open-job count in `jobs`; Linear client: pages, retries, bounded waits, incomplete fetch fails | Built, intake not running |
 | GitHub check: branches and pull requests once per poll, read-only GET, fail closed                                                                                                                                    | Built, intake not running |
+| One intake poll: one team, known tickets, dry run, per-ticket log, job creation; settings parser with off and dry run as defaults                                                                                     | Built, intake not running |
 
 ## Not built yet
 
 | Part                | What it will do                                                  |
 | ------------------- | ---------------------------------------------------------------- |
-| Intake (rest)       | The poll loop and the worker.                                    |
+| Intake (rest)       | The worker running the poll, with a timer and the settings.      |
 | Claim               | Mark a ticket taken with a draft PR ([plan](../plans/claim.md)). |
 | Linear writes       | Write back to Linear. See the gaps below.                        |
 | Failure classifier  | Turn an error into `infra`, `agent` or `setup`.                  |
@@ -49,7 +50,7 @@ Last updated: 2026-12-30.
 
 ## Next
 
-1. **Intake from Linear**: the poll loop and worker (Linear and GitHub clients built; plan: `docs/plans/intake.md`).
+1. **Intake from Linear**: the worker running the poll (one poll is built; plan: `docs/plans/intake.md`).
 2. The real runner.
 
 ## Open decisions
