@@ -114,11 +114,13 @@ async function poll(deps: PollDeps, config: IntakeConfig, stop: AbortSignal): Pr
     malformed: read.malformed,
     otherTeam: read.items.length - tickets.length,
   }
-  const limits = { maxNewPerPoll: config.maxNewPerPoll, openJobs, maxOpenJobs: config.maxOpenJobs }
-  for (const decision of decide(candidates, known, limits)) {
+  for (const candidate of candidates) {
     // A stop or a lost lock arrived: nothing more is created.
     if (stop.aborted) return null
-    await apply(deps, config.dryRun, decision, summary)
+    // One ticket at a time: the limits count the jobs made, so a create that failed takes no slot.
+    const maxNewPerPoll = config.maxNewPerPoll - summary.created
+    const limits = { maxNewPerPoll, openJobs: openJobs + summary.created, maxOpenJobs: config.maxOpenJobs }
+    for (const decision of decide([candidate], known, limits)) await apply(deps, config.dryRun, decision, summary)
   }
   if (stop.aborted) return null
   deps.log(summaryLine(summary, config.dryRun))

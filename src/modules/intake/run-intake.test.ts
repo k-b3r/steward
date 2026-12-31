@@ -147,7 +147,7 @@ describe('runPoll', () => {
       return Promise.reject(new DrizzleQueryError('insert into "work_items"', [workItem.title, workItem.body], cause))
     }
 
-    const summary = await runPoll(deps, CONFIG, live())
+    const summary = await runPoll(deps, { ...CONFIG, maxNewPerPoll: 1, maxOpenJobs: 1 }, live())
 
     expect(created.map((job) => job.ticketKey)).toEqual(['TST-2'])
     expect(summary).toMatchObject({ created: 1, deferred: 1 })
