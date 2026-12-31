@@ -12,6 +12,8 @@
 
 **Draft pull request.** A pull request marked not ready. Steward opens these. A person marks them ready.
 
+**Dry run.** Intake reads and decides, and only logs what it would do. No row is written. It is on unless `INTAKE_DRY_RUN` is exactly `false`.
+
 **Event.** One row in the append-only log of state changes.
 
 **Failure kind.** `infra`, `agent` or `setup`. It decides whether a retry is allowed.
@@ -29,6 +31,8 @@
 **Move.** A requested state change for a job, with its new `attempt`, `nextRunAt` and failure.
 
 **Open job.** A job in `queued` or `running`. Jobs in `done`, `failed` or `cancelled` are not open. Intake limits how many open jobs exist.
+
+**Poll.** One round of intake: read Linear, check GitHub, decide, and create jobs or log what it would create.
 
 **Pure function.** A function that takes data and returns data, with no clock, network or database.
 

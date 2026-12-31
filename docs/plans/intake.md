@@ -1,16 +1,18 @@
 # Plan: Linear intake
 
-Status: updated 2026-12-29. Steps 1 to 4 are built: the pure rules in `src/modules/intake/` (ticket mapping, key matching, create, skip and defer, including the open job limit), `jobs.findKnownTrackerIds` and `jobs.countOpenJobs`, `linear-client.ts` (pagination, retries, bounded waits, fail on an incomplete fetch), and `github-check.ts` (branches and pull requests once per poll, fail closed as unknown). The poll loop is not yet built.
+Status: updated 2026-12-31. Steps 1 to 5 are built: the pure rules in `src/modules/intake/` (ticket mapping, key and team matching, create, skip and defer, including the open job limit, settings), `jobs.findKnownTrackerIds` and `jobs.countOpenJobs`, `linear-client.ts` (pagination, retries, bounded waits, fail on an incomplete fetch), `github-check.ts` (branches and pull requests once per poll, fail closed as unknown), the poll in `run-intake.ts`, and its loop in the worker, off by default ([ADR 0018](../adr/0018-intake-in-the-worker.md)). The owner's first dry run has not happened.
 
 ## What it does
 
-Steward works while the owner is away. Nothing new shows in Linear: no label, no command. Every few minutes intake asks Linear for tickets that are "In Progress" and assigned to the owner. For each new ticket it asks GitHub whether someone is already on it. If not, it calls `createJob`.
+Steward works while the owner is away. Nothing new shows in Linear: no label, no command. Every few minutes intake asks Linear for tickets that are "In Progress" and assigned to the owner, and keeps those of one team. For each new ticket it asks GitHub whether someone is already on it. If not, it calls `createJob`.
 
 ```mermaid
 flowchart LR
   L[Linear API] --> C[linear client]
   C --> M[map to WorkItem]
-  M --> G{GitHub: branch or PR for the key?}
+  M --> T{ticket of the one team?}
+  T -->|no| N[count only]
+  T -->|yes| G{GitHub: branch or PR for the key?}
   G -->|yes| S[skip, log]
   G -->|cannot tell| W[defer, log]
   G -->|no| O{open jobs plus this poll below 3?}
@@ -33,12 +35,14 @@ New module `src/modules/intake/`, a new top tier above `jobs` and `runner` (`tie
 | `types.ts`         | types | `IntakeConfig`, `Evidence`, `PollSummary`                                 |
 | `map-issue.ts`     | pure  | Linear node to `WorkItem`, or a typed skip                                |
 | `match-key.ts`     | pure  | Does a branch name, PR title or PR head branch name this ticket key?      |
+| `match-team.ts`    | pure  | Is this ticket key one of the configured team's?                          |
+| `settings.ts`      | pure  | The settings from env: off and dry run by default                         |
 | `decide.ts`        | pure  | Per ticket: create, skip (taken), defer (github-unknown, open-limit, cap) |
 | `linear-client.ts` | shell | GraphQL, pages, retries. `fetch` and delay injected                       |
 | `github-check.ts`  | shell | Read-only: list branches and pulls once per poll. `fetch` injected        |
 | `run-intake.ts`    | shell | One poll: fetch, check, decide, log, `createJob`                          |
 
-Each has a test beside it; pure files join `pureCorePaths`. Entry point `src/workers/intake/` (`index.ts` wires and reads env, `run.ts` loops through the injected `delay`). `jobs` gains two reads: `findKnownTrackerIds`, so a dry run can say "known", and `countOpenJobs`, the open count passed to `decide`. Linear and GitHub types never leave their client files.
+Each has a test beside it; pure files join `pureCorePaths`. There is no separate program ([ADR 0018](../adr/0018-intake-in-the-worker.md)): `src/workers/worker/intake.ts` builds the poll from the settings, the clients and `jobs`, and runs it on a timer beside the job loop, under the worker lock. `src/platform/gh-token.ts` reads the GitHub token. `jobs` gains two reads: `findKnownTrackerIds`, so a dry run can say "known", and `countOpenJobs`, the open count passed to `decide`. Linear and GitHub types never leave their client files.
 
 ## Key matching
 
@@ -67,10 +71,13 @@ The key (`TST-1`) is matched as a whole token, case-insensitive: the character b
 11. A malformed issue is skipped with a warning (id only) and never stops the page.
 12. Intake makes no write call to GitHub or Linear.
 13. The same poll twice creates no second job for a ticket. Ticket text is never logged.
+14. Intake is off unless `INTAKE_ENABLED` is exactly `true`: no network call, and no other setting needed.
+15. Only tickets of `INTAKE_TEAM_KEY` are checked or created.
+16. No job is created after a stop or a lost worker lock.
 
 ## Duplicates, restarts, first run
 
-`createJob` already returns `null` when the ticket has a job, and its insert is conflict-safe, so restarts, repeat polls and two intake processes cannot double a job. Intake stores no cursor and no skip list: each poll reads the filtered set again and the database is the truth. A skipped ticket is simply checked again next poll, so a PR closed later makes it eligible.
+`createJob` already returns `null` when the ticket has a job, and its insert is conflict-safe, so restarts and repeat polls cannot double a job (and the worker lock allows one intake process). Intake stores no cursor and no skip list: each poll reads the filtered set again and the database is the truth. A skipped ticket is simply checked again next poll, so a PR closed later makes it eligible.
 
 First run has no special mode. With dry run on, the log shows what would be created and what was skipped as taken. The owner reads it, sets `INTAKE_DRY_RUN=false`, and eligible tickets become jobs, up to 3 per poll, and only while fewer than 3 jobs are `queued` or `running`. A job that is `done` or `failed` never gets a new job from intake (retry is manual, ADR 0006).
 
@@ -84,7 +91,7 @@ Not verified from official docs: the filters `assignee: { isMe: { eq: true } }` 
 
 ## What is stored
 
-No new table, no migration. Settings are env: `LINEAR_API_KEY`, `GH_ACCOUNT`, `GITHUB_REPO`, `INTAKE_DRY_RUN`, `INTAKE_POLL_SECONDS` (300), `INTAKE_MAX_NEW_PER_POLL` (3), `INTAKE_MAX_OPEN_JOBS` (3). Names go in `.env.example`, no values.
+No new table, no migration. Settings are env: `INTAKE_ENABLED`, `INTAKE_DRY_RUN`, `INTAKE_TEAM_KEY`, `LINEAR_API_KEY`, `GH_ACCOUNT`, `GITHUB_REPO`, `INTAKE_POLL_SECONDS` (300, 10 to 86400), `INTAKE_MAX_NEW_PER_POLL` (3), `INTAKE_MAX_OPEN_JOBS` (3). Names go in `.env.example`, no values. Only `INTAKE_ENABLED` is read while it is not `true`. A missing or bad setting stops the worker at start with exit code 1 and names the setting.
 
 ## The claim, and what is still missing
 
@@ -109,8 +116,8 @@ Intake stays on dry run, or on the fake runner, until 1 and 2 exist. One race st
 2. `jobs.findKnownTrackerIds` with an integration test.
 3. `linear-client.ts` (fake fetch: pages, retries, 429, 401, malformed node, key never in output).
 4. `github-check.ts` (same style; also confirm token permissions).
-5. `run-intake.ts` (calls `countOpenJobs` and passes the count and `INTAKE_MAX_OPEN_JOBS` to `decide`), integration test; then `workers/intake`, task-runner script, `.env.example`, README, book pages, `status.md` date.
-6. Owner runs it once in dry run on the personal workspace, reads the log, fixes filter surprises.
+5. Built: `run-intake.ts` (calls `countOpenJobs` and passes the count and `INTAKE_MAX_OPEN_JOBS` to `decide`), integration test; then its loop in the worker (`pnpm worker` runs both), `.env.example`, README, book pages.
+6. Owner runs it once in dry run on the personal workspace ([how](../book/intake-module.md#the-first-dry-run)), reads the log, fixes filter surprises.
 7. Later, separate plans: claim, real runner. Before any work repo: employer approval for sending code to the model, and the key proxy (ADR 0012).
 
 ## Decided
@@ -121,3 +128,5 @@ Intake stays on dry run, or on the fake runner, until 1 and 2 exist. One race st
 - Intake stays in dry run until the claim and the real runner exist.
 
 [ADR 0014](../adr/0014-limit-open-jobs.md) added the open job limit: a poll creates no job once 3 are in `queued` or `running`, with `done`, `failed` and `cancelled` not counted.
+
+[ADR 0018](../adr/0018-intake-in-the-worker.md) decided that intake runs inside the worker, is off by default, and takes one team.

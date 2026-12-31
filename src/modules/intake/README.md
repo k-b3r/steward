@@ -1,6 +1,6 @@
 # intake
 
-Decides which Linear tickets become jobs. Plan: `docs/plans/intake.md`. One poll is built, but nothing runs it yet: the worker does in a later step.
+Decides which Linear tickets become jobs. Plan: `docs/plans/intake.md`. The worker runs `runPoll` on a timer when `INTAKE_ENABLED` is `true` (`src/workers/worker/intake.ts`, [ADR 0018](../../../docs/adr/0018-intake-in-the-worker.md)).
 
 - Tables owned: none. Jobs are created through `jobs`.
 - Public API (`index.ts`): `runPoll`, `PollError`, `parseIntakeSettings`, `mapIssue`, `namesKey`, `decide`, `fetchIssues`, `checkTickets`, and their types.
