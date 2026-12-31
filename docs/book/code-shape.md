@@ -43,6 +43,7 @@ flowchart TD
   file_modules_intake_decide_ts --> file_modules_intake_match_key_ts
   file_modules_intake_decide_ts --> file_modules_intake_types_ts
   file_modules_intake_github_check_ts --> file_modules_intake_match_key_ts
+  file_modules_intake_github_check_ts --> file_modules_intake_settings_ts
   file_modules_intake_github_check_ts --> file_modules_intake_types_ts
   file_modules_intake_linear_client_ts --> file_modules_intake_map_issue_ts
   file_modules_intake_map_issue_ts --> file_modules_intake_types_ts

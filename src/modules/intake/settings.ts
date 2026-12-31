@@ -1,7 +1,7 @@
 import type { IntakeSettings } from './types'
 
 /** A GitHub repository as `owner/name`. */
-const REPO_PATTERN = /^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/
+export const REPO_PATTERN = /^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/
 /** Printable ASCII with no space, so the key can be sent in a header. */
 const API_KEY = /^[\x21-\x7e]+$/
 const GH_ACCOUNT = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
