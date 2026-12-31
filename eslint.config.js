@@ -19,6 +19,7 @@ export default [
       'src/modules/jobs/outcome-moves.ts',
       'src/modules/intake/map-issue.ts',
       'src/modules/intake/match-key.ts',
+      'src/modules/intake/match-team.ts',
       'src/modules/intake/decide.ts',
       'scripts/code-shape.mjs',
     ],
