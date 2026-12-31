@@ -2,7 +2,7 @@
 
 Lessons kept from the old steward before pull request #57 was removed (2026-12-27): [old-steward-lessons.md](../old-steward-lessons.md).
 
-Last updated: 2026-12-30.
+Last updated: 2026-12-31.
 
 ## Built
 
@@ -11,7 +11,7 @@ Last updated: 2026-12-30.
 | Repository set up with shared lint, dependency and CI rules                                                                                                                                                           | Done                      |
 | `jobs` module: create, read, move and claim jobs, known-ticket lookup, open-job count, retry decisions                                                                                                                | Done                      |
 | Database tables and three migrations                                                                                                                                                                                  | Done                      |
-| 334 unit tests and 69 integration tests                                                                                                                                                                               | Passing                   |
+| 335 unit tests and 69 integration tests                                                                                                                                                                               | Passing                   |
 | 17 decision records                                                                                                                                                                                                   | Written                   |
 | Rules for the folder an agent edited, with a container test ([ADR 0015](../adr/0015-untrusted-agent-folder.md))                                                                                                       | Decided, no runner yet    |
 | Fake runner, delay, and the moves for a finished run                                                                                                                                                                  | Done                      |
