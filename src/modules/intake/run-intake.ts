@@ -96,6 +96,7 @@ async function poll(deps: PollDeps, config: IntakeConfig, stop: AbortSignal): Pr
   if (stop.aborted) return null
   const read = await deps.fetchIssues()
   if (!read.ok) throw new PollError(read.error)
+  if (stop.aborted) return null
   const tickets = read.items.filter((item) => isTeamTicket(item.ticketKey, config.teamKey))
   const known = await deps.findKnownTrackerIds(tickets.map((item) => item.trackerId))
   const unknown = tickets.filter((item) => !known.has(item.trackerId))

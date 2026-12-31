@@ -200,17 +200,19 @@ describe('runPoll', () => {
   })
 
   it('runPoll resolves null once stopped, reading no more and logging no summary', async () => {
-    const stopped = new AbortController()
-    stopped.abort()
     const fetchIssues = vi.fn()
-    await expect(runPoll(fakeDeps([], { fetchIssues }).deps, CONFIG, stopped.signal)).resolves.toBeNull()
+    await expect(runPoll(fakeDeps([], { fetchIssues }).deps, CONFIG, AbortSignal.abort())).resolves.toBeNull()
     expect(fetchIssues).not.toHaveBeenCalled()
 
+    const reading = new AbortController()
+    const items = [item('TST-1')]
+    const late = () => (reading.abort(), Promise.resolve({ ok: true as const, items, malformed: 0 }))
+    const read = fakeDeps([], { fetchIssues: late })
+    await expect(runPoll(read.deps, CONFIG, reading.signal)).resolves.toBeNull()
+    expect(read.checked).toEqual([])
+
     const atLast = new AbortController()
-    const createJob = () => {
-      atLast.abort()
-      return Promise.resolve(null)
-    }
+    const createJob = () => (atLast.abort(), Promise.resolve(null))
     const { deps, lines } = fakeDeps(['TST-1'], { createJob })
     await expect(runPoll(deps, CONFIG, atLast.signal)).resolves.toBeNull()
     expect(lines).toEqual(['intake: TST-1: known'])
