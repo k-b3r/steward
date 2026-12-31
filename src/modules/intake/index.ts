@@ -15,6 +15,7 @@ export type {
 export type { GitHubCheckDeps } from './github-check'
 export type { LinearClientDeps, LinearIssuesResult } from './linear-client'
 export type { PollDeps } from './run-intake'
+export type { Env, IntakeSettingsResult } from './settings'
 export { decide } from './decide'
 export { checkTickets } from './github-check'
 export { fetchIssues } from './linear-client'
