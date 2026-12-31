@@ -42,7 +42,11 @@ function pollDeps(deps: IntakeDeps, settings: IntakeSettings, stop: AbortSignal)
   // A stop ends a request or a retry wait at once, so a poll never holds up the exit.
   const untilStopped = (input: string | URL | Request, init?: RequestInit) =>
     deps.fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, stop]) : stop })
-  const client = { fetch: untilStopped, delay: (ms: number) => deps.delay(ms, stop), log: deps.log }
+  // A client would log a request that the stop cut off as a timeout.
+  const log = (line: string) => {
+    if (!stop.aborted) deps.log(line)
+  }
+  const client = { fetch: untilStopped, delay: (ms: number) => deps.delay(ms, stop), log }
   return {
     ...deps.jobs,
     fetchIssues: () => fetchIssues({ ...client, apiKey: settings.linearApiKey }),

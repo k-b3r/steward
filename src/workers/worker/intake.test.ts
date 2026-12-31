@@ -183,6 +183,19 @@ describe('runIntake', () => {
     expect(lines.filter((line) => line.includes('failed'))).toEqual([])
   })
 
+  it('runIntake logs no GitHub timeout for a check that a stop cut off', async () => {
+    const { deps, stop, lines } = fakeIntake()
+    deps.fetch = ((input: unknown, init?: RequestInit) => {
+      if (isLinear(input)) return json(PAGE)
+      stop.abort()
+      return Promise.reject(init!.signal!.reason as Error)
+    }) as typeof fetch
+
+    await runIntake(deps, SETTINGS, stop.signal)
+
+    expect(lines).toEqual(['intake on (creating jobs): team TST, repo example/repo, every 60 s'])
+  })
+
   it('runIntake ends a retry wait when stopped', async () => {
     const limited = (() => Promise.resolve(new Response('', { status: 429 }))) as typeof fetch
     const stop = new AbortController()
