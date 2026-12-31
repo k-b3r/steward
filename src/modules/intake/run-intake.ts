@@ -93,6 +93,7 @@ function summaryLine(summary: PollSummary, dryRun: boolean): string {
 }
 
 async function poll(deps: PollDeps, config: IntakeConfig, stop: AbortSignal): Promise<PollSummary | null> {
+  if (stop.aborted) return null
   const read = await deps.fetchIssues()
   if (!read.ok) throw new PollError(read.error)
   const tickets = read.items.filter((item) => isTeamTicket(item.ticketKey, config.teamKey))
@@ -119,6 +120,7 @@ async function poll(deps: PollDeps, config: IntakeConfig, stop: AbortSignal): Pr
     if (stop.aborted) return null
     await apply(deps, config.dryRun, decision, summary)
   }
+  if (stop.aborted) return null
   deps.log(summaryLine(summary, config.dryRun))
   return summary
 }

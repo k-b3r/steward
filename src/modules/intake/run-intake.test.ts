@@ -1,5 +1,5 @@
 import { DrizzleQueryError } from 'drizzle-orm/errors'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Job, WorkItem } from '../jobs'
 import { MAX_ATTEMPTS, PollError, runPoll, type PollDeps } from './run-intake'
 import type { Evidence, IntakeConfig } from './types'
@@ -197,6 +197,23 @@ describe('runPoll', () => {
 
     expect(created.map((job) => job.ticketKey)).toEqual(['TST-1'])
     expect(lines).toEqual(['intake: TST-1: created job job-TST-1'])
+  })
+
+  it('runPoll resolves null once stopped, reading no more and logging no summary', async () => {
+    const stopped = new AbortController()
+    stopped.abort()
+    const fetchIssues = vi.fn()
+    await expect(runPoll(fakeDeps([], { fetchIssues }).deps, CONFIG, stopped.signal)).resolves.toBeNull()
+    expect(fetchIssues).not.toHaveBeenCalled()
+
+    const atLast = new AbortController()
+    const createJob = () => {
+      atLast.abort()
+      return Promise.resolve(null)
+    }
+    const { deps, lines } = fakeDeps(['TST-1'], { createJob })
+    await expect(runPoll(deps, CONFIG, atLast.signal)).resolves.toBeNull()
+    expect(lines).toEqual(['intake: TST-1: known'])
   })
 
   it('runPoll reports nothing when a stop cut off the Linear read', async () => {
