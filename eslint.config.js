@@ -20,6 +20,7 @@ export default [
       'src/modules/intake/map-issue.ts',
       'src/modules/intake/match-key.ts',
       'src/modules/intake/match-team.ts',
+      'src/modules/intake/settings.ts',
       'src/modules/intake/decide.ts',
       'scripts/code-shape.mjs',
     ],

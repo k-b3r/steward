@@ -4,6 +4,7 @@ export type {
   Evidence,
   IntakeConfig,
   IntakeLimits,
+  IntakeSettings,
   IssueSkip,
   MapResult,
   PollSummary,
@@ -20,3 +21,4 @@ export { fetchIssues } from './linear-client'
 export { mapIssue } from './map-issue'
 export { namesKey } from './match-key'
 export { PollError, runPoll } from './run-intake'
+export { parseIntakeSettings } from './settings'

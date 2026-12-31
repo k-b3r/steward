@@ -12,6 +12,16 @@ export type IntakeConfig = {
   dryRun: boolean
 }
 
+/** What intake needs when it is on, parsed from env by `parseIntakeSettings`. */
+export type IntakeSettings = IntakeConfig & {
+  linearApiKey: string
+  /** The `gh` account whose token reads GitHub. */
+  ghAccount: string
+  /** The one repository checked for branches and pull requests, as `owner/name`. */
+  githubRepo: string
+  pollSeconds: number
+}
+
 /** Limits and current open count for one decision pass. */
 export type IntakeLimits = {
   /** Most jobs one poll may create. Anything not a whole number above 0 means none. */
