@@ -23,7 +23,7 @@ checks again in clean containers, push. The pull request (PR) stays a draft. A p
 - **The agent can read both logins and has open internet.** A hostile ticket, package or web page can make it send
   them anywhere. Nothing here stops that.
 - The Claude login asks for more than model calls: `org:create_api_key`, `user:profile`, `user:mcp_servers`,
-  `user:file_upload` and others (read in Pi's code, not tested).
+  `user:file_upload` and others (read in Pi's code). What its token can read is under test b.
 - Pi warns that a Claude subscription used this way "draws from extra usage and is billed per token, not your
   Claude plan limits". If so, with extra usage off such calls should be refused, not billed (not tested).
 - Terms: in the earlier plan's reading (2026-12-31), scripted use of a subscription needs explicit permission.
@@ -168,7 +168,7 @@ Install and check commands and model names come from an instance file, never fro
 ## To test before building
 
 Checked with Pi 1.12.0, fake logins, a stand-in model server and containers with no network (d used the real
-network). No real model or login was used.
+network). Only b also used your real login. No test called a real model.
 
 ### a. Sub-agents with no Herdr
 
@@ -199,12 +199,21 @@ Checked in Pi's code and with fake logins:
 
 So no container gets the login file. Still to test:
 
-- Does Anthropic allow two logins, and does a refresh of one end the other? Refresh yours, then steward's, then
-  yours again: `pi auth print-bearer-token --provider anthropic --min-expiry 1000000h` (add `--agent-dir` for
-  steward's). It always reports failure; the login file changes only if the refresh worked. Worst case: log in again.
-- How long a token lasts. Under about 75 minutes the design above fails. Then: a copy of the login per run, copied
-  back and treated as untrusted (a key starting with `!` runs as a command if Pi loads it on the host).
+- Does Anthropic allow two logins, and does a refresh of one end the other, or a token a container holds? Refresh
+  yours, then steward's, then yours again: `pi auth print-bearer-token --provider anthropic --min-expiry 1000000h`
+  (add `--agent-dir` for steward's). It always reports failure; the login file changes only if the refresh worked.
+  Worst case: log in again.
 - Does a real run work with the token alone? Can you revoke it alone? Can opencode.ai give steward its own key?
+
+Checked 2027-01-01 with your real login, `GET` only (paths from Claude Code 2.1.346 and the API docs):
+
+- The token can read your name, email, organization, role, plan, limits (extra usage: off) and claude.ai connectors
+  (`/api/oauth/{profile,usage,claude_cli/roles}`, `/v1/mcp_servers`). Listing API keys is refused (403).
+- It likely lasts 8 hours, so it outlives a run: 6 were left 2 hours after the login file changed. Probed offline.
+- Pi cannot ask for less. `claude setup-token` makes a token with only `user:inference` (model calls), for a year
+  ([docs](https://code.claude.com/docs/en/authentication#generate-a-long-lived-token)). Pi should take it (untested).
+- Untested, needs your OK as both write or act: making an API key, using a connector. A leaked token may use one, as
+  Claude Code does with it ([docs](https://code.claude.com/docs/en/errors#claude-ai-rejected-the-session-token)).
 
 ### c. How Pi reports the end, headless
 
@@ -246,3 +255,4 @@ Other ways: an egress proxy (a helper), host firewall rules for a separate user 
 
 - Checks still failing: should the work be pushed to the draft PR? Here: no.
 - A sub-agent hits its limit and Sonnet finishes: keep the work (assumed) or queue the job again?
+- The short-lived token keeps every scope for hours. Keep it, or take the one-year, model-calls-only `setup-token`?
