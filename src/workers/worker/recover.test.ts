@@ -45,6 +45,14 @@ describe('recover', () => {
     expect(moves[0]).toEqual({ from: 'running', to: 'queued', attempt: 1, nextRunAt: retryAt, failure: LEFT })
   })
 
+  it('recover names the run it ends in its move, so a move for another run is refused', async () => {
+    const { all, moves } = deps([{ ...running('a', 'TST-1'), runId: 'run-a' } as Job])
+
+    await recover(all, live())
+
+    expect(moves[0]).toMatchObject({ runId: 'run-a' })
+  })
+
   it('recover fails a job that has no attempt left', async () => {
     const { all, moves } = deps([running('a', 'TST-1', 2)])
 
