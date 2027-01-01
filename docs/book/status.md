@@ -12,7 +12,7 @@ Last updated: 2027-01-01.
 | `jobs` module: create, read, move and claim jobs, known-ticket lookup, open-job count, retry decisions                                                                                                                | Done                   |
 | Database tables and three migrations                                                                                                                                                                                  | Done                   |
 | 379 unit tests and 72 integration tests                                                                                                                                                                               | Passing                |
-| 18 decision records                                                                                                                                                                                                   | Written                |
+| 19 decision records                                                                                                                                                                                                   | Written                |
 | Rules for the folder an agent edited, with a container test ([ADR 0015](../adr/0015-untrusted-agent-folder.md))                                                                                                       | Decided, no runner yet |
 | Fake runner, delay, and the moves for a finished run                                                                                                                                                                  | Done                   |
 | Worker loop with the fake runner                                                                                                                                                                                      | Done                   |
@@ -58,4 +58,4 @@ Last updated: 2027-01-01.
 - Whether the failure classifier uses plain rules only, or also a model for unclear cases (Jev was noted as an option).
 - Where each run's working copy lives. Each run gets a fresh clone ([ADR 0015](../adr/0015-untrusted-agent-folder.md)). The leading idea is that the pushed branch is the truth for the code, and the database for the job.
 - How two accounts (work and personal) are kept apart. The leading idea is one instance per account, with separate config, database and credentials.
-- Which kind of model key is used (API key or subscription token) is not decided. The [runner plan](../plans/runner.md) lists this and the other runner choices, with a recommendation each.
+- How the agent's logins get into its container. The [runner plan](../plans/runner.md) lists this and three other things to test before building.

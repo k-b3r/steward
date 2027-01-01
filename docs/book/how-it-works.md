@@ -7,7 +7,7 @@ This chapter follows one ticket, for example `TST-12`, from start to end. Parts 
 1. **Intake** _(built, off by default)_. Steward asks Linear for the tickets assigned to you in the state "In Progress". It turns each ticket into a **work item**, and checks GitHub for a branch or pull request that names the ticket key. If no one is on the ticket and there is room under the limits, it makes a **job**. The worker does this at start and then every few minutes, when you turn intake on. It runs in dry run, which only logs, until a real runner exists. See [The intake module](intake-module.md).
 2. **Create a job** _(built)_. `createJob` stores the work item and a new **job** in the state `queued`. It also writes the first **event**. If the ticket already has a job, nothing new is made.
 3. **Claim** _(built)_. The worker calls `claimNextJob`. It picks the oldest job that is due and moves it to `running`. Two workers never get the same job.
-4. **Run** _(only a fake runner exists)_. The worker prepares a clean copy of the repository and starts the coding agent in a container. The only secret the container gets is the model key ([ADR 0012](../adr/0012-model-key-by-env-var.md)).
+4. **Run** _(only a fake runner exists)_. The worker prepares a clean copy of the repository and starts the coding agent in a container. The container can use the owner's model logins, which the agent can read, and has open internet but not this machine's own networks ([ADR 0019](../adr/0019-logins-in-the-agent-container.md)).
 5. **Result** _(built)_. The worker moves the job to its next state with `moveJob`:
    - Success: `done`.
    - A failure that may pass on a second try (the machine ran out of memory): back to `queued`, to wait, with a later start time.

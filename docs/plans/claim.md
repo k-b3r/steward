@@ -174,7 +174,7 @@ check lands.
    `agentConfig.mutationPaths`, `stryker.config.json`) for the moved
    `match-key.ts`. Intake keeps its own `isTaken` for now; its tests pass
    unchanged.
-2. ADR 0019, `holder.ts` and `claim-text.ts` with a test per table row. Add both
+2. ADR 0020, `holder.ts` and `claim-text.ts` with a test per table row. Add both
    pure files to the pure lists (`pureCorePaths`, `agentConfig.mutationPaths`,
    `stryker.config.json`) in the same commit.
 3. Write calls and `claimTicket`, tested with a fake `fetch`: each crash row,
