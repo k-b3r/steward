@@ -1,7 +1,7 @@
 import { failureMove, interruptedMove, successMove, type Job } from '../../modules/jobs'
 import type { AgentRunner, RunResult } from '../../modules/runner'
 import { withTimeout, type Delay } from '../../platform/delay'
-import { killRun, labelOf, message, recover, type RecoveryDeps } from './recover'
+import { killRun, labelOf, message, recover, releaseLeftRuns, type RecoveryDeps } from './recover'
 
 /** How long the worker waits when no job is due, or after an error. */
 export const IDLE_MS = 5_000
@@ -18,7 +18,7 @@ export type WorkerDeps = RecoveryDeps & {
 }
 
 /**
- * `deps` with every job write and kill refused once the worker lock is lost, since another worker
+ * `deps` with every job write, release and kill refused once the worker lock is lost, since another worker
  * may own the jobs and their runs by then. The job stays `running`, for that worker or the next
  * start to deal with.
  */
@@ -29,6 +29,7 @@ export function writeOnlyWhileLocked(deps: WorkerDeps, holdsLock: () => boolean)
     ...deps,
     claim: (now) => guard(() => deps.claim(now)),
     move: (id, move, now) => guard(() => deps.move(id, move, now)),
+    release: (job) => guard(() => deps.release(job)),
     kill: (job) => guard(() => deps.kill(job)),
   }
 }
@@ -190,7 +191,8 @@ export async function runOnce(deps: WorkerDeps, stop: AbortSignal): Promise<bool
 
 /**
  * Recovers the jobs left `running` by an earlier worker, then runs jobs one after another until
- * `stop` aborts, which also cuts off the run in hand. Nothing is claimed before recovery succeeds.
+ * `stop` aborts, which also cuts off the run in hand. Nothing is claimed before recovery succeeds, or
+ * while a run a cancel left behind cannot be confirmed stopped (`releaseLeftRuns`, before each claim).
  * Waits `IDLE_MS` when nothing is due. An error is logged and waited out, never fatal.
  */
 export async function runWorker(deps: WorkerDeps, stop: AbortSignal): Promise<void> {
@@ -206,7 +208,8 @@ export async function runWorker(deps: WorkerDeps, stop: AbortSignal): Promise<vo
   }
   while (!stop.aborted) {
     try {
-      if (await runOnce(deps, stop)) continue
+      await releaseLeftRuns(deps, stop)
+      if (!stop.aborted && (await runOnce(deps, stop))) continue
     } catch (error) {
       deps.log(`worker error: ${message(error)}`)
     }

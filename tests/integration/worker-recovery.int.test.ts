@@ -1,6 +1,15 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { claimNextJob, createJob, getJob, listRunningJobs, moveJob, type Job } from '../../src/modules/jobs'
+import {
+  claimNextJob,
+  createJob,
+  getJob,
+  listLeftoverRuns,
+  listRunningJobs,
+  moveJob,
+  releaseRun,
+  type Job,
+} from '../../src/modules/jobs'
 import { jobEvents, jobs, workItems } from '../../src/modules/jobs/schema'
 import type { Db } from '../../src/platform/db'
 import { recover, type RecoveryDeps } from '../../src/workers/worker/recover'
@@ -54,6 +63,8 @@ describe('listRunningJobs', () => {
 
 const depsWith = (kill: RecoveryDeps['kill'] = () => Promise.resolve()): RecoveryDeps => ({
   listRunning: () => listRunningJobs(db),
+  listLeftRuns: () => listLeftoverRuns(db),
+  release: (job) => releaseRun(db, job),
   kill,
   move: (id, move, at) => moveJob(db, id, move, at),
   now: () => NOW,
@@ -89,6 +100,25 @@ describe('recover against a real database', () => {
     await recover(depsWith(), live())
 
     for (const job of [first, second]) expect(await getJob(db, job.id)).toMatchObject({ state: 'queued', attempt: 1 })
+  })
+
+  it('a job cancelled while no worker ran has that run killed once at the next start', async () => {
+    const job = await newJob('TST-8')
+    const claimed = (await claimNextJob(db, NOW))!
+    await moveJob(db, job.id, { to: 'cancelled', attempt: 0, nextRunAt: null }, NOW)
+    const killed: Array<string | null | undefined> = []
+    const kill = (left: Job) => {
+      killed.push(left.runId)
+      return Promise.resolve()
+    }
+
+    await recover(depsWith(kill), live())
+    await recover(depsWith(kill), live())
+
+    expect(killed).toEqual([claimed.runId])
+    expect(await getJob(db, job.id)).toMatchObject({ state: 'cancelled', runId: null })
+    const events = await db.select().from(jobEvents).where(eq(jobEvents.jobId, job.id))
+    expect(events).toHaveLength(3)
   })
 
   it('a job cancelled while it is being recovered stays cancelled', async () => {

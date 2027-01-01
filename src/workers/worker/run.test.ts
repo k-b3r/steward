@@ -23,6 +23,8 @@ function deps(over: Partial<WorkerDeps> = {}) {
   const all: WorkerDeps = {
     claim: () => Promise.resolve(job),
     listRunning: () => Promise.resolve([]),
+    listLeftRuns: () => Promise.resolve([]),
+    release: () => Promise.resolve(),
     kill: () => Promise.resolve(),
     move: (_id, move) => {
       moves.push(move)
@@ -226,6 +228,37 @@ describe('runWorker', () => {
     expect(lines.join('\n')).toContain('recovery failed: connection lost')
   })
 
+  it('runWorker claims nothing while a run left by a cancel cannot be confirmed stopped', async () => {
+    const stop = new AbortController()
+    const calls: string[] = []
+    let sweeps = 0
+    let kills = 0
+    const { all, lines } = deps({
+      // The first call is recovery at start, which finds nothing yet.
+      listLeftRuns: () => Promise.resolve(++sweeps === 1 ? [] : [job]),
+      kill: () => (++kills === 1 ? Promise.reject(new Error('no runtime')) : Promise.resolve()),
+      release: () => {
+        calls.push('release')
+        return Promise.resolve()
+      },
+      claim: () => {
+        calls.push('claim')
+        stop.abort()
+        return Promise.resolve(null)
+      },
+      delay: (ms) => {
+        if (ms !== IDLE_MS) return never(ms)
+        calls.push('wait')
+        return Promise.resolve()
+      },
+    })
+
+    await runWorker(all, stop.signal)
+
+    expect(calls).toEqual(['wait', 'release', 'claim'])
+    expect(lines.join('\n')).toContain('TST-1 (job-1): no runtime')
+  })
+
   it('runWorker ends a pause at once when told to stop, while idle or between recovery tries', async () => {
     for (const listRunning of [() => Promise.resolve([]), () => Promise.reject(new Error('down'))]) {
       const stop = new AbortController()
@@ -256,6 +289,15 @@ describe('runWorker', () => {
 })
 
 describe('writeOnlyWhileLocked', () => {
+  it('writeOnlyWhileLocked releases no run once the lock is lost', async () => {
+    const release = vi.fn(() => Promise.resolve())
+    const { all } = deps({ release })
+
+    await expect(writeOnlyWhileLocked(all, () => false).release(job)).rejects.toThrow(/lock is lost/)
+
+    expect(release).not.toHaveBeenCalled()
+  })
+
   it('writeOnlyWhileLocked refuses to claim or move a job once the lock is lost', async () => {
     const claim = vi.fn(() => Promise.resolve(job))
     const { all, moves } = deps({ claim })

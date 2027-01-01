@@ -4,6 +4,7 @@ import {
   claimNextJob,
   createJob,
   getJob,
+  listLeftoverRuns,
   listRunningJobs,
   moveJob,
   releaseRun,
@@ -44,6 +45,8 @@ const newJob = async (ticket: string) => {
 const depsAt = (now: Date, runner: AgentRunner): WorkerDeps => ({
   claim: (at) => claimNextJob(db, at),
   listRunning: () => listRunningJobs(db),
+  listLeftRuns: () => listLeftoverRuns(db),
+  release: (job) => releaseRun(db, job),
   kill: fakeKiller,
   move: (id, move, at) => moveJob(db, id, move, at),
   runner,

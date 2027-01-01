@@ -8,6 +8,10 @@ const LEFT_RUNNING = { kind: 'infra', reason: 'the worker ended while the job wa
 
 export type RecoveryDeps = {
   listRunning: () => Promise<Job[]>
+  /** The jobs that are not `running` and still carry a run: a cancel not yet confirmed. */
+  listLeftRuns: () => Promise<Job[]>
+  /** Records that a job's run is gone, so the job may be claimed again. */
+  release: (job: Job) => Promise<void>
   kill: AgentKiller
   move: (id: string, move: Move, now: Date) => Promise<Job>
   now: () => Date
@@ -22,9 +26,35 @@ export const labelOf = (job: Job) => `job ${job.workItem.ticketKey} (${job.id})`
 export const killRun = (deps: Pick<RecoveryDeps, 'kill' | 'delay'>, job: Job) =>
   withTimeout(deps.kill(job), KILL_TIMEOUT_MS, deps.delay)
 
+/** Kills what is left of a job's run, and only then releases the job. Rejects when the kill is not confirmed. */
+export async function endRun(deps: Pick<RecoveryDeps, 'kill' | 'delay' | 'release' | 'log'>, job: Job): Promise<void> {
+  await killRun(deps, job)
+  await deps.release(job)
+  deps.log(`${labelOf(job)}: its run is stopped`)
+}
+
+/**
+ * Ends the runs a cancel left behind: no worker ran at the time, or a kill failed. Safe to run again:
+ * a released job is not listed. Every run is tried, then the failures are thrown together. Stops taking
+ * runs once `stop` aborts.
+ */
+export async function releaseLeftRuns(deps: RecoveryDeps, stop: AbortSignal): Promise<void> {
+  const failed: string[] = []
+  for (const job of await deps.listLeftRuns()) {
+    if (stop.aborted) break
+    try {
+      await endRun(deps, job)
+    } catch (error) {
+      failed.push(`${labelOf(job)}: ${message(error)}`)
+    }
+  }
+  if (failed.length > 0) throw new Error(failed.join('; '))
+}
+
 /**
  * Deals with every job left `running` by a worker that is gone: kills what is left of its run, then
- * records an `infra` failure, which queues it again or fails it when no attempt is left.
+ * records an `infra` failure, which queues it again or fails it when no attempt is left. Then ends the
+ * runs of cancelled jobs (`releaseLeftRuns`).
  *
  * Call it only while holding the worker lock and before the first claim, so no listed job has a live
  * worker. Safe to run again: a handled job is no longer `running`. A job whose kill or write fails
@@ -49,6 +79,9 @@ export async function recover(deps: RecoveryDeps, stop: AbortSignal): Promise<vo
     } catch (error) {
       failed.push(`${labelOf(job)}: ${message(error)}`)
     }
+  }
+  if (!stop.aborted) {
+    await releaseLeftRuns(deps, stop).catch((error) => failed.push(message(error)))
   }
   if (failed.length > 0) throw new Error(failed.join('; '))
 }
