@@ -87,8 +87,8 @@ here on 2026-12-31). The agent may add more itself.
 ## Checks (**Decided**)
 
 - Commands come from the instance file, never from the repo.
-- Each runs in a new container with no network and no logins, on a clean export of the commit with its own install,
-  so the agent's `node_modules` and uncommitted files do not count.
+- An install container (network, no logins) installs a clean export of the commit. Each check then runs in a new
+  container with no network and no logins, so the agent's `node_modules` and uncommitted files do not count.
 - A failure gives the agent **one** round to fix: a new agent container continues the session (`--continue`,
   checked) with the check output. Then commit and check again.
 - Still failing: nothing is pushed, the job fails, and the draft PR stays with the claim's failure comment.
