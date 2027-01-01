@@ -67,7 +67,7 @@ A failure has a **kind** and a **reason**.
 
 ## Runner
 
-The **runner** does the work of one job and answers with success, or a failure kind and reason ([ADR 0010](../adr/0010-runner-reports-failure-kind.md)). It gets a signal that aborts when the worker stops, and comes with a way to kill what is left of a run. Today only a fake exists.
+The **runner** does the work of one job and answers with success, or a failure kind and reason ([ADR 0010](../adr/0010-runner-reports-failure-kind.md)). It gets a signal that aborts when the worker stops or the job is cancelled, and comes with a way to kill what is left of a run. Today only a fake exists.
 
 ## Run
 

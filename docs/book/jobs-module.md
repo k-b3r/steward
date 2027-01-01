@@ -12,7 +12,10 @@ The jobs module lives in `src/modules/jobs/`. It stores jobs and decides how the
 | `countOpenJobs(db)`                                  | Returns how many jobs are in `queued` or `running`. A job in `done`, `failed` or `cancelled` does not count.                             |
 | `listRunningJobs(db)`                                | Returns every job in `running`, oldest first.                                                                                            |
 | `moveJob(db, id, move, now)`                         | Moves one job to a new state and writes its event, in one transaction.                                                                   |
-| `claimNextJob(db, now)`                              | Takes the next due job and moves it to `running` with a new run id. Returns `null` when nothing is due.                                  |
+| `claimNextJob(db, now)`                              | Takes the next due job with no run left to stop and moves it to `running` with a new run id. Returns `null` when none is due.            |
+| `isRunCurrent(db, job)`                              | Says whether the job is still `running` on the same run.                                                                                 |
+| `listLeftoverRuns(db)`                               | Returns the jobs that are not `running` but still carry a run id.                                                                        |
+| `releaseRun(db, job)`                                | Records that the job's run is gone. Not a state change, so no event.                                                                     |
 | `decideRetry(job, kind, now)`                        | Says whether a failed attempt is retried, and when. Pure.                                                                                |
 | `successMove(job)`, `failureMove(job, failure, now)` | Build the `Move` for a finished run. Pure.                                                                                               |
 | `interruptedMove(job)`                               | Builds the `Move` for a run cut off by a stop: back to `queued` with no attempt used. Pure.                                              |
@@ -71,7 +74,7 @@ A `Move` has the new state, the new `attempt`, the new `nextRunAt`, and a failur
 
 Each time a job enters `running` it gets a new **run id**, in the column `jobs.run_id`. The worker names its run in every move it writes, so a late result of an earlier run cannot change the run the job is on now ([ADR 0021](../adr/0021-run-ids-cancel-and-retry.md)).
 
-The id stays while the run may still be alive. It is dropped when the worker moves the job to `done`, `failed` or `queued`, because the run is over by then. A move to `cancelled` keeps it: cancelling a job does not stop its run by itself.
+The id stays while the run may still be alive. It is dropped when the worker moves the job to `done`, `failed` or `queued`, because the run is over by then. A move to `cancelled` keeps it: cancelling a job does not stop its run by itself. The worker stops the run and then releases it (`releaseRun`). Until then the job is not claimed again.
 
 ## Rules the database enforces
 
@@ -85,6 +88,7 @@ Some rules need more than one row or more than one caller. A plain function cann
 | Two callers cannot move one job at once           | A row lock (`FOR UPDATE`). The second caller waits, sees the new state, and is rejected if its move is no longer legal. |
 | Two workers never claim the same job              | `FOR UPDATE SKIP LOCKED` in `claimNextJob`.                                                                             |
 | A write from an earlier run changes nothing       | The move names its run, and is checked against the job under the row lock.                                              |
+| No second run while one may still be alive        | `claimNextJob` skips a job that carries a run id, and `checkMove` refuses to start one.                                 |
 | A failure has a kind and a reason, or neither     | A `CHECK` on the events table.                                                                                          |
 
 ## Tables

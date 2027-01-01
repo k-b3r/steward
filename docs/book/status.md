@@ -11,10 +11,11 @@ Last updated: 2027-01-01.
 | Repository set up with shared lint, dependency and CI rules                                                                                                                                                           | Done                   |
 | `jobs` module: create, read, move and claim jobs, known-ticket lookup, open-job count, retry decisions                                                                                                                | Done                   |
 | Database tables and four migrations                                                                                                                                                                                   | Done                   |
-| 396 unit tests and 75 integration tests                                                                                                                                                                               | Passing                |
+| 411 unit tests and 82 integration tests                                                                                                                                                                               | Passing                |
 | 19 decision records                                                                                                                                                                                                   | Written                |
 | Rules for the folder an agent edited, with a container test ([ADR 0015](../adr/0015-untrusted-agent-folder.md))                                                                                                       | Decided, no runner yet |
 | A run id on each claim: a write made for an earlier run is refused ([ADR 0021](../adr/0021-run-ids-cancel-and-retry.md))                                                                                              | Done                   |
+| The worker stops the run of a cancelled job, also one cancelled while no worker ran (the kill is a stand-in)                                                                                                          | Done                   |
 | Fake runner, delay, and the moves for a finished run                                                                                                                                                                  | Done                   |
 | Worker loop with the fake runner                                                                                                                                                                                      | Done                   |
 | One worker per database, held by a Postgres lock                                                                                                                                                                      | Done                   |
@@ -38,7 +39,6 @@ Last updated: 2027-01-01.
 
 ## Known gaps
 
-- A job cancelled while no worker runs keeps its agent run alive ([issue #101](https://github.com/k-b3r/steward/issues/101)).
 - No test proves the rollback when a failure happens after the update inside `moveJob`.
 - A work item that already exists is reused as stored. Refreshing work items from the tracker is a separate feature.
 - The open job limit counts then creates, not atomically. The worker lock allows one intake process; a manual retry can still exceed the limit.
