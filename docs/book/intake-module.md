@@ -2,23 +2,23 @@
 
 Intake answers one question: which of your Linear tickets should steward work on?
 
-Linear is the **tracker**, the tool where tickets live. Intake looks at tickets that are in the state "In Progress" and assigned to the key's owner. A **ticket key** is the short label people say, such as `TST-12`. Intake turns each ticket into a **work item**, which is the ticket as steward stores it. Then it decides whether to make a **job**, which is steward's effort on that work item.
+Linear is the **tracker**, the tool where tickets live. Intake looks at tickets of one team that are in the state "In Progress" and assigned to the key's owner. A **ticket key** is the short label people say, such as `TST-12`. Intake turns each ticket into a **work item**, which is the ticket as steward stores it. Then it decides whether to make a **job**, which is steward's effort on that work item.
 
 The module lives in `src/modules/intake/`. It owns no tables.
 
 ## The parts
 
-| File               | Kind  | What it does                                                                                                      |
-| ------------------ | ----- | ----------------------------------------------------------------------------------------------------------------- |
-| `map-issue.ts`     | pure  | Turns one Linear issue into a work item, or a skip with a fixed reason. Checks the id, key, title, body and link. |
-| `match-team.ts`    | pure  | `isTeamTicket` says whether a ticket key belongs to the one team intake works for.                                |
-| `settings.ts`      | pure  | `parseIntakeSettings` reads the settings, with off and dry run as the defaults.                                   |
-| `match-key.ts`     | pure  | `namesKey` says whether a branch name or pull request text names a ticket key as a whole token.                   |
-| `decide.ts`        | pure  | For each ticket, in input order: create, or report known, skip or defer with a reason.                            |
-| `linear-client.ts` | shell | `fetchIssues` reads the In Progress issues from Linear, page by page.                                             |
-| `github-check.ts`  | shell | `checkTickets` asks GitHub for branches and pull requests once per poll, read-only.                               |
-| `run-intake.ts`    | shell | `runPoll` does one poll: read, filter, check, decide, log, create.                                                |
-| `types.ts`         | types | The shapes shared inside the module.                                                                              |
+| File               | Kind  | What it does                                                                                                        |
+| ------------------ | ----- | ------------------------------------------------------------------------------------------------------------------- |
+| `map-issue.ts`     | pure  | Turns one Linear issue into a work item, or a skip with a fixed reason. Checks the id, key, title, body and link.   |
+| `match-team.ts`    | pure  | `isTeamTicket` says whether a ticket key belongs to the one team intake works for.                                  |
+| `settings.ts`      | pure  | `parseIntakeSettings` reads the settings: off and dry run by default, dry run off refused while the runner is fake. |
+| `match-key.ts`     | pure  | `namesKey` says whether a branch name or pull request text names a ticket key as a whole token.                     |
+| `decide.ts`        | pure  | For each ticket, in input order: create, or report known, skip or defer with a reason.                              |
+| `linear-client.ts` | shell | `fetchIssues` reads the In Progress issues from Linear, page by page.                                               |
+| `github-check.ts`  | shell | `checkTickets` asks GitHub for branches and pull requests once per poll, read-only.                                 |
+| `run-intake.ts`    | shell | `runPoll` does one poll: read, filter, check, decide, log, create.                                                  |
+| `types.ts`         | types | The shapes shared inside the module.                                                                                |
 
 Pure code takes data and returns data. It reads no clock and makes no network call. The shell does the reading and writing.
 
@@ -72,9 +72,84 @@ A false skip is safe. A false take is not.
 
 A poll never rejects. If Linear or the database fails, it logs why and returns, and the next poll tries again. It logs no ticket text: a failed database query puts the ticket text in its error message, so only the error code is shown. A ticket that cannot be stored is logged and left for the next poll, and the others still get their turn. A ticket that got a job in the meantime counts as known. After a stop, no further job is created.
 
-## What is not built
+## How it runs
 
-The worker does not run the poll yet, and nothing reads the settings. So intake does not run today: nothing polls Linear, and no ticket becomes a job by itself. See [Status and roadmap](status.md).
+Intake is part of the worker, not a program of its own ([ADR 0018](../adr/0018-intake-in-the-worker.md)). When it is on, the worker polls once at start and then every 300 seconds, in a second loop beside the job loop. A long job does not delay a poll. A stop (Ctrl-C or `SIGTERM`) ends both loops, and cuts off a request that is on its way. If the worker loses its lock, no job is created. The GitHub token comes from `gh auth token --user` for your account, read again at each poll, and goes only to GitHub.
+
+## Settings
+
+Intake is **off** unless you turn it on. While it is off, the worker makes no network call and needs none of these.
+
+| Setting                   | Needed     | What it is                                                                |
+| ------------------------- | ---------- | ------------------------------------------------------------------------- |
+| `INTAKE_ENABLED`          | to turn on | Exactly `true` turns intake on.                                           |
+| `INTAKE_DRY_RUN`          | no         | Dry run is on. Exactly `false` is refused until a real runner exists.     |
+| `INTAKE_TEAM_KEY`         | when on    | The letters before the dash in your ticket keys (`TST` in `TST-12`).      |
+| `LINEAR_API_KEY`          | when on    | A personal Linear API key.                                                |
+| `GH_ACCOUNT`              | when on    | The GitHub account whose `gh` login is used. `gh auth status` lists them. |
+| `GITHUB_REPO`             | when on    | The repository checked for branches and pull requests, as `owner/name`.   |
+| `INTAKE_POLL_SECONDS`     | no (`300`) | Seconds between polls, from 10 to 86400.                                  |
+| `INTAKE_MAX_NEW_PER_POLL` | no (`3`)   | The most jobs one poll creates.                                           |
+| `INTAKE_MAX_OPEN_JOBS`    | no (`3`)   | No job is created while this many are queued or running.                  |
+
+A missing or bad setting stops the worker at start with exit code 1. The message names the setting, never its value. The same happens if `gh` has no token for `GH_ACCOUNT`. Today `INTAKE_DRY_RUN=false` is one of those bad settings: the worker exits 1 and says that real job creation is blocked until a real runner exists.
+
+## The first dry run
+
+A **dry run** only reads: it lists what intake would do and writes nothing. Run it once, and check each line against Linear and GitHub. Run these commands from the repository folder, in one terminal.
+
+First, make an empty database just for dry runs, and create its tables. This uses the throwaway Postgres from [Working on steward](working-on-steward.md#run-the-integration-tests); start it first. Any PostgreSQL 14 or newer works.
+
+```sh
+createdb -h 127.0.0.1 -p 55432 steward_dryrun
+for f in drizzle/*.sql; do psql -h 127.0.0.1 -p 55432 -d steward_dryrun -v ON_ERROR_STOP=1 -q -f "$f"; done
+```
+
+Then set the settings. Replace the team key, the account and the repository with yours. The last line asks for your Linear key: paste it and press Enter. It is not shown, and it is not saved in your shell history.
+
+```sh
+export DATABASE_URL=postgres://$USER@127.0.0.1:55432/steward_dryrun
+export INTAKE_ENABLED=true
+export INTAKE_TEAM_KEY=TST
+export GH_ACCOUNT=your-github-login
+export GITHUB_REPO=owner/name
+read -rs LINEAR_API_KEY && export LINEAR_API_KEY
+```
+
+Leave `INTAKE_DRY_RUN` unset. Start the worker:
+
+```sh
+pnpm worker
+```
+
+You should see something like this:
+
+```text
+worker started (fake runner)
+intake on (dry run): team TST, repo owner/name, every 300 s
+intake: TST-12: would create
+intake: TST-15: skip (taken)
+intake: poll done (dry run): would-create=1 skipped=1 deferred=0 known=0 other-team=0 malformed=0
+```
+
+Each line starts with the time, left out here. Stop with Ctrl-C, then run `unset LINEAR_API_KEY`.
+
+What to check:
+
+- Every ticket that is In Progress and yours, in that team, is listed. If one is missing, or a ticket of someone else is listed, write it down: the Linear filter has not been checked against the real service yet.
+- Every `skip (taken)` has a branch or an open or merged pull request that names the ticket.
+- Every `would create` has none.
+
+What the other lines mean:
+
+| Line                                       | Likely cause                                                                               |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `poll failed ... Linear ...`               | The Linear key is wrong, or Linear is unreachable. The rest of the line says which.        |
+| `github: ...` and `defer (github-unknown)` | `GITHUB_REPO` is wrong, the account cannot read it, or GitHub is unreachable.              |
+| Only `other-team=...` above 0              | `INTAKE_TEAM_KEY` is not the key of your team.                                             |
+| `defer (open-limit)` or `defer (cap)`      | A limit was reached. Raise `INTAKE_MAX_OPEN_JOBS` or `INTAKE_MAX_NEW_PER_POLL` to see all. |
+
+Dry run is the only mode for now. Setting `INTAKE_DRY_RUN=false` stops the worker at start with exit code 1: real job creation is blocked until a real runner exists. The refusal lives in one named constant in `settings.ts` that the real-runner work flips, so no environment variable can bypass it ([ADR 0013](../adr/0013-poll-intake-fail-closed.md), [ADR 0018](../adr/0018-intake-in-the-worker.md)).
 
 ## The decision order
 
@@ -130,7 +205,7 @@ An **open job** is a job in `queued` or `running`. Jobs in `done`, `failed` or `
 - **Defaults.** Both defaults are 3: 3 open jobs and 3 new jobs per poll. `parseIntakeSettings` reads them from `INTAKE_MAX_OPEN_JOBS` and `INTAKE_MAX_NEW_PER_POLL` ([ADR 0013](../adr/0013-poll-intake-fail-closed.md), [ADR 0014](../adr/0014-limit-open-jobs.md)).
 - **Finished jobs free a slot.** The open limit counts only `queued` and `running`. A draft pull request waiting for review does not count, so draft pull requests can pile up past the limit.
 - **A manual retry can exceed the limit.** A manual retry moves a `failed` or `cancelled` job back to `queued`. Intake checks the limit only when it creates a job, so the open count can pass the limit this way.
-- **Not atomic.** Counting the open jobs and creating new ones are separate steps. Two intake processes could both pass the check. The plan assumes one intake process.
+- **Not atomic.** Counting the open jobs and creating new ones are separate steps. Two intake processes could both pass the check. The worker lock allows only one.
 
 ## See also
 

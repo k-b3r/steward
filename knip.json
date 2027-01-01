@@ -3,7 +3,6 @@
   "entry": ["src/workers/*/index.ts", "tests/**/*.int.test.ts"],
   "project": ["src/**/*.ts", "tests/**/*.ts"],
   "ignoreBinaries": ["podman"],
-  "ignore": ["src/modules/intake/index.ts"],
   "ignoreIssues": {
     "src/modules/jobs/index.ts": ["exports", "types"],
     "src/modules/jobs/types.ts": ["types"],

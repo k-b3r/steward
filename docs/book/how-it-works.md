@@ -4,7 +4,7 @@ This chapter follows one ticket, for example `TST-12`, from start to end. Parts 
 
 ## The journey of a ticket
 
-1. **Intake** _(partly built)_. Steward asks Linear for the tickets assigned to you in the state "In Progress". It turns each ticket into a **work item**, and checks GitHub for a branch or pull request that names the ticket key. If no one is on the ticket and there is room under the limits, it makes a **job**. One poll is built, but the worker does not run it yet, so intake does not run. See [The intake module](intake-module.md).
+1. **Intake** _(built, off by default)_. Steward asks Linear for the tickets assigned to you in the state "In Progress". It turns each ticket into a **work item**, and checks GitHub for a branch or pull request that names the ticket key. If no one is on the ticket and there is room under the limits, it makes a **job**. The worker does this at start and then every few minutes, when you turn intake on. It runs in dry run, which only logs, until a real runner exists. See [The intake module](intake-module.md).
 2. **Create a job** _(built)_. `createJob` stores the work item and a new **job** in the state `queued`. It also writes the first **event**. If the ticket already has a job, nothing new is made.
 3. **Claim** _(built)_. The worker calls `claimNextJob`. It picks the oldest job that is due and moves it to `running`. Two workers never get the same job.
 4. **Run** _(only a fake runner exists)_. The worker prepares a clean copy of the repository and starts the coding agent in a container. The only secret the container gets is the model key ([ADR 0012](../adr/0012-model-key-by-env-var.md)).
@@ -33,6 +33,8 @@ flowchart LR
     take -->|got one| run[Run it] --> record[Record the result] --> take
     take -->|nothing due| pause[Pause 5 seconds] --> take
 ```
+
+When intake is on, a second loop in the same worker polls Linear every 300 seconds, whatever the job loop is doing. A stop ends both loops.
 
 Only one worker runs on a database: it holds a lock there for as long as it runs ([ADR 0016](../adr/0016-stop-and-recover.md)). If the runner crashes, the worker records an `infra` failure, so the job is not left `running`. If the database gives a transient error at start (a failed connection, a restart or too many connections), the worker logs each failure and retries with a longer wait each time, up to a minute, until it connects or is stopped; a stop ends a wait or a connect attempt at once. Any other startup error is fatal and exits with code 1. While it runs, a failed query is logged and retried, but losing the lock connection stops the worker.
 

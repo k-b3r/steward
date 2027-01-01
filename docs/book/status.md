@@ -2,31 +2,30 @@
 
 Lessons kept from the old steward before pull request #57 was removed (2026-12-27): [old-steward-lessons.md](../old-steward-lessons.md).
 
-Last updated: 2026-12-31.
+Last updated: 2027-01-01.
 
 ## Built
 
-| Part                                                                                                                                                                                                                  | State                     |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| Repository set up with shared lint, dependency and CI rules                                                                                                                                                           | Done                      |
-| `jobs` module: create, read, move and claim jobs, known-ticket lookup, open-job count, retry decisions                                                                                                                | Done                      |
-| Database tables and three migrations                                                                                                                                                                                  | Done                      |
-| 359 unit tests and 72 integration tests                                                                                                                                                                               | Passing                   |
-| 18 decision records                                                                                                                                                                                                   | Written                   |
-| Rules for the folder an agent edited, with a container test ([ADR 0015](../adr/0015-untrusted-agent-folder.md))                                                                                                       | Decided, no runner yet    |
-| Fake runner, delay, and the moves for a finished run                                                                                                                                                                  | Done                      |
-| Worker loop with the fake runner                                                                                                                                                                                      | Done                      |
-| One worker per database, held by a Postgres lock                                                                                                                                                                      | Done                      |
-| Stop cuts off the run and queues the job again; at start, jobs left `running` are recovered (the kill is a stand-in)                                                                                                  | Done                      |
-| `intake` rules: ticket mapping, key matching, create/skip/defer, open-job and per-poll limits; known-ticket lookup and open-job count in `jobs`; Linear client: pages, retries, bounded waits, incomplete fetch fails | Built, intake not running |
-| GitHub check: branches and pull requests once per poll, read-only GET, fail closed                                                                                                                                    | Built, intake not running |
-| One intake poll: one team, known tickets, dry run, per-ticket log, job creation; settings parser with off and dry run as defaults                                                                                     | Built, intake not running |
+| Part                                                                                                                                                                                                                  | State                  |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Repository set up with shared lint, dependency and CI rules                                                                                                                                                           | Done                   |
+| `jobs` module: create, read, move and claim jobs, known-ticket lookup, open-job count, retry decisions                                                                                                                | Done                   |
+| Database tables and three migrations                                                                                                                                                                                  | Done                   |
+| 379 unit tests and 72 integration tests                                                                                                                                                                               | Passing                |
+| 18 decision records                                                                                                                                                                                                   | Written                |
+| Rules for the folder an agent edited, with a container test ([ADR 0015](../adr/0015-untrusted-agent-folder.md))                                                                                                       | Decided, no runner yet |
+| Fake runner, delay, and the moves for a finished run                                                                                                                                                                  | Done                   |
+| Worker loop with the fake runner                                                                                                                                                                                      | Done                   |
+| One worker per database, held by a Postgres lock                                                                                                                                                                      | Done                   |
+| Stop cuts off the run and queues the job again; at start, jobs left `running` are recovered (the kill is a stand-in)                                                                                                  | Done                   |
+| `intake` rules: ticket mapping, key matching, create/skip/defer, open-job and per-poll limits; known-ticket lookup and open-job count in `jobs`; Linear client: pages, retries, bounded waits, incomplete fetch fails | Built                  |
+| GitHub check: branches and pull requests once per poll, read-only GET, fail closed                                                                                                                                    | Built                  |
+| Intake in the worker: one team, known tickets skipped, per-ticket log, job creation, off by default and dry run only until a real runner exists ([ADR 0018](../adr/0018-intake-in-the-worker.md))                     | Done, not yet run live |
 
 ## Not built yet
 
 | Part                | What it will do                                                      |
 | ------------------- | -------------------------------------------------------------------- |
-| Intake (rest)       | The worker running the poll, with a timer and the settings.          |
 | Claim               | Mark a ticket taken with a draft PR ([plan](../plans/claim.md)).     |
 | Linear writes       | Write back to Linear. See the gaps below.                            |
 | Failure classifier  | Turn an error into `infra`, `agent` or `setup`.                      |
@@ -41,17 +40,18 @@ Last updated: 2026-12-31.
 - A job cancelled while no worker runs keeps its agent run alive ([issue #101](https://github.com/k-b3r/steward/issues/101)).
 - No test proves the rollback when a failure happens after the update inside `moveJob`.
 - A work item that already exists is reused as stored. Refreshing work items from the tracker is a separate feature.
-- The open job limit counts then creates, not atomically, and assumes one intake process. A manual retry can also exceed it.
+- The open job limit counts then creates, not atomically. The worker lock allows one intake process; a manual retry can still exceed the limit.
 - With several workers, a late result could land on a newer run of the same job ([issue #74](https://github.com/k-b3r/steward/issues/74)). The worker lock allows only one.
 - A result that cannot be written leaves the job `running` until the worker restarts ([issue #100](https://github.com/k-b3r/steward/issues/100)).
 
 - The old steward had a pull request (#55) for writing to Linear. It was closed, not merged. [Issue #77](https://github.com/k-b3r/steward/issues/77) records two Linear-write gaps that the rebuild must cover. Nothing of this is built here.
-- The worker runs only the fake runner, and there is no command to add a job, so the loop cannot yet do real work.
+- The worker runs only the fake runner, so intake refuses `INTAKE_DRY_RUN=false` and real job creation stays blocked until the real runner exists ([plan](../plans/runner.md)).
+- The Linear filter for your own In Progress tickets has not been checked against the real service. The first dry run does that.
 
 ## Next
 
-1. **Intake from Linear**: the worker running the poll (one poll is built; plan: `docs/plans/intake.md`).
-2. The real runner ([plan](../plans/runner.md), waiting on the owner's decisions).
+1. **The owner's first dry run** of intake on the personal workspace ([how](intake-module.md#the-first-dry-run)).
+2. The claim ([plan](../plans/claim.md)) and the real runner ([plan](../plans/runner.md)).
 
 ## Open decisions
 
