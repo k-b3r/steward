@@ -1,6 +1,14 @@
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { claimNextJob, createJob, getJob, listRunningJobs, moveJob, successMove } from '../../src/modules/jobs'
+import {
+  claimNextJob,
+  createJob,
+  getJob,
+  listRunningJobs,
+  moveJob,
+  releaseRun,
+  successMove,
+} from '../../src/modules/jobs'
 import { jobEvents, jobs, workItems } from '../../src/modules/jobs/schema'
 import { fakeKiller, fakeRunner, type AgentRunner } from '../../src/modules/runner'
 import type { Db } from '../../src/platform/db'
@@ -84,6 +92,7 @@ describe('worker against a real database', () => {
     const first = (await claimNextJob(db, NOW))!
     await moveJob(db, first.id, { to: 'cancelled', attempt: 0, nextRunAt: null }, NOW)
     await moveJob(db, first.id, { to: 'queued', attempt: 0, nextRunAt: null }, NOW)
+    await releaseRun(db, first)
     const second = (await claimNextJob(db, NOW))!
 
     await expect(moveJob(db, first.id, successMove(first), NOW)).rejects.toThrow("no longer the job's")

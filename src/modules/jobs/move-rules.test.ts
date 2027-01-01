@@ -210,6 +210,11 @@ describe('checkMove: the run a move belongs to', () => {
     expect(() => checkMove(onRun('queued', 'run-2'), move)).toThrow(/needs a running job/)
   })
 
+  it('checkMove refuses to start a run while an earlier one is not confirmed stopped', () => {
+    const start: Move = { to: 'running', attempt: 0, nextRunAt: null }
+    expect(() => checkMove(onRun('queued', 'run-1'), start)).toThrow(/not confirmed stopped/)
+  })
+
   it('checkMove does not look at the run for a move that names none', () => {
     const cancel: Move = { to: 'cancelled', attempt: 0, nextRunAt: null }
     expect(() => checkMove(onRun('running', 'run-2'), cancel)).not.toThrow()
