@@ -104,7 +104,8 @@ here, checked). The agent may add more itself.
 
 Each time a job is taken it gets a new **run id** (**Decided:** an added column, `jobs.run_id`). Containers carry
 it as a label, with the instance and the job. Every job write and every kill names the run, so an old run cannot
-touch a new one.
+touch a new one. Checked 2027-01-01 (podman 5.7.0 rootless): killing the `podman run` client leaves the container
+running, `--timeout` still kills it, and `podman rm -f -t 0 --filter label=...` removes only that label's containers.
 
 | Case                                          | What happens                                                                                   |
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------- |
