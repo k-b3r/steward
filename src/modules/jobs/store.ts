@@ -154,12 +154,29 @@ export async function findKnownTrackerIds(db: Db, source: Source, trackerIds: re
  *
  * Returns the job as stored after the move.
  */
-export function moveJob(db: Db, id: string, move: Move, now: Date): Promise<Job> {
+export async function moveJob(db: Db, id: string, move: Move, now: Date): Promise<Job> {
+  return (await updateJob(db, id, () => move, now)).job
+}
+
+/**
+ * Like `moveJob`, but `decide` picks the move from the job as it is, while the job row is locked, so no
+ * other move can land between the decision and the write. When `decide` returns null nothing is written
+ * and `moved` is false. `job` is the job as stored after.
+ */
+export function updateJob(
+  db: Db,
+  id: string,
+  decide: (job: Job) => Move | null,
+  now: Date,
+): Promise<{ job: Job; moved: boolean }> {
   return db.transaction(async (tx) => {
     // `of: jobs` locks only the job row: the work item is not ours to hold.
     const [row] = await selectJobRows(tx).where(eq(jobs.id, id)).for('update', { of: jobs })
     if (!row) throw new Error(`no job ${id}`)
-    return applyMove(tx, toJob(row), move, now)
+    const job = toJob(row)
+    const move = decide(job)
+    if (!move) return { job, moved: false }
+    return { job: await applyMove(tx, job, move, now), moved: true }
   })
 }
 

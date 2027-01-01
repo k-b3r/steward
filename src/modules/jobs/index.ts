@@ -22,5 +22,6 @@ export {
   listRunningJobs,
   moveJob,
   releaseRun,
+  updateJob,
 } from './store'
 export { canTransition } from './transitions'
