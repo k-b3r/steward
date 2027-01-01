@@ -15,6 +15,8 @@ const MIN_POLL_SECONDS = 10
 const MAX_POLL_SECONDS = 86_400
 const DEFAULT_MAX_NEW_PER_POLL = 3
 const DEFAULT_MAX_OPEN_JOBS = 3
+/** The real-runner work flips this to true: real job creation stays blocked while the runner is fake. */
+const REAL_RUNNER_AVAILABLE = false
 
 /** Environment variables by name, as the entry point reads them. */
 export type Env = Readonly<Record<string, string | undefined>>
@@ -24,7 +26,8 @@ export type IntakeSettingsResult = { ok: true; settings: IntakeSettings | null }
 
 /**
  * Reads the intake settings from `env`. Intake is off unless `INTAKE_ENABLED` is exactly `true`, and
- * then no other setting is read. Dry run is on unless `INTAKE_DRY_RUN` is exactly `false`.
+ * then no other setting is read. Dry run is on unless `INTAKE_DRY_RUN` is exactly `false`, which is
+ * refused while the runner is fake.
  *
  * Required: `LINEAR_API_KEY`, `GH_ACCOUNT`, `GITHUB_REPO` (`owner/name`) and `INTAKE_TEAM_KEY` (the
  * ticket key prefix, such as `TST`). Optional: `INTAKE_POLL_SECONDS` (300, from 10 to 86400),
@@ -61,6 +64,9 @@ export function parseIntakeSettings(env: Env): IntakeSettingsResult {
     maxNewPerPoll: wholeNumber('INTAKE_MAX_NEW_PER_POLL', DEFAULT_MAX_NEW_PER_POLL, 1),
     maxOpenJobs: wholeNumber('INTAKE_MAX_OPEN_JOBS', DEFAULT_MAX_OPEN_JOBS, 1),
     dryRun: env.INTAKE_DRY_RUN !== 'false',
+  }
+  if (!REAL_RUNNER_AVAILABLE && env.INTAKE_DRY_RUN === 'false') {
+    problems.push('INTAKE_DRY_RUN must stay on: real job creation is blocked until a real runner exists')
   }
   return problems.length > 0 ? { ok: false, error: problems.join('; ') } : { ok: true, settings }
 }

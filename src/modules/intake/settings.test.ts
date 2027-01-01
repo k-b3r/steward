@@ -21,6 +21,10 @@ describe('parseIntakeSettings', () => {
         settings: null,
       })
     }
+    expect(parseIntakeSettings({ INTAKE_DRY_RUN: 'false', LINEAR_API_KEY: SECRET })).toEqual({
+      ok: true,
+      settings: null,
+    })
   })
 
   it('parseIntakeSettings fills the defaults, with dry run on', () => {
@@ -39,11 +43,14 @@ describe('parseIntakeSettings', () => {
     })
   })
 
-  it('parseIntakeSettings turns dry run off only for exactly false', () => {
+  it('parseIntakeSettings refuses INTAKE_DRY_RUN false while the runner is fake', () => {
     for (const value of [undefined, '', 'true', 'False', 'FALSE', '0', 'no', 'false ']) {
       expect(on({ INTAKE_DRY_RUN: value }), String(value)).toMatchObject({ settings: { dryRun: true } })
     }
-    expect(on({ INTAKE_DRY_RUN: 'false' })).toMatchObject({ settings: { dryRun: false } })
+    expect(on({ INTAKE_DRY_RUN: 'false' })).toEqual({
+      ok: false,
+      error: 'INTAKE_DRY_RUN must stay on: real job creation is blocked until a real runner exists',
+    })
   })
 
   it('parseIntakeSettings reads the numbers, and takes an empty one as not set', () => {
