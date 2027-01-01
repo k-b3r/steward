@@ -1,6 +1,6 @@
 # Plan: Linear intake
 
-Status: updated 2026-12-31. Steps 1 to 5 are built: the pure rules in `src/modules/intake/` (ticket mapping, key and team matching, create, skip and defer, including the open job limit, settings), `jobs.findKnownTrackerIds` and `jobs.countOpenJobs`, `linear-client.ts` (pagination, retries, bounded waits, fail on an incomplete fetch), `github-check.ts` (branches and pull requests once per poll, fail closed as unknown), the poll in `run-intake.ts`, and its loop in the worker, off by default ([ADR 0018](../adr/0018-intake-in-the-worker.md)). The owner's first dry run has not happened.
+Status: updated 2027-01-01. Steps 1 to 5 are built: the pure rules in `src/modules/intake/` (ticket mapping, team matching, create, skip and defer, including the open job limit, settings), key matching (now in `src/modules/claim/`), `jobs.findKnownTrackerIds` and `jobs.countOpenJobs`, `linear-client.ts` (pagination, retries, bounded waits, fail on an incomplete fetch), `github-check.ts` (branches and pull requests once per poll, fail closed as unknown), the poll in `run-intake.ts`, and its loop in the worker, off by default ([ADR 0018](../adr/0018-intake-in-the-worker.md)). The owner's first dry run has not happened.
 
 ## What it does
 
