@@ -124,12 +124,12 @@ Pi exits 0 even when the model call fails (test c), so steward reads the events:
 and `errorMessage`, then `agent_settled`, and every sub-agent result. The kind of error is only text, so steward
 matches a short list of known texts and treats the rest as `infra`.
 
-| What happened                                          | Treated as          | Next                                                           |
-| ------------------------------------------------------ | ------------------- | -------------------------------------------------------------- |
-| Login expired, usage limit, refused key, missing image | not the job's fault | Queue again, no attempt used; no job taken for an hour, logged |
-| 5xx, network, container died, GitHub down              | `infra`             | Retry from a fresh clone, with backoff (built)                 |
-| Time limit, refused diff, checks still failing, `.git` | `agent`             | `failed`, no auto retry, draft PR stays                        |
-| Finished work fails to push                            | `infra`             | Keep the copy, retry only the push (a manual retry drops it)   |
+| What happened                                             | Treated as          | Next                                                           |
+| --------------------------------------------------------- | ------------------- | -------------------------------------------------------------- |
+| Login expired, usage limit, refused key, missing image    | not the job's fault | Queue again, no attempt used; no job taken for an hour, logged |
+| 5xx, network, container died, GitHub down before the push | `infra`             | Retry from a fresh clone, with backoff (built)                 |
+| Time limit, refused diff, checks still failing, `.git`    | `agent`             | `failed`, no auto retry, draft PR stays                        |
+| Finished work fails to push                               | `infra`             | Keep the copy, retry only the push (a manual retry drops it)   |
 
 Assumed, not decided: a sub-agent's usage limit pauses the worker too, and finished work goes on.
 
