@@ -26,7 +26,7 @@ export type GitHubDeps = {
 }
 
 /** Every branch name and every pull request of the repository, or why they could not all be read. */
-export type RepoRead = { ok: true; branches: string[]; pulls: PullRequest[] } | { ok: false; error: string }
+type RepoRead = { ok: true; branches: string[]; pulls: PullRequest[] } | { ok: false; error: string }
 
 type JsonObject = Record<string, unknown>
 
