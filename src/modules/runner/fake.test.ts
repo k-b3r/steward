@@ -46,6 +46,20 @@ describe('slowRunner', () => {
     expect(wait).toHaveBeenCalledWith(60_000, signal)
   })
 
+  it('slowRunner does not run the runner once the signal aborted during the wait', async () => {
+    const stop = new AbortController()
+    const runner = vi.fn(fakeRunner())
+    const wait: Delay = () => {
+      stop.abort()
+      return Promise.resolve()
+    }
+
+    const result = await slowRunner(runner, 60_000, wait)(job, stop.signal)
+
+    expect(runner).not.toHaveBeenCalled()
+    expect(result.ok).toBe(false)
+  })
+
   it('slowRunner with no time to take does not wait at all', async () => {
     const wait = vi.fn<Delay>(() => Promise.resolve())
 

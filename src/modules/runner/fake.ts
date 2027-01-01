@@ -21,12 +21,17 @@ export function parseFakeRunSeconds(value: string | undefined): number | null {
 }
 
 /**
- * `runner`, after `ms` of pretend work that an aborted signal ends early. A stop or a cancel can then be
- * tried by hand before a real runner exists. With `ms` 0 it is `runner` itself.
+ * `runner`, after `ms` of pretend work. A stop or a cancel can then be tried by hand before a real runner
+ * exists. A signal that aborts during the wait ends it at once, and `runner` is never started: the answer
+ * is an `infra` failure, which the worker drops. With `ms` 0 it is `runner` itself.
  */
 export function slowRunner(runner: AgentRunner, ms: number, wait: Delay): AgentRunner {
   if (ms === 0) return runner
-  return (job, signal) => wait(ms, signal).then(() => runner(job, signal))
+  return async (job, signal) => {
+    await wait(ms, signal)
+    if (signal.aborted) return { ok: false, failure: { kind: 'infra', reason: 'aborted before the run started' } }
+    return runner(job, signal)
+  }
 }
 
 /** Stands in until a real runner exists: the fake starts nothing, so nothing is ever left to kill. */
