@@ -1,6 +1,6 @@
 # Plan: the real agent runner
 
-Status: 2027-01-01. Nothing here is built. **Decided** marks your choices of 2026-12-31. "Checked" means tried here.
+Status: 2027-01-01. Nothing here is built. **Decided**: your choices (2026-12-31, 2027-01-01). "Checked": tried here.
 
 It replaces the fake runner: fresh clone of the claim branch, install, the Pi coding agent in a container, commit,
 checks again in clean containers, push. The pull request (PR) stays a draft. A person reviews it.
@@ -15,6 +15,8 @@ checks again in clean containers, push. The pull request (PR) stays a draft. A p
 - A fresh copy with the git dir read-only ([ADR 0015](../adr/0015-untrusted-agent-folder.md)). Steward pushes, a
   person reviews, a draft PR claims the ticket first ([claim plan](claim.md)).
 - Never on a work repository (proposed to you, not objected to).
+- The container gets a short-lived Claude token. You accept the terms and billing risk without a check (Anthropic,
+  OpenCode Go). Extra usage is off on your side (2027-01-01).
 
 ## What follows from these choices
 
@@ -23,7 +25,7 @@ checks again in clean containers, push. The pull request (PR) stays a draft. A p
 - The Claude login asks for more than model calls: `org:create_api_key`, `user:profile`, `user:mcp_servers`,
   `user:file_upload` and others (read in Pi's code, not tested).
 - Pi warns that a Claude subscription used this way "draws from extra usage and is billed per token, not your
-  Claude plan limits". If so, plan limits do not cap steward: a monthly extra usage limit at claude.ai would.
+  Claude plan limits". If so, with extra usage off such calls should be refused, not billed (not tested).
 - Terms: in the earlier plan's reading (2026-12-31), scripted use of a subscription needs explicit permission.
   Claude Code's docs give that for Claude Code, not for Pi ([consumer terms](https://www.anthropic.com/legal/consumer-terms),
   [third-party tools](https://support.claude.com/en/articles/13189465)). The account could be restricted.
@@ -242,8 +244,5 @@ Other ways: an egress proxy (a helper), host firewall rules for a separate user 
 
 ## Open questions
 
-- Set a monthly extra usage limit at claude.ai/settings/usage?
 - Checks still failing: should the work be pushed to the draft PR? Here: no.
-- OK that the container gets a short-lived Claude token, not your login file?
-- Accept the terms risk to your Claude account?
 - A sub-agent hits its limit and Sonnet finishes: keep the work (assumed) or queue the job again?
