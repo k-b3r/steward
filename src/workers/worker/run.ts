@@ -235,8 +235,13 @@ export async function runOnce(deps: WorkerDeps, stop: AbortSignal): Promise<bool
     else await stopCancelledRun(deps, job, run)
     return true
   }
-  // A cancel can come in after the last check: its result is dropped, and a later one is refused by the move.
-  if (!(await deps.isCurrentRun(job))) {
+  // A cancel can come in after the last check: its result is dropped. A check that fails leaves the move to
+  // decide, which is refused once the job is no longer running on this run.
+  const current = await deps.isCurrentRun(job).catch((error: unknown) => {
+    deps.log(`${label}: cannot check for a cancel (${safeMessage(error)}), writing the result`)
+    return true
+  })
+  if (!current) {
     deps.log(`${label}: cancelled, its result is dropped`)
     await endCancelledRun(deps, job)
     return true

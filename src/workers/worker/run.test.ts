@@ -284,6 +284,18 @@ describe('runOnce when a person cancels the running job', () => {
     expect(lines).toContain('job TST-1 (job-1): cancelled, its result is dropped')
   })
 
+  it('runOnce writes a finished result when the last check for a cancel fails', async () => {
+    const { all, moves, lines } = cancelled({
+      delay: never,
+      isCurrentRun: () => Promise.reject(new Error('connection lost')),
+    })
+
+    await expect(runOnce(all, live())).resolves.toBe(true)
+
+    expect(moves).toEqual([{ to: 'done', attempt: 0, nextRunAt: null }])
+    expect(lines.join('\n')).toContain('cannot check for a cancel (connection lost), writing the result')
+  })
+
   it('a check for a cancel that fails is logged once and tried again', async () => {
     let checks = 0
     const { all, calls, lines } = cancelled({
