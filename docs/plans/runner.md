@@ -167,7 +167,7 @@ Install and check commands and model names come from an instance file, never fro
 
 ## To test before building
 
-Checked with Pi 1.12.0, fake logins, a stand-in model server and containers with no network (d used the real
+Checked 2027-01-01 with Pi 1.12.0, fake logins, a stand-in model server and containers with no network (d used the real
 network). Only b also used your real login. No test called a real model.
 
 ### a. Sub-agents with no Herdr
