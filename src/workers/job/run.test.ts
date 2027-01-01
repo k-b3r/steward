@@ -94,6 +94,15 @@ describe('runCommand list', () => {
     noTicketText(out)
   })
 
+  it('list keeps a long ticket key apart from its state', async () => {
+    const long = job()
+    const { all, out } = deps([{ ...long, workItem: { ...long.workItem, ticketKey: 'PROJECTKEY-1234' } }])
+
+    await runCommand(all, { name: 'list' })
+
+    expect(out[1]).toMatch(/^PROJECTKEY-1234 +queued /)
+  })
+
   it('list marks a job whose old run is not stopped yet', async () => {
     const { all, out } = deps([job({ state: 'cancelled', runId: 'run-1' }), job({ state: 'running', runId: 'run-2' })])
 

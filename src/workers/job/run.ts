@@ -48,8 +48,9 @@ function reasonOf(error: unknown): string {
   return 'unexpected error'
 }
 
-const COLUMN_WIDTHS = [12, 11, 9, 22]
-const row = (cells: string[]) => cells.map((cell, index) => cell.padEnd(COLUMN_WIDTHS[index] ?? 0)).join('')
+/** A column is at least this wide; a longer cell pushes the rest along, still one space apart. */
+const COLUMN_WIDTHS = [11, 10, 8, 21]
+const row = (cells: string[]) => cells.map((cell, index) => cell.padEnd(COLUMN_WIDTHS[index] ?? 0)).join(' ')
 
 function listLine(job: Job): string {
   const nextRun = job.nextRunAt?.toISOString().replace(/\.\d{3}Z$/, 'Z') ?? '-'
