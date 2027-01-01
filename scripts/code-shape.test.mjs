@@ -9,20 +9,23 @@ describe('codeShapeGraph', () => {
       {
         source: 'src/modules/jobs/store.ts',
         dependencies: [
+          { resolved: 'src/platform/logger.ts' },
           { resolved: 'src/platform/db.ts' },
-          { resolved: 'src/platform/db.ts' },
+          { resolved: 'src/platform/logger.ts' },
           { resolved: 'src/modules/jobs/store.ts' },
           { resolved: 'node_modules/pg' },
         ],
       },
+      { source: 'src/platform/logger.ts', dependencies: [] },
       { source: 'src/platform/db.ts', dependencies: [] },
       { source: 'scripts/tool.mjs', dependencies: [{ resolved: 'src/platform/db.ts' }] },
     ]
 
     expect(codeShapeGraph(modules)).toEqual({
-      sources: ['src/modules/jobs/store.ts', 'src/platform/db.ts'],
+      sources: ['src/modules/jobs/store.ts', 'src/platform/db.ts', 'src/platform/logger.ts'],
       deps: new Map([
-        ['src/modules/jobs/store.ts', ['src/platform/db.ts']],
+        ['src/modules/jobs/store.ts', ['src/platform/db.ts', 'src/platform/logger.ts']],
+        ['src/platform/logger.ts', []],
         ['src/platform/db.ts', []],
       ]),
     })

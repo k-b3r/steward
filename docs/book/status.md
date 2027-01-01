@@ -11,7 +11,7 @@ Last updated: 2026-12-31.
 | Repository set up with shared lint, dependency and CI rules                                                                                                                                                           | Done                      |
 | `jobs` module: create, read, move and claim jobs, known-ticket lookup, open-job count, retry decisions                                                                                                                | Done                      |
 | Database tables and three migrations                                                                                                                                                                                  | Done                      |
-| 358 unit tests and 72 integration tests                                                                                                                                                                               | Passing                   |
+| 359 unit tests and 72 integration tests                                                                                                                                                                               | Passing                   |
 | 18 decision records                                                                                                                                                                                                   | Written                   |
 | Rules for the folder an agent edited, with a container test ([ADR 0015](../adr/0015-untrusted-agent-folder.md))                                                                                                       | Decided, no runner yet    |
 | Fake runner, delay, and the moves for a finished run                                                                                                                                                                  | Done                      |
@@ -24,17 +24,17 @@ Last updated: 2026-12-31.
 
 ## Not built yet
 
-| Part                | What it will do                                                  |
-| ------------------- | ---------------------------------------------------------------- |
-| Intake (rest)       | The worker running the poll, with a timer and the settings.      |
-| Claim               | Mark a ticket taken with a draft PR ([plan](../plans/claim.md)). |
-| Linear writes       | Write back to Linear. See the gaps below.                        |
-| Failure classifier  | Turn an error into `infra`, `agent` or `setup`.                  |
-| Real agent runner   | A fresh clone and a sandboxed container, following ADR 0015.     |
-| Check and push      | Run tests and lint on the agent's work, push it.                 |
-| Pull request states | Open pull request, in review, merged.                            |
-| API and dashboard   | Read and act on jobs.                                            |
-| Review helper       | Answer questions about a pull request, then recommend fixes.     |
+| Part                | What it will do                                                      |
+| ------------------- | -------------------------------------------------------------------- |
+| Intake (rest)       | The worker running the poll, with a timer and the settings.          |
+| Claim               | Mark a ticket taken with a draft PR ([plan](../plans/claim.md)).     |
+| Linear writes       | Write back to Linear. See the gaps below.                            |
+| Failure classifier  | Turn an error into `infra`, `agent` or `setup`.                      |
+| Real agent runner   | A fresh clone and sandboxed containers ([plan](../plans/runner.md)). |
+| Check and push      | Run tests and lint on the agent's work, push it.                     |
+| Pull request states | Open pull request, in review, merged.                                |
+| API and dashboard   | Read and act on jobs.                                                |
+| Review helper       | Answer questions about a pull request, then recommend fixes.         |
 
 ## Known gaps
 
@@ -51,11 +51,11 @@ Last updated: 2026-12-31.
 ## Next
 
 1. **Intake from Linear**: the worker running the poll (one poll is built; plan: `docs/plans/intake.md`).
-2. The real runner.
+2. The real runner ([plan](../plans/runner.md), waiting on the owner's decisions).
 
 ## Open decisions
 
 - Whether the failure classifier uses plain rules only, or also a model for unclear cases (Jev was noted as an option).
 - Where each run's working copy lives. Each run gets a fresh clone ([ADR 0015](../adr/0015-untrusted-agent-folder.md)). The leading idea is that the pushed branch is the truth for the code, and the database for the job.
 - How two accounts (work and personal) are kept apart. The leading idea is one instance per account, with separate config, database and credentials.
-- Which kind of model key is used (API key or subscription token) is not decided.
+- Which kind of model key is used (API key or subscription token) is not decided. The [runner plan](../plans/runner.md) lists this and the other runner choices, with a recommendation each.
