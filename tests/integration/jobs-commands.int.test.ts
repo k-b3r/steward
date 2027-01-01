@@ -6,6 +6,7 @@ import {
   createJob,
   findJobsByTicketKey,
   getJob,
+  listJobs,
   manualRetryMove,
   moveJob,
   successMove,
@@ -58,6 +59,23 @@ describe('findJobsByTicketKey', () => {
     const older = await newJob('TST-3', 1)
 
     expect((await findJobsByTicketKey(db, 'TST-3')).map((found) => found.id)).toEqual([older.id, newer.id])
+  })
+})
+
+describe('listJobs', () => {
+  it('listJobs returns every job in any state, oldest first', async () => {
+    const second = await newJob('TST-2', 2)
+    const first = await newJob('TST-1', 1)
+    await moveJob(db, second.id, { to: 'cancelled', attempt: 0, nextRunAt: null }, NOW)
+
+    expect((await listJobs(db)).map((job) => [job.id, job.state])).toEqual([
+      [first.id, 'queued'],
+      [second.id, 'cancelled'],
+    ])
+  })
+
+  it('listJobs returns an empty list when there is no job', async () => {
+    expect(await listJobs(db)).toEqual([])
   })
 })
 

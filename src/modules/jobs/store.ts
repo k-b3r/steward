@@ -81,6 +81,12 @@ export async function findJobsByTicketKey(db: Db, ticketKey: string): Promise<Jo
   return rows.map(toJob)
 }
 
+/** Returns every job in any state, oldest `created_at` first. */
+export async function listJobs(db: Db): Promise<Job[]> {
+  const rows = await selectJobRows(db).orderBy(asc(jobs.createdAt), asc(jobs.id))
+  return rows.map(toJob)
+}
+
 /** Returns every job in `running`, oldest `created_at` first. */
 export async function listRunningJobs(db: Db): Promise<Job[]> {
   const rows = await selectJobRows(db).where(eq(jobs.state, 'running')).orderBy(asc(jobs.createdAt), asc(jobs.id))
