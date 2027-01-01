@@ -5,5 +5,6 @@ Does the work of one job. Today only a fake, which runs no agent.
 - Tables owned: none.
 - Public API (`index.ts`): `fakeRunner`, `fakeKiller`, types `AgentRunner`, `AgentKiller` and `RunResult`.
 - `AgentRunner` gets an `AbortSignal`. When it aborts, the runner stops the agent and settles.
-- `AgentKiller` kills what is left of a job's run. `fakeKiller` has nothing to kill.
+- A job carries the id of its run (`job.runId`). A runner labels what it starts with it.
+- `AgentKiller` kills what is left of the run `job.runId` names, and no other. `fakeKiller` has nothing to kill.
 - Layers: flat. `types.ts` and `fake.ts`.
