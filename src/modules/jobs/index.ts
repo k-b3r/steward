@@ -17,6 +17,8 @@ export {
   createJob,
   findKnownTrackerIds,
   getJob,
+  isRunCurrent,
+  listLeftoverRuns,
   listRunningJobs,
   moveJob,
   releaseRun,

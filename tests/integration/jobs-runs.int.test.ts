@@ -1,5 +1,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { claimNextJob, createJob, getJob, moveJob, releaseRun, type Job } from '../../src/modules/jobs'
+import {
+  claimNextJob,
+  createJob,
+  getJob,
+  isRunCurrent,
+  listLeftoverRuns,
+  moveJob,
+  releaseRun,
+  type Job,
+} from '../../src/modules/jobs'
 import { jobEvents, jobs, workItems } from '../../src/modules/jobs/schema'
 import type { Db } from '../../src/platform/db'
 import { openCleanTestDb } from './test-db'
@@ -65,5 +74,40 @@ describe('a run left behind by a cancel', () => {
     await releaseRun(db, running)
 
     expect((await getJob(db, running.id))?.runId).toBe(running.runId)
+  })
+
+  it('listLeftoverRuns returns the jobs that carry a run without running, oldest first', async () => {
+    const queued = await newJob('TST-4')
+    await claim()
+    await cancel(queued)
+    await retry(queued)
+    const cancelled = await newJob('TST-5')
+    await claim()
+    await cancel(cancelled)
+    await newJob('TST-6')
+    await claim()
+    await newJob('TST-7')
+
+    const left = await listLeftoverRuns(db)
+
+    expect(left.map((job) => [job.workItem.ticketKey, job.state])).toEqual([
+      ['TST-4', 'queued'],
+      ['TST-5', 'cancelled'],
+    ])
+  })
+
+  it('isRunCurrent is true only while the job is running on that run', async () => {
+    const job = await newJob('TST-8')
+    const first = await claim()
+    expect(await isRunCurrent(db, first)).toBe(true)
+
+    await cancel(job)
+    expect(await isRunCurrent(db, first)).toBe(false)
+
+    await releaseRun(db, first)
+    await retry(job)
+    const second = await claim()
+    expect(await isRunCurrent(db, first)).toBe(false)
+    expect(await isRunCurrent(db, second)).toBe(true)
   })
 })

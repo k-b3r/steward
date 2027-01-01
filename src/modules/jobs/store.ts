@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm'
+import { and, asc, count, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm'
 import type { Db } from '../../platform/db'
 import { checkMove, runEffect } from './move-rules'
 import { toJob } from './row-mapper'
@@ -74,6 +74,27 @@ export async function getJob(db: Db, id: string): Promise<Job | null> {
 export async function listRunningJobs(db: Db): Promise<Job[]> {
   const rows = await selectJobRows(db).where(eq(jobs.state, 'running')).orderBy(asc(jobs.createdAt), asc(jobs.id))
   return rows.map(toJob)
+}
+
+/**
+ * Returns every job that is not `running` and still carries a run id: a run that was cancelled and is
+ * not confirmed stopped. Oldest `created_at` first.
+ */
+export async function listLeftoverRuns(db: Db): Promise<Job[]> {
+  const rows = await selectJobRows(db)
+    .where(and(ne(jobs.state, 'running'), isNotNull(jobs.runId)))
+    .orderBy(asc(jobs.createdAt), asc(jobs.id))
+  return rows.map(toJob)
+}
+
+/** True while the job is still `running` on the run `job` was read with. */
+export async function isRunCurrent(db: Db, job: Job): Promise<boolean> {
+  const sameRun = job.runId ? eq(jobs.runId, job.runId) : isNull(jobs.runId)
+  const rows = await db
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(and(eq(jobs.id, job.id), eq(jobs.state, 'running'), sameRun))
+  return rows.length > 0
 }
 
 /**
