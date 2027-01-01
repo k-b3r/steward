@@ -9,7 +9,7 @@ import {
   moveJob,
   releaseRun,
 } from '../../modules/jobs'
-import { fakeKiller, fakeRunner } from '../../modules/runner'
+import { fakeKiller, fakeRunner, parseFakeRunSeconds, slowRunner } from '../../modules/runner'
 import { createDb, takeLock } from '../../platform/db'
 import { delay } from '../../platform/delay'
 import { flushed } from '../../platform/flush'
@@ -27,6 +27,9 @@ if (!url) throw new Error('DATABASE_URL is not set')
 // Intake is off unless INTAKE_ENABLED is exactly `true`. A bad setting stops the start.
 const intake = await loadIntake(process.env, readGhToken)
 if (!intake.ok) throw new Error(intake.error)
+// 0 (the default) is the plain fake runner: a run ends at once.
+const fakeRunSeconds = parseFakeRunSeconds(process.env.FAKE_RUN_SECONDS)
+if (fakeRunSeconds === null) throw new Error('FAKE_RUN_SECONDS must be a whole number from 0 to 3600')
 
 const log = (line: string) => process.stdout.write(`${new Date().toISOString()} ${line}\n`)
 const stop = new AbortController()
@@ -63,7 +66,7 @@ if (waited.status === 'fatal') {
 
   const { db, close } = createDb(url)
   started = true
-  log('worker started (fake runner)')
+  log(`worker started (fake runner${fakeRunSeconds ? `, ${fakeRunSeconds} s a run` : ''})`)
   const holdsLock = () => !lock.lost.aborted
   await runWorkerAndIntake(
     writeOnlyWhileLocked(
@@ -74,7 +77,7 @@ if (waited.status === 'fatal') {
         listLeftRuns: () => listLeftoverRuns(db),
         release: (job) => releaseRun(db, job),
         move: (id, move, now) => moveJob(db, id, move, now),
-        runner: fakeRunner(),
+        runner: slowRunner(fakeRunner(), fakeRunSeconds * 1_000, delay),
         kill: fakeKiller,
         now: () => new Date(),
         delay,
