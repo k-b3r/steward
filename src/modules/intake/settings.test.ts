@@ -44,10 +44,8 @@ describe('parseIntakeSettings', () => {
     for (const value of [undefined, '', 'true', 'False', 'FALSE', '0', 'no', 'false ']) {
       expect(on({ INTAKE_DRY_RUN: value }), String(value)).toMatchObject({ settings: { dryRun: true } })
     }
-    expect(on({ INTAKE_DRY_RUN: 'false' })).toEqual({
-      ok: false,
-      error: 'INTAKE_DRY_RUN must stay on: real job creation is blocked until a real runner exists',
-    })
+    const bad = on({ INTAKE_DRY_RUN: 'false' })
+    expect(bad).toEqual({ ok: false, error: 'INTAKE_DRY_RUN: real job creation is blocked until a real runner exists' })
   })
 
   it('parseIntakeSettings reads the numbers, and takes an empty one as not set', () => {

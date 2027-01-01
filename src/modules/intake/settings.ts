@@ -16,7 +16,7 @@ const MAX_POLL_SECONDS = 86_400
 const DEFAULT_MAX_NEW_PER_POLL = 3
 const DEFAULT_MAX_OPEN_JOBS = 3
 const REAL_RUNNER_AVAILABLE = false // the real-runner work flips this to true
-const DRY_RUN_REFUSED = 'INTAKE_DRY_RUN must stay on: real job creation is blocked until a real runner exists'
+const DRY_RUN_REFUSED = 'INTAKE_DRY_RUN: real job creation is blocked until a real runner exists'
 
 /** Environment variables by name, as the entry point reads them. */
 export type Env = Readonly<Record<string, string | undefined>>
