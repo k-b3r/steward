@@ -42,6 +42,8 @@
 
 **Run.** One execution of a job. It is derived from events, with no table of its own.
 
+**Run id.** The id a job gets each time it starts to run. A write or a kill made for one run cannot touch another.
+
 **Shell.** The thin code that reads and writes, and calls the pure decisions.
 
 **Spike.** A throwaway build, made to find out what a plan got wrong. It is deleted afterwards.

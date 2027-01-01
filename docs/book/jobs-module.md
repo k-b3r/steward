@@ -12,7 +12,7 @@ The jobs module lives in `src/modules/jobs/`. It stores jobs and decides how the
 | `countOpenJobs(db)`                                  | Returns how many jobs are in `queued` or `running`. A job in `done`, `failed` or `cancelled` does not count.                             |
 | `listRunningJobs(db)`                                | Returns every job in `running`, oldest first.                                                                                            |
 | `moveJob(db, id, move, now)`                         | Moves one job to a new state and writes its event, in one transaction.                                                                   |
-| `claimNextJob(db, now)`                              | Takes the next due job and moves it to `running`. Returns `null` when nothing is due.                                                    |
+| `claimNextJob(db, now)`                              | Takes the next due job and moves it to `running` with a new run id. Returns `null` when nothing is due.                                  |
 | `decideRetry(job, kind, now)`                        | Says whether a failed attempt is retried, and when. Pure.                                                                                |
 | `successMove(job)`, `failureMove(job, failure, now)` | Build the `Move` for a finished run. Pure.                                                                                               |
 | `interruptedMove(job)`                               | Builds the `Move` for a run cut off by a stop: back to `queued` with no attempt used. Pure.                                              |
@@ -57,7 +57,7 @@ There is no random spread, because there is one machine and one instance.
 
 `moveJob` decides nothing about retries. The caller (the worker) builds a `Move` with `successMove` or `failureMove` and passes it in. `moveJob` then runs `checkMove`, and writes only if the move passes ([ADR 0005](../adr/0005-caller-decides-the-retry.md)).
 
-A `Move` has the new state, the new `attempt`, the new `nextRunAt`, and a failure when there is one. It can also name the state it expects (`from`): the move is then refused if the job is in any other state ([ADR 0016](../adr/0016-stop-and-recover.md)).
+A `Move` has the new state, the new `attempt`, the new `nextRunAt`, and a failure when there is one. It can also name the state it expects (`from`): the move is then refused if the job is in any other state ([ADR 0016](../adr/0016-stop-and-recover.md)). And it can name the run it was made for (`runId`): the move is then refused if the job is on another run.
 
 | Move                                               | Failure      | `attempt`                           | `nextRunAt` |
 | -------------------------------------------------- | ------------ | ----------------------------------- | ----------- |
@@ -66,6 +66,12 @@ A `Move` has the new state, the new `attempt`, the new `nextRunAt`, and a failur
 | `running` to `queued` (cut off, `from: 'running'`) | none         | unchanged                           | empty       |
 | `failed` or `cancelled` to `queued` (manual retry) | none         | 0                                   | empty       |
 | any other allowed move                             | none         | unchanged                           | empty       |
+
+## The run id
+
+Each time a job enters `running` it gets a new **run id**, in the column `jobs.run_id`. The worker names its run in every move it writes, so a late result of an earlier run cannot change the run the job is on now ([ADR 0021](../adr/0021-run-ids-cancel-and-retry.md)).
+
+The id stays while the run may still be alive. It is dropped when the worker moves the job to `done`, `failed` or `queued`, because the run is over by then. A move to `cancelled` keeps it: cancelling a job does not stop its run by itself.
 
 ## Rules the database enforces
 
@@ -78,6 +84,7 @@ Some rules need more than one row or more than one caller. A plain function cann
 | A state change and its event are written together | One transaction.                                                                                                        |
 | Two callers cannot move one job at once           | A row lock (`FOR UPDATE`). The second caller waits, sees the new state, and is rejected if its move is no longer legal. |
 | Two workers never claim the same job              | `FOR UPDATE SKIP LOCKED` in `claimNextJob`.                                                                             |
+| A write from an earlier run changes nothing       | The move names its run, and is checked against the job under the row lock.                                              |
 | A failure has a kind and a reason, or neither     | A `CHECK` on the events table.                                                                                          |
 
 ## Tables
