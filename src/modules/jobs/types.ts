@@ -6,7 +6,10 @@ export type WorkItem = {
   source: Source
   /** The tracker's own id for the ticket (Linear's uuid). Stable if the ticket is renamed or moved. */
   trackerId: string
-  /** The human label, e.g. `TST-12`. Display only: it can change when a ticket moves team, never match on it. */
+  /**
+   * The human label, e.g. `TST-12`. It changes when a ticket moves team, so it never tells two tickets
+   * apart. A person may name a job by it (ADR 0021).
+   */
   ticketKey: string
   title: string
   body: string
