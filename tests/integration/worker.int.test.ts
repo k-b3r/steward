@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { claimNextJob, createJob, getJob, listRunningJobs, moveJob } from '../../src/modules/jobs'
+import { claimNextJob, createJob, getJob, listRunningJobs, moveJob, successMove } from '../../src/modules/jobs'
 import { jobEvents, jobs, workItems } from '../../src/modules/jobs/schema'
 import { fakeKiller, fakeRunner, type AgentRunner } from '../../src/modules/runner'
 import type { Db } from '../../src/platform/db'
@@ -77,6 +77,18 @@ describe('worker against a real database', () => {
     const events = await db.select().from(jobEvents).where(eq(jobEvents.toState, 'queued'))
     expect(events.map((event) => [event.fromState, event.failureKind])).toContainEqual(['running', null])
     expect((await claimNextJob(db, NOW))?.id).toBe(job.id)
+  })
+
+  it('a late result of an earlier run does not touch the run the job is on now', async () => {
+    await newJob('TST-7')
+    const first = (await claimNextJob(db, NOW))!
+    await moveJob(db, first.id, { to: 'cancelled', attempt: 0, nextRunAt: null }, NOW)
+    await moveJob(db, first.id, { to: 'queued', attempt: 0, nextRunAt: null }, NOW)
+    const second = (await claimNextJob(db, NOW))!
+
+    await expect(moveJob(db, first.id, successMove(first), NOW)).rejects.toThrow("no longer the job's")
+
+    expect(await getJob(db, first.id)).toMatchObject({ state: 'running', runId: second.runId })
   })
 
   it('a job cancelled during its run stays cancelled when the worker then stops', async () => {

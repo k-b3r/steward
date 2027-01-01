@@ -72,3 +72,14 @@ describe('interruptedMove', () => {
     expect(() => checkMove(job, interruptedMove(job))).not.toThrow()
   })
 })
+
+describe('the run a move belongs to', () => {
+  const job = { ...running(0), runId: 'run-1' }
+
+  it('a move for a finished or cut off run names that run', () => {
+    expect(successMove(job).runId).toBe('run-1')
+    expect(failureMove(job, failure('infra'), NOW).runId).toBe('run-1')
+    expect(failureMove(job, failure('setup'), NOW).runId).toBe('run-1')
+    expect(interruptedMove(job).runId).toBe('run-1')
+  })
+})

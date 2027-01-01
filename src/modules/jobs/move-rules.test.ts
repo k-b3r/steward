@@ -185,6 +185,29 @@ describe('checkMove: maxAttempts', () => {
   })
 })
 
+describe('checkMove: the run a move belongs to', () => {
+  const onRun = (state: JobState, runId: string): Job => ({ ...job(state), runId })
+  const done: Move = { to: 'done', attempt: 0, nextRunAt: null, runId: 'run-1' }
+
+  it('checkMove accepts a move that names the run the job is on', () => {
+    expect(() => checkMove(onRun('running', 'run-1'), done)).not.toThrow()
+  })
+
+  it('checkMove rejects a move made for an earlier run of the job', () => {
+    expect(() => checkMove(onRun('running', 'run-2'), done)).toThrow(/run that is no longer the job's/)
+  })
+
+  it('checkMove reports the wrong state before the wrong run', () => {
+    const move: Move = { ...done, from: 'running' }
+    expect(() => checkMove(onRun('queued', 'run-2'), move)).toThrow(/needs a running job/)
+  })
+
+  it('checkMove does not look at the run for a move that names none', () => {
+    const cancel: Move = { to: 'cancelled', attempt: 0, nextRunAt: null }
+    expect(() => checkMove(onRun('running', 'run-2'), cancel)).not.toThrow()
+  })
+})
+
 describe('runEffect', () => {
   const move = (to: JobState): Move => ({ to, attempt: 0, nextRunAt: null })
 
