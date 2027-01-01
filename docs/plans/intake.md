@@ -28,7 +28,7 @@ The owner's habit is the signal: for a ticket done by hand, open a draft PR firs
 
 ## Layout and tiers
 
-New module `src/modules/intake/`, a new top tier above `jobs` and `runner` (`tiers: [['jobs'], ['runner'], ['intake']]`). Flat ([ADR 0008](../adr/0008-flat-module-layout.md)). Since [the claim](claim.md), the key match and the GitHub read live in `src/modules/claim/`, a tier beside `runner`.
+New module `src/modules/intake/`, the top tier (`tiers: [['jobs'], ['claim', 'runner'], ['intake']]`). Flat ([ADR 0008](../adr/0008-flat-module-layout.md)). Since [the claim](claim.md), the key match and the GitHub read live in `src/modules/claim/`.
 
 | File               | Kind  | Job                                                                       |
 | ------------------ | ----- | ------------------------------------------------------------------------- |
