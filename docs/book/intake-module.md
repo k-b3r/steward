@@ -68,7 +68,7 @@ A false skip is safe. A false take is not.
 5. Count the open jobs and `decide`.
 6. Log one line per ticket and a summary, and call `createJob` for each `create`.
 
-**Dry run** means step 6 only logs `would create`. No row is written.
+**Dry run** means step 6 only logs `would create`. No row is written. While the runner is fake, `INTAKE_DRY_RUN=false` is refused at start: real job creation is blocked until a real runner exists ([ADR 0018](../adr/0018-intake-in-the-worker.md)).
 
 A poll never rejects. If Linear or the database fails, it logs why and returns, and the next poll tries again. It logs no ticket text: a failed database query puts the ticket text in its error message, so only the error code is shown. A ticket that cannot be stored is logged and left for the next poll, and the others still get their turn. A ticket that got a job in the meantime counts as known. After a stop, no further job is created.
 

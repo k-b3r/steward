@@ -10,7 +10,7 @@ The [intake plan](../plans/intake.md) gave intake its own program, `src/workers/
 ## Decision
 
 - **One program.** Intake is a second loop in the worker process, beside the job loop, so a long job does not delay a poll. It runs under the worker's lock ([ADR 0016](0016-stop-and-recover.md)): a stop ends both loops, and after a lost lock no job is created.
-- **Off by default.** Intake runs only when `INTAKE_ENABLED` is exactly `true`. When it is off, the worker makes no network call and needs no new setting.
+- **Off by default.** Intake runs only when `INTAKE_ENABLED` is exactly `true`. When it is off, the worker makes no network call and needs no new setting. While the runner is fake, `INTAKE_DRY_RUN=false` is refused at start: one named constant in `settings.ts` allows it and the real-runner work flips it (this replaces ADR 0013's dry-run rule for now).
 - **One team.** `INTAKE_TEAM_KEY` names one Linear team, by the part of the ticket key before the dash. Tickets of other teams are dropped before any GitHub check, and only counted.
 
 ## Alternatives
