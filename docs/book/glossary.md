@@ -12,7 +12,7 @@
 
 **Draft pull request.** A pull request marked not ready. Steward opens these. A person marks them ready.
 
-**Dry run.** Intake reads and decides, and only logs what it would do. No row is written. It is on unless `INTAKE_DRY_RUN` is exactly `false`.
+**Dry run.** Intake reads and decides, and only logs what it would do. No row is written. It is always on for now: setting `INTAKE_DRY_RUN=false` is refused until a real runner exists.
 
 **Event.** One row in the append-only log of state changes.
 

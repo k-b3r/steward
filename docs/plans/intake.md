@@ -36,7 +36,7 @@ New module `src/modules/intake/`, a new top tier above `jobs` and `runner` (`tie
 | `map-issue.ts`     | pure  | Linear node to `WorkItem`, or a typed skip                                |
 | `match-key.ts`     | pure  | Does a branch name, PR title or PR head branch name this ticket key?      |
 | `match-team.ts`    | pure  | Is this ticket key one of the configured team's?                          |
-| `settings.ts`      | pure  | The settings from env: off and dry run by default                         |
+| `settings.ts`      | pure  | The settings from env: off and dry run by default, dry run off refused    |
 | `decide.ts`        | pure  | Per ticket: create, skip (taken), defer (github-unknown, open-limit, cap) |
 | `linear-client.ts` | shell | GraphQL, pages, retries. `fetch` and delay injected                       |
 | `github-check.ts`  | shell | Read-only: list branches and pulls once per poll. `fetch` injected        |
@@ -66,7 +66,7 @@ The key (`TST-1`) is matched as a whole token, case-insensitive: the character b
 6. One poll never creates more than 3 jobs. The rest are deferred and logged.
 7. A poll creates no job once 3 are in `queued` or `running`. Jobs in `done`, `failed` or `cancelled` do not count.
 8. With dry run on, no row is written in any table. The log says would create, skip, defer or known.
-9. Dry run is on unless `INTAKE_DRY_RUN` is exactly `false`.
+9. Dry run is on unless `INTAKE_DRY_RUN` is exactly `false`, which the worker refuses while the runner is fake.
 10. Neither the Linear key nor the GitHub token is ever in a log line, error, thrown object or the repo.
 11. A malformed issue is skipped with a warning (id only) and never stops the page.
 12. Intake makes no write call to GitHub or Linear.
@@ -79,7 +79,7 @@ The key (`TST-1`) is matched as a whole token, case-insensitive: the character b
 
 `createJob` already returns `null` when the ticket has a job, and its insert is conflict-safe, so restarts and repeat polls cannot double a job (and the worker lock allows one intake process). Intake stores no cursor and no skip list: each poll reads the filtered set again and the database is the truth. A skipped ticket is simply checked again next poll, so a PR closed later makes it eligible.
 
-First run has no special mode. With dry run on, the log shows what would be created and what was skipped as taken. The owner reads it, sets `INTAKE_DRY_RUN=false`, and eligible tickets become jobs, up to 3 per poll, and only while fewer than 3 jobs are `queued` or `running`. A job that is `done` or `failed` never gets a new job from intake (retry is manual, ADR 0006).
+First run has no special mode. With dry run on, the log shows what would be created and what was skipped as taken. The settings parser refuses `INTAKE_DRY_RUN=false` while the runner is fake: the worker exits 1 at start until a real runner exists. When the real runner lands, eligible tickets become jobs, up to 3 per poll, and only while fewer than 3 jobs are `queued` or `running`. A job that is `done` or `failed` never gets a new job from intake (retry is manual, ADR 0006).
 
 ## Pagination, rate limits, errors (Linear)
 
@@ -91,7 +91,7 @@ Not verified from official docs: the filters `assignee: { isMe: { eq: true } }` 
 
 ## What is stored
 
-No new table, no migration. Settings are env: `INTAKE_ENABLED`, `INTAKE_DRY_RUN`, `INTAKE_TEAM_KEY`, `LINEAR_API_KEY`, `GH_ACCOUNT`, `GITHUB_REPO`, `INTAKE_POLL_SECONDS` (300, 10 to 86400), `INTAKE_MAX_NEW_PER_POLL` (3), `INTAKE_MAX_OPEN_JOBS` (3). Names go in `.env.example`, no values. Only `INTAKE_ENABLED` is read while it is not `true`. A missing or bad setting stops the worker at start with exit code 1 and names the setting.
+No new table, no migration. Settings are env: `INTAKE_ENABLED`, `INTAKE_DRY_RUN`, `INTAKE_TEAM_KEY`, `LINEAR_API_KEY`, `GH_ACCOUNT`, `GITHUB_REPO`, `INTAKE_POLL_SECONDS` (300, 10 to 86400), `INTAKE_MAX_NEW_PER_POLL` (3), `INTAKE_MAX_OPEN_JOBS` (3). Names go in `.env.example`, no values. Only `INTAKE_ENABLED` is read while it is not `true`. A missing or bad setting stops the worker at start with exit code 1 and names the setting. `INTAKE_DRY_RUN=false` is refused that way until a real runner exists; one named constant in `settings.ts` allows it, not an environment variable.
 
 ## The claim, and what is still missing
 
@@ -108,7 +108,7 @@ Until the claim exists, nothing doubles or loses a ticket: `createJob` makes one
 3. Check and push after the run, with the validation report.
 4. Reconciler for a crash mid-run.
 
-Intake stays on dry run, or on the fake runner, until 1 and 2 exist. One race stays open even then: the owner moves a ticket to In Progress without a draft PR and works by hand; steward may take it within 5 minutes. The habit covers it.
+Intake stays on dry run until the claim and the real runner exist, and the worker refuses `INTAKE_DRY_RUN=false` while the runner is fake. One race stays open even then: the owner moves a ticket to In Progress without a draft PR and works by hand; steward may take it within 5 minutes. The habit covers it.
 
 ## Steps (small PRs)
 
@@ -129,4 +129,4 @@ Intake stays on dry run, or on the fake runner, until 1 and 2 exist. One race st
 
 [ADR 0014](../adr/0014-limit-open-jobs.md) added the open job limit: a poll creates no job once 3 are in `queued` or `running`, with `done`, `failed` and `cancelled` not counted.
 
-[ADR 0018](../adr/0018-intake-in-the-worker.md) decided that intake runs inside the worker, is off by default, and takes one team.
+[ADR 0018](../adr/0018-intake-in-the-worker.md) decided that intake runs inside the worker, is off by default, takes one team, and refuses `INTAKE_DRY_RUN=false` while the runner is fake.

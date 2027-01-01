@@ -8,17 +8,17 @@ The module lives in `src/modules/intake/`. It owns no tables.
 
 ## The parts
 
-| File               | Kind  | What it does                                                                                                      |
-| ------------------ | ----- | ----------------------------------------------------------------------------------------------------------------- |
-| `map-issue.ts`     | pure  | Turns one Linear issue into a work item, or a skip with a fixed reason. Checks the id, key, title, body and link. |
-| `match-team.ts`    | pure  | `isTeamTicket` says whether a ticket key belongs to the one team intake works for.                                |
-| `settings.ts`      | pure  | `parseIntakeSettings` reads the settings, with off and dry run as the defaults.                                   |
-| `match-key.ts`     | pure  | `namesKey` says whether a branch name or pull request text names a ticket key as a whole token.                   |
-| `decide.ts`        | pure  | For each ticket, in input order: create, or report known, skip or defer with a reason.                            |
-| `linear-client.ts` | shell | `fetchIssues` reads the In Progress issues from Linear, page by page.                                             |
-| `github-check.ts`  | shell | `checkTickets` asks GitHub for branches and pull requests once per poll, read-only.                               |
-| `run-intake.ts`    | shell | `runPoll` does one poll: read, filter, check, decide, log, create.                                                |
-| `types.ts`         | types | The shapes shared inside the module.                                                                              |
+| File               | Kind  | What it does                                                                                                        |
+| ------------------ | ----- | ------------------------------------------------------------------------------------------------------------------- |
+| `map-issue.ts`     | pure  | Turns one Linear issue into a work item, or a skip with a fixed reason. Checks the id, key, title, body and link.   |
+| `match-team.ts`    | pure  | `isTeamTicket` says whether a ticket key belongs to the one team intake works for.                                  |
+| `settings.ts`      | pure  | `parseIntakeSettings` reads the settings: off and dry run by default, dry run off refused while the runner is fake. |
+| `match-key.ts`     | pure  | `namesKey` says whether a branch name or pull request text names a ticket key as a whole token.                     |
+| `decide.ts`        | pure  | For each ticket, in input order: create, or report known, skip or defer with a reason.                              |
+| `linear-client.ts` | shell | `fetchIssues` reads the In Progress issues from Linear, page by page.                                               |
+| `github-check.ts`  | shell | `checkTickets` asks GitHub for branches and pull requests once per poll, read-only.                                 |
+| `run-intake.ts`    | shell | `runPoll` does one poll: read, filter, check, decide, log, create.                                                  |
+| `types.ts`         | types | The shapes shared inside the module.                                                                                |
 
 Pure code takes data and returns data. It reads no clock and makes no network call. The shell does the reading and writing.
 
@@ -83,7 +83,7 @@ Intake is **off** unless you turn it on. While it is off, the worker makes no ne
 | Setting                   | Needed     | What it is                                                                |
 | ------------------------- | ---------- | ------------------------------------------------------------------------- |
 | `INTAKE_ENABLED`          | to turn on | Exactly `true` turns intake on.                                           |
-| `INTAKE_DRY_RUN`          | no         | Dry run is on unless this is exactly `false`.                             |
+| `INTAKE_DRY_RUN`          | no         | Dry run is on. Exactly `false` is refused until a real runner exists.     |
 | `INTAKE_TEAM_KEY`         | when on    | The letters before the dash in your ticket keys (`TST` in `TST-12`).      |
 | `LINEAR_API_KEY`          | when on    | A personal Linear API key.                                                |
 | `GH_ACCOUNT`              | when on    | The GitHub account whose `gh` login is used. `gh auth status` lists them. |
@@ -92,7 +92,7 @@ Intake is **off** unless you turn it on. While it is off, the worker makes no ne
 | `INTAKE_MAX_NEW_PER_POLL` | no (`3`)   | The most jobs one poll creates.                                           |
 | `INTAKE_MAX_OPEN_JOBS`    | no (`3`)   | No job is created while this many are queued or running.                  |
 
-A missing or bad setting stops the worker at start with exit code 1. The message names the setting, never its value. The same happens if `gh` has no token for `GH_ACCOUNT`.
+A missing or bad setting stops the worker at start with exit code 1. The message names the setting, never its value. The same happens if `gh` has no token for `GH_ACCOUNT`. Today `INTAKE_DRY_RUN=false` is one of those bad settings: the worker exits 1 and says that real job creation is blocked until a real runner exists.
 
 ## The first dry run
 
@@ -149,7 +149,7 @@ What the other lines mean:
 | Only `other-team=...` above 0              | `INTAKE_TEAM_KEY` is not the key of your team.                                             |
 | `defer (open-limit)` or `defer (cap)`      | A limit was reached. Raise `INTAKE_MAX_OPEN_JOBS` or `INTAKE_MAX_NEW_PER_POLL` to see all. |
 
-**Keep dry run on.** With `INTAKE_DRY_RUN=false`, intake creates jobs now, but the runner is still fake: each job is marked `done` without any work, and intake never creates a job for that ticket again. Steward stays on dry run until it can claim a ticket with a draft pull request and run a real agent ([ADR 0013](../adr/0013-poll-intake-fail-closed.md)).
+Dry run is the only mode for now. Setting `INTAKE_DRY_RUN=false` stops the worker at start with exit code 1: real job creation is blocked until a real runner exists. The refusal lives in one named constant in `settings.ts` that the real-runner work flips, so no environment variable can bypass it ([ADR 0013](../adr/0013-poll-intake-fail-closed.md), [ADR 0018](../adr/0018-intake-in-the-worker.md)).
 
 ## The decision order
 
