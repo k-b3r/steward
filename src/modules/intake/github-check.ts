@@ -1,5 +1,5 @@
 import type { Delay } from '../../platform/delay'
-import { namesKey } from './match-key'
+import { namesKey } from '../claim'
 import { REPO_PATTERN } from './settings'
 import type { Evidence, PullRequest } from './types'
 

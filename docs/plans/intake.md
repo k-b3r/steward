@@ -28,13 +28,12 @@ The owner's habit is the signal: for a ticket done by hand, open a draft PR firs
 
 ## Layout and tiers
 
-New module `src/modules/intake/`, a new top tier above `jobs` and `runner` (`tiers: [['jobs'], ['runner'], ['intake']]`). Flat ([ADR 0008](../adr/0008-flat-module-layout.md)).
+New module `src/modules/intake/`, a new top tier above `jobs` and `runner` (`tiers: [['jobs'], ['runner'], ['intake']]`). Flat ([ADR 0008](../adr/0008-flat-module-layout.md)). Since [the claim](claim.md), the key match lives in `src/modules/claim/`, a tier beside `runner`.
 
 | File               | Kind  | Job                                                                       |
 | ------------------ | ----- | ------------------------------------------------------------------------- |
 | `types.ts`         | types | `IntakeConfig`, `Evidence`, `PollSummary`                                 |
 | `map-issue.ts`     | pure  | Linear node to `WorkItem`, or a typed skip                                |
-| `match-key.ts`     | pure  | Does a branch name, PR title or PR head branch name this ticket key?      |
 | `match-team.ts`    | pure  | Is this ticket key one of the configured team's?                          |
 | `settings.ts`      | pure  | The settings from env: off and dry run by default, dry run off refused    |
 | `decide.ts`        | pure  | Per ticket: create, skip (taken), defer (github-unknown, open-limit, cap) |
@@ -46,7 +45,7 @@ Each has a test beside it; pure files join `pureCorePaths`. There is no separate
 
 ## Key matching
 
-The key (`TST-1`) is matched as a whole token, case-insensitive: the character before it is not a letter or digit, and the character after it is not a digit. So `TST-1`, `feat/tst-1-fix`, `TST-1: add x` match; `TST-12`, `TST-100`, `XTST-1` do not. Because of the digit rule, `TST-1-2` counts as `TST-1`, which is acceptable (a false skip is safe, a false take is not). All branches and pull requests are listed, not searched: `match-key.ts` decides on every branch name, PR title and PR head branch.
+The key (`TST-1`) is matched as a whole token, case-insensitive: the character before it is not a letter or digit, and the character after it is not a digit. So `TST-1`, `feat/tst-1-fix`, `TST-1: add x` match; `TST-12`, `TST-100`, `XTST-1` do not. Because of the digit rule, `TST-1-2` counts as `TST-1`, which is acceptable (a false skip is safe, a false take is not). All branches and pull requests are listed, not searched: `match-key.ts` (in the `claim` module) decides on every branch name, PR title and PR head branch.
 
 ## GitHub check
 
