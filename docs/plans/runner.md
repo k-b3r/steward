@@ -2,8 +2,6 @@
 
 Status: 2027-01-01. Nothing here is built. **Decided** marks your choices of 2026-12-31. "Checked" means tried here.
 
-## What it does
-
 It replaces the fake runner: fresh clone of the claim branch, install, the Pi coding agent in a container, commit,
 checks again in clean containers, push. The pull request (PR) stays a draft. A person reviews it.
 
@@ -26,9 +24,8 @@ checks again in clean containers, push. The pull request (PR) stays a draft. A p
   `user:file_upload` and others (read in Pi's code, not tested).
 - Pi warns that a Claude subscription used this way "draws from extra usage and is billed per token, not your
   Claude plan limits". If so, plan limits do not cap steward: a monthly extra usage limit at claude.ai would.
-- Code from a package the agent adds runs next to the logins.
+- Code from a package the agent adds runs next to the logins. Your code goes to Anthropic and OpenCode Go (DeepSeek).
 - Steward refuses to push a diff that holds a login value. That stops accidents, not someone who encodes it first.
-- Your code goes to Anthropic and OpenCode Go (DeepSeek).
 - CI runs the pushed code once a person marks the PR ready (this repo's CI skips drafts).
 
 ## Flow
@@ -202,8 +199,7 @@ So no container gets the login file. Still to test:
   steward's). It always reports failure; the login file changes only if the refresh worked. Worst case: log in again.
 - How long a token lasts. Under about 75 minutes the design above fails. Then: a copy of the login per run, copied
   back and treated as untrusted (a key starting with `!` runs as a command if Pi loads it on the host).
-- Does a real run work with the token alone? Can you revoke steward's login alone? Can opencode.ai give it its own
-  key?
+- Does a real run work with the token alone? Can you revoke it alone? Can opencode.ai give steward its own key?
 
 ### c. How Pi reports the end, headless
 
@@ -238,9 +234,8 @@ podman run --network container:guard --userns container:guard --cap-drop=all ...
 (Tailscale), `127/8`, `169.254/16`, `172.16/12`, `192.0.0/24`, `192.168/16`, `198.18/15`, `224/3`, `::1`,
 `fc00::/7`, `fe80::/10`, `ff00::/8`.
 
-Other ways: an egress proxy (a helper, and only for programs that use it); host firewall rules for a separate Unix
-user (needs root); pasta or slirp4netns options alone (no destination filter). Not closed: your home's public
-address, so what the router forwards there. Still to test: another network, after a reboot, under systemd.
+Other ways: an egress proxy (a helper), host firewall rules for a separate user (needs root), or pasta options alone
+(no destination filter). Not closed: your home's public address. Still to test: another network, reboot, systemd.
 
 ## Open questions
 
