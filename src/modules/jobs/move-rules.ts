@@ -7,7 +7,8 @@ import type { Job, Move } from './types'
  *
  * Throws when:
  * - `move.from` is set and `job.state` differs;
- * - `move.runId` is set and `job.runId` differs, so the move was made for an earlier run;
+ * - `move.runId` is set (`null` means a run-less job) and `job.runId` differs, so the move was made for
+ *   an earlier run;
  * - `canTransition(job.state, move.to)` is false;
  * - the move has the wrong fields for its target (all four fields below are compared exactly):
  *   - `running -> queued` (automatic retry): `failure` set with kind `infra` (a `setup` or
@@ -26,7 +27,10 @@ import type { Job, Move } from './types'
  */
 export function checkMove(job: Job, move: Move): void {
   if (move.from && move.from !== job.state) throw new Error(`move needs a ${move.from} job, it is ${job.state}`)
-  if (move.runId && move.runId !== job.runId) throw new Error("move is for a run that is no longer the job's")
+  // `null` names "no run", so it is compared too: only a move that names nothing is let through.
+  if (move.runId !== undefined && move.runId !== (job.runId ?? null)) {
+    throw new Error("move is for a run that is no longer the job's")
+  }
   if (!canTransition(job.state, move.to)) throw new Error(`illegal move ${job.state} -> ${move.to}`)
 
   if (job.state === 'running' && move.to === 'queued') checkRequeue(job, move)

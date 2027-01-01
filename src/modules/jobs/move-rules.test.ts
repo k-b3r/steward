@@ -197,6 +197,14 @@ describe('checkMove: the run a move belongs to', () => {
     expect(() => checkMove(onRun('running', 'run-2'), done)).toThrow(/run that is no longer the job's/)
   })
 
+  it('checkMove rejects a move made for a job with no run once the job is on one', () => {
+    expect(() => checkMove(onRun('running', 'run-1'), { ...done, runId: null })).toThrow(/no longer the job's/)
+  })
+
+  it('checkMove accepts a move made for a job with no run while it still has none', () => {
+    expect(() => checkMove({ ...job('running'), runId: null }, { ...done, runId: null })).not.toThrow()
+  })
+
   it('checkMove reports the wrong state before the wrong run', () => {
     const move: Move = { ...done, from: 'running' }
     expect(() => checkMove(onRun('queued', 'run-2'), move)).toThrow(/needs a running job/)

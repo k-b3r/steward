@@ -55,7 +55,10 @@ export type FailureRecord = { kind: FailureKind; reason: string }
 export type Move = {
   /** When set, the move is allowed only while the job is in this state. */
   from?: JobState
-  /** When set, the move is allowed only while the job is on this run. A worker names the run it claimed. */
+  /**
+   * When set, the move is allowed only while the job is on this run (`null`: on none). A worker names
+   * the run it claimed.
+   */
   runId?: string | null
   to: JobState
   /** The job's `attempt` after the move. */
