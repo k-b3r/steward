@@ -233,36 +233,33 @@ describe('runOnce when a person cancels the running job', () => {
     expect(waits.slice(0, 3)).toEqual([CANCEL_CHECK_MS, CANCEL_CHECK_MS, CANCEL_CHECK_MS])
   })
 
-  it('a runner that does not end on a cancel has its run killed, and is waited for before the release', async () => {
-    let end = () => {}
-    const runner: AgentRunner = () => new Promise((resolve) => (end = () => resolve({ ok: true })))
-    const made = cancelled({ runner })
-    made.all.kill = () => {
-      made.calls.push('kill')
-      // The runner ends only once its containers are gone.
-      void Promise.resolve().then(() => end())
-      return Promise.resolve()
-    }
+  it('a runner that does not end on a cancel has its run killed after CANCEL_GRACE_MS and the job released', async () => {
+    const waits: number[] = []
+    const { all, calls, moves } = cancelled({
+      runner: () => new Promise(() => {}),
+      delay: (ms) => {
+        waits.push(ms)
+        return due(ms)
+      },
+    })
 
-    await runOnce(made.all, live())
+    await expect(runOnce(all, live())).resolves.toBe(true)
 
-    expect(made.calls).toEqual(['kill', 'kill', 'release'])
-    expect(made.moves).toEqual([])
+    expect(waits).toContain(CANCEL_GRACE_MS)
+    expect(calls).toEqual(['kill', 'release'])
+    expect(moves).toEqual([])
   })
 
-  it('a stop while a cancelled run still goes on leaves it for the next start', async () => {
-    const stop = new AbortController()
-    const made = cancelled({ runner: () => new Promise(() => {}) })
-    made.all.kill = () => {
-      made.calls.push('kill')
-      stop.abort()
-      return Promise.resolve()
-    }
+  it('a runner that ignores the cancel and a kill that fails do not hang the worker', async () => {
+    const { all, calls, lines } = cancelled({
+      runner: () => new Promise(() => {}),
+      kill: () => Promise.reject(new Error('no runtime')),
+    })
 
-    await expect(runOnce(made.all, stop.signal)).resolves.toBe(true)
+    await expect(runOnce(all, live())).resolves.toBe(true)
 
-    expect(made.calls).toEqual(['kill'])
-    expect(made.moves).toEqual([])
+    expect(calls).toEqual([])
+    expect(lines.join('\n')).toContain('no runtime), trying again before the next job')
   })
 
   it('a kill that fails after a cancel is logged, and the job is not released', async () => {
@@ -274,7 +271,19 @@ describe('runOnce when a person cancels the running job', () => {
     await expect(runOnce(all, live())).resolves.toBe(true)
 
     expect(calls).toEqual([])
-    expect(lines.join('\n')).toContain('kill failed (no runtime), trying again before the next job')
+    expect(lines.join('\n')).toContain('not confirmed stopped (no runtime), trying again before the next job')
+  })
+
+  it('a release that fails after a cancel is not logged as a failed kill', async () => {
+    const { all, lines } = cancelled({
+      runner: untilAborted,
+      release: () => Promise.reject(new Error('connection lost')),
+    })
+
+    await expect(runOnce(all, live())).resolves.toBe(true)
+
+    expect(lines.join('\n')).toContain('not confirmed stopped (connection lost), trying again before the next job')
+    expect(lines.join('\n')).not.toContain('kill failed')
   })
 
   it('runOnce drops the result of a job that was cancelled as its run ended', async () => {
@@ -285,6 +294,18 @@ describe('runOnce when a person cancels the running job', () => {
     expect(moves).toEqual([])
     expect(calls).toEqual(['kill', 'release'])
     expect(lines).toContain('job TST-1 (job-1): cancelled, its result is dropped')
+  })
+
+  it('runOnce writes a finished result when the last check for a cancel fails', async () => {
+    const { all, moves, lines } = cancelled({
+      delay: never,
+      isCurrentRun: () => Promise.reject(new Error('connection lost')),
+    })
+
+    await expect(runOnce(all, live())).resolves.toBe(true)
+
+    expect(moves).toEqual([{ to: 'done', attempt: 0, nextRunAt: null }])
+    expect(lines.join('\n')).toContain('cannot check for a cancel (connection lost), writing the result')
   })
 
   it('a check for a cancel that fails is logged once and tried again', async () => {

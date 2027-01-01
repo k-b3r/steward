@@ -15,7 +15,7 @@ Nothing can cancel or retry a job. The owner wants a command for both, by ticket
 - A kill is for the run the job names.
 - A job whose run is not confirmed stopped is not claimed.
 
-**Cancel of a running job.** The command only writes `cancelled`. The worker checks every 2 seconds that its job is still `running` on its run. When it is not, the worker aborts the runner, drops the result, kills what is left and drops the run id. The runner gets 5 seconds to end by itself. After that its containers are killed, and the worker waits for it before it takes another job.
+**Cancel of a running job.** The command only writes `cancelled`. The worker checks every 2 seconds that its job is still `running` on its run. When it is not, the worker aborts the runner, drops the result, kills what is left and drops the run id. The runner gets 5 seconds to end by itself, and then what is left is killed. The run id is dropped once the kill is confirmed, whether or not the runner has settled, so a runner that ignores the cancel cannot hang the worker. A kill that fails is tried again before any job is taken.
 
 **Runs left behind.** At start, and before it takes a job, the worker kills what is left for every job that is not `running` and still has a run id. This covers a cancel made while no worker ran. While such a kill fails, the worker takes no job.
 
