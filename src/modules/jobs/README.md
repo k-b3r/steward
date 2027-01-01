@@ -5,11 +5,12 @@ The record of a ticket we are working on, and the rules for how it moves through
 ## Features
 
 - Create a job from a ticket (`createJob`): one work item and one job per ticket.
-- Read a job (`getJob`).
+- Read a job (`getJob`), every job (`listJobs`), or the jobs of a ticket key (`findJobsByTicketKey`).
 - Find which tracker ids already have a job for a source (`findKnownTrackerIds`).
 - Count open jobs, meaning jobs in `queued` or `running` (`countOpenJobs`).
 - List the jobs in `running` (`listRunningJobs`).
-- Move a job to a new state, with its event, in one transaction (`moveJob`).
+- Move a job to a new state, with its event, in one transaction (`moveJob`). `updateJob` picks the move from the job while it is locked.
+- Build the moves a person asks for: a cancel (`cancelMove`) or a manual retry (`manualRetryMove`).
 - Give each run a new id, and refuse a move made for an earlier run.
 - Keep a job from being claimed while its earlier run may be alive, and record when it is gone (`releaseRun`).
 - List the jobs whose cancelled run is not confirmed stopped (`listLeftoverRuns`), and say whether a run is still the job's (`isRunCurrent`).
@@ -26,7 +27,7 @@ The record of a ticket we are working on, and the rules for how it moves through
 
 ## Public API (`index.ts`)
 
-- Functions: `createJob`, `getJob`, `findKnownTrackerIds`, `countOpenJobs`, `listRunningJobs`, `listLeftoverRuns`, `isRunCurrent`, `releaseRun`, `moveJob`, `claimNextJob`, `successMove`, `failureMove`, `interruptedMove`, `decideRetry`, `canTransition`.
+- Functions: `createJob`, `getJob`, `listJobs`, `findJobsByTicketKey`, `findKnownTrackerIds`, `countOpenJobs`, `listRunningJobs`, `listLeftoverRuns`, `isRunCurrent`, `releaseRun`, `moveJob`, `updateJob`, `claimNextJob`, `successMove`, `failureMove`, `interruptedMove`, `cancelMove`, `manualRetryMove`, `decideRetry`, `canTransition`.
 - Types: `Job`, `WorkItem`, `JobState`, `Source`, `FailureKind`, `FailureRecord`, `JobEvent`, `Move`, `RetryDecision`.
 
 ## Layers

@@ -11,7 +11,10 @@ The jobs module lives in `src/modules/jobs/`. It stores jobs and decides how the
 | `findKnownTrackerIds(db, source, trackerIds)`        | Returns the ids from the list that already have a job for that source, in any state. A set. An empty list returns empty without a query. |
 | `countOpenJobs(db)`                                  | Returns how many jobs are in `queued` or `running`. A job in `done`, `failed` or `cancelled` does not count.                             |
 | `listRunningJobs(db)`                                | Returns every job in `running`, oldest first.                                                                                            |
+| `listJobs(db)`                                       | Returns every job, oldest first.                                                                                                         |
+| `findJobsByTicketKey(db, ticketKey)`                 | Returns the jobs with that ticket key, in any letter case. Usually one or none.                                                          |
 | `moveJob(db, id, move, now)`                         | Moves one job to a new state and writes its event, in one transaction.                                                                   |
+| `updateJob(db, id, decide, now)`                     | Like `moveJob`, but `decide` picks the move from the job while its row is locked. Null means nothing is written.                         |
 | `claimNextJob(db, now)`                              | Takes the next due job with no run left to stop and moves it to `running` with a new run id. Returns `null` when none is due.            |
 | `isRunCurrent(db, job)`                              | Says whether the job is still `running` on the same run.                                                                                 |
 | `listLeftoverRuns(db)`                               | Returns the jobs that are not `running` but still carry a run id.                                                                        |
@@ -19,6 +22,7 @@ The jobs module lives in `src/modules/jobs/`. It stores jobs and decides how the
 | `decideRetry(job, kind, now)`                        | Says whether a failed attempt is retried, and when. Pure.                                                                                |
 | `successMove(job)`, `failureMove(job, failure, now)` | Build the `Move` for a finished run. Pure.                                                                                               |
 | `interruptedMove(job)`                               | Builds the `Move` for a run cut off by a stop: back to `queued` with no attempt used. Pure.                                              |
+| `cancelMove(job)`, `manualRetryMove(job)`            | Build the `Move` a person asks for, or null when the job is not in a state for it. Pure.                                                 |
 | `canTransition(from, to)`                            | Says whether a state change is allowed. Pure.                                                                                            |
 
 ## Pure code and the shell
@@ -32,7 +36,7 @@ Code that decides is separate from code that touches the database.
 | `transitions.ts`   | The legal moves between states.                                                  |
 | `retry-policy.ts`  | The wait before a retry.                                                         |
 | `move-rules.ts`    | `checkMove`: whether a move is allowed. `runEffect`: what it does to the run id. |
-| `outcome-moves.ts` | The `Move` for a successful, failed or cut off run.                              |
+| `outcome-moves.ts` | The `Move` for a finished or cut off run, a cancel or a manual retry.            |
 | `row-mapper.ts`    | Turns a table row into a `Job`. It throws on an unknown state.                   |
 
 **Shell files.** They read and write.

@@ -2,7 +2,7 @@
 
 Lessons kept from the old steward before pull request #57 was removed (2026-12-27): [old-steward-lessons.md](../old-steward-lessons.md).
 
-Last updated: 2027-01-01.
+Last updated: 2027-01-02.
 
 ## Built
 
@@ -11,7 +11,7 @@ Last updated: 2027-01-01.
 | Repository set up with shared lint, dependency and CI rules                                                                                                                                                           | Done                   |
 | `jobs` module: create, read, move and claim jobs, known-ticket lookup, open-job count, retry decisions                                                                                                                | Done                   |
 | Database tables and four migrations                                                                                                                                                                                   | Done                   |
-| 411 unit tests and 82 integration tests                                                                                                                                                                               | Passing                |
+| 421 unit tests and 94 integration tests                                                                                                                                                                               | Passing                |
 | 19 decision records                                                                                                                                                                                                   | Written                |
 | Rules for the folder an agent edited, with a container test ([ADR 0015](../adr/0015-untrusted-agent-folder.md))                                                                                                       | Decided, no runner yet |
 | A run id on each claim: a write made for an earlier run is refused ([ADR 0021](../adr/0021-run-ids-cancel-and-retry.md))                                                                                              | Done                   |
