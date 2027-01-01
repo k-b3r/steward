@@ -21,7 +21,7 @@ Nothing can cancel or retry a job. The owner wants a command for both, by ticket
 
 **Commands.** A separate entry point (`pnpm job:list`, `job:cancel`, `job:retry`) that talks only to the database.
 
-- A job is named by its ticket key, in any letter case, or by its job id. A key that two jobs share is refused.
+- A job is named by its ticket key, in any letter case, or by its job id. A key that two jobs share is refused. This narrows [ADR 0009](0009-name-ids-by-owner.md): the key a person types is matched, while the code still never uses it to tell two tickets apart.
 - Cancel takes a `queued` or `running` job. Retry takes a `failed` or `cancelled` job and sets `attempt` to 0 ([ADR 0006](0006-manual-retry-resets-attempt.md)).
 - The command decides under the job's row lock, so neither a worker nor a second command can change the job between the decision and the write.
 - A command with nothing left to do (cancel of a cancelled job, retry of a queued one) succeeds and writes nothing.
