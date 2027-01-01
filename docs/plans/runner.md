@@ -24,6 +24,9 @@ checks again in clean containers, push. The pull request (PR) stays a draft. A p
   `user:file_upload` and others (read in Pi's code, not tested).
 - Pi warns that a Claude subscription used this way "draws from extra usage and is billed per token, not your
   Claude plan limits". If so, plan limits do not cap steward: a monthly extra usage limit at claude.ai would.
+- Terms: in the earlier plan's reading (2026-12-31), scripted use of a subscription needs explicit permission.
+  Claude Code's docs give that for Claude Code, not for Pi ([consumer terms](https://www.anthropic.com/legal/consumer-terms),
+  [third-party tools](https://support.claude.com/en/articles/13189465)). The account could be restricted.
 - Code from a package the agent adds runs next to the logins. Your code goes to Anthropic and OpenCode Go (DeepSeek).
 - Steward refuses to push a diff that holds a login value. That stops accidents, not someone who encodes it first.
 - CI runs the pushed code once a person marks the PR ready (this repo's CI skips drafts).
@@ -242,4 +245,5 @@ Other ways: an egress proxy (a helper), host firewall rules for a separate user 
 - Set a monthly extra usage limit at claude.ai/settings/usage?
 - Checks still failing: should the work be pushed to the draft PR? Here: no.
 - OK that the container gets a short-lived Claude token, not your login file?
+- Accept the terms risk to your Claude account?
 - A sub-agent hits its limit and Sonnet finishes: keep the work (assumed) or queue the job again?
