@@ -70,6 +70,17 @@ export async function getJob(db: Db, id: string): Promise<Job | null> {
   return row ? toJob(row) : null
 }
 
+/**
+ * Returns the jobs whose ticket key is `ticketKey`, in any letter case, oldest first: usually one or
+ * none. The key is a label that changes when a ticket moves team, so two jobs can share it.
+ */
+export async function findJobsByTicketKey(db: Db, ticketKey: string): Promise<Job[]> {
+  const rows = await selectJobRows(db)
+    .where(eq(sql`upper(${workItems.ticketKey})`, ticketKey.toUpperCase()))
+    .orderBy(asc(jobs.createdAt), asc(jobs.id))
+  return rows.map(toJob)
+}
+
 /** Returns every job in `running`, oldest `created_at` first. */
 export async function listRunningJobs(db: Db): Promise<Job[]> {
   const rows = await selectJobRows(db).where(eq(jobs.state, 'running')).orderBy(asc(jobs.createdAt), asc(jobs.id))

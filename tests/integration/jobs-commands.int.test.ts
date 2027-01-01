@@ -4,6 +4,7 @@ import {
   cancelMove,
   claimNextJob,
   createJob,
+  findJobsByTicketKey,
   getJob,
   manualRetryMove,
   moveJob,
@@ -42,6 +43,23 @@ async function newJob(ticketKey: string, minute = 0) {
   return job
 }
 const eventCount = async (id: string) => (await db.select().from(jobEvents).where(eq(jobEvents.jobId, id))).length
+
+describe('findJobsByTicketKey', () => {
+  it('findJobsByTicketKey matches the ticket key in any letter case', async () => {
+    const job = await newJob('TST-1')
+    await newJob('TST-12')
+
+    expect((await findJobsByTicketKey(db, 'tst-1')).map((found) => found.id)).toEqual([job.id])
+    expect(await findJobsByTicketKey(db, 'TST-2')).toEqual([])
+  })
+
+  it('findJobsByTicketKey returns every job that has the key, oldest first', async () => {
+    const newer = await newJob('TST-3', 2)
+    const older = await newJob('TST-3', 1)
+
+    expect((await findJobsByTicketKey(db, 'TST-3')).map((found) => found.id)).toEqual([older.id, newer.id])
+  })
+})
 
 describe('updateJob', () => {
   it('updateJob makes the move its decision names, and nothing when the decision is null', async () => {

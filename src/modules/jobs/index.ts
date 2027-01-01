@@ -15,6 +15,7 @@ export {
   claimNextJob,
   countOpenJobs,
   createJob,
+  findJobsByTicketKey,
   findKnownTrackerIds,
   getJob,
   isRunCurrent,
