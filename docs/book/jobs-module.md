@@ -24,13 +24,13 @@ Code that decides is separate from code that touches the database.
 
 **Pure files.** They take data and return data. They read no clock, make no network call and use no database. They are easy to test with plain values.
 
-| File               | Job                                                                            |
-| ------------------ | ------------------------------------------------------------------------------ |
-| `transitions.ts`   | The legal moves between states.                                                |
-| `retry-policy.ts`  | The wait before a retry.                                                       |
-| `move-rules.ts`    | `checkMove`: whether a requested move is allowed and carries the right fields. |
-| `outcome-moves.ts` | The `Move` for a successful, failed or cut off run.                            |
-| `row-mapper.ts`    | Turns a table row into a `Job`. It throws on an unknown state.                 |
+| File               | Job                                                                              |
+| ------------------ | -------------------------------------------------------------------------------- |
+| `transitions.ts`   | The legal moves between states.                                                  |
+| `retry-policy.ts`  | The wait before a retry.                                                         |
+| `move-rules.ts`    | `checkMove`: whether a move is allowed. `runEffect`: what it does to the run id. |
+| `outcome-moves.ts` | The `Move` for a successful, failed or cut off run.                              |
+| `row-mapper.ts`    | Turns a table row into a `Job`. It throws on an unknown state.                   |
 
 **Shell files.** They read and write.
 

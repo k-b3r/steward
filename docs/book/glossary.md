@@ -28,7 +28,7 @@
 
 **Module.** One feature folder under `src/modules/`, with a public entry point.
 
-**Move.** A requested state change for a job, with its new `attempt`, `nextRunAt` and failure.
+**Move.** A requested state change for a job, with its new `attempt`, `nextRunAt`, failure and the run it was made for.
 
 **Open job.** A job in `queued` or `running`. Jobs in `done`, `failed` or `cancelled` are not open. Intake limits how many open jobs exist.
 
