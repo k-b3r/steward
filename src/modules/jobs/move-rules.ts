@@ -37,6 +37,18 @@ export function checkMove(job: Job, move: Move): void {
   }
 }
 
+/**
+ * What `move` does to the job's run id. Pure. A job entering `running` starts a new run (`start`).
+ * A job leaving `running` for `done`, `failed` or `queued` ends it (`end`): only the worker makes those
+ * moves, once the run is over. Every other move keeps it (`keep`): a cancel does not stop the run, and
+ * queueing a cancelled job again does not either.
+ */
+export function runEffect(job: Job, move: Move): 'start' | 'end' | 'keep' {
+  if (move.to === 'running') return 'start'
+  if (job.state === 'running' && move.to !== 'cancelled') return 'end'
+  return 'keep'
+}
+
 function checkRequeue(job: Job, move: Move): void {
   if (move.from === 'running' && !move.failure) checkPlainMove(job, move)
   else checkRetry(job, move)

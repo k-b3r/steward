@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkMove } from './move-rules'
+import { checkMove, runEffect } from './move-rules'
 import type { FailureKind, Job, JobState, Move } from './types'
 
 const LATER = new Date('2026-11-21T09:00:30Z')
@@ -182,6 +182,30 @@ describe('checkMove: maxAttempts', () => {
   it('checkMove rejects an attempt above maxAttempts even when the other fields are right', () => {
     const move: Move = { to: 'failed', attempt: 4, nextRunAt: null, failure: failure('infra') }
     expect(() => checkMove(job('running', 3, 3), move)).toThrow(/maxAttempts/)
+  })
+})
+
+describe('runEffect', () => {
+  const move = (to: JobState): Move => ({ to, attempt: 0, nextRunAt: null })
+
+  it('runEffect starts a run when a job enters running', () => {
+    expect(runEffect(job('queued'), move('running'))).toBe('start')
+  })
+
+  it.each<JobState>(['done', 'failed', 'queued'])('runEffect ends the run when a running job moves to %s', (to) => {
+    expect(runEffect(job('running'), move(to))).toBe('end')
+  })
+
+  it('runEffect keeps the run when a running job is cancelled, since nothing has stopped it yet', () => {
+    expect(runEffect(job('running'), move('cancelled'))).toBe('keep')
+  })
+
+  it.each<[JobState, JobState]>([
+    ['queued', 'cancelled'],
+    ['cancelled', 'queued'],
+    ['failed', 'queued'],
+  ])('runEffect keeps the run of a job that moves from %s to %s', (from, to) => {
+    expect(runEffect(job(from), move(to))).toBe('keep')
   })
 })
 

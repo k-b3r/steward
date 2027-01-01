@@ -30,6 +30,11 @@ export type Job = {
   maxAttempts: number
   /** When a queued job may next be picked up. Null means as soon as possible. */
   nextRunAt: Date | null
+  /**
+   * The id of the job's latest run while that run may still be alive, else null. A new id is set each
+   * time the job enters `running`. It is dropped when the run is over: a cancel alone does not drop it.
+   */
+  runId?: string | null
 }
 
 /** One row per state change, append-only. */

@@ -32,6 +32,8 @@ export const jobs = pgTable(
     attempt: integer('attempt').notNull().default(0),
     maxAttempts: integer('max_attempts').notNull(),
     nextRunAt: timestamp('next_run_at', { withTimezone: true }),
+    // The latest run while it may still be alive (docs/adr/0021). A write from another run is refused.
+    runId: uuid('run_id'),
     // When the job was created. It sets the order jobs are picked up in, and is never changed.
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
