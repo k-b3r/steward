@@ -191,22 +191,14 @@ async function endCancelledRun(deps: WorkerDeps, job: Job): Promise<void> {
 }
 
 /**
- * Stops the run of a job a person cancelled. Nothing of its result is written. The runner gets
- * `CANCEL_GRACE_MS` to end. If it does not, its containers are killed so that it can, and the worker
- * waits for it, so no other run starts while this one may still go on. A stop ends the wait and leaves
- * the run for the next start.
+ * Stops the run of a job a person cancelled; nothing of its result is written. The runner gets
+ * `CANCEL_GRACE_MS` to end, then whatever is left is killed. The job is released once the kill is
+ * confirmed, whether or not the runner has settled, so one that ignores the cancel cannot hang the worker.
  */
-async function stopCancelledRun(deps: WorkerDeps, job: Job, run: Promise<RunResult>, stop: AbortSignal): Promise<void> {
+async function stopCancelledRun(deps: WorkerDeps, job: Job, run: Promise<RunResult>): Promise<void> {
   deps.log(`${labelOf(job)}: cancelled, stopping its run`)
-  const ended = await withTimeout(run, CANCEL_GRACE_MS, deps.delay).then(
-    () => true,
-    () => false,
-  )
-  if (!ended) {
-    await killRun(deps, job).catch((error) => deps.log(`${labelOf(job)}: kill failed (${message(error)})`))
-    await unlessAborted(run, stop)
-    if (stop.aborted) return
-  }
+  // `run` never rejects, so only the grace running out can: either way the kill comes next.
+  await withTimeout(run, CANCEL_GRACE_MS, deps.delay).catch(() => {})
   await endCancelledRun(deps, job)
 }
 
@@ -240,7 +232,7 @@ export async function runOnce(deps: WorkerDeps, stop: AbortSignal): Promise<bool
   finished.abort()
   if (!result) {
     if (stop.aborted) await endStoppedRun(deps, job, run)
-    else await stopCancelledRun(deps, job, run, stop)
+    else await stopCancelledRun(deps, job, run)
     return true
   }
   // A cancel can come in after the last check: its result is dropped, and a later one is refused by the move.
