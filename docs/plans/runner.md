@@ -1,76 +1,115 @@
 # Plan: the real agent runner
 
-Status: 2026-12-31. Nothing here is built. "Checked" means tried on this box.
+Status: 2027-01-01. Nothing here is built. **Decided** marks your choices of 2026-12-31. "Checked" means tried here.
 
 ## What it does
 
-It replaces the fake runner. For each job steward takes a fresh clone of the
-claim branch, installs the packages, runs a coding agent in a container, checks
-the result in more containers, then commits and pushes. The pull request (PR)
-stays a draft. A person reviews it.
+It replaces the fake runner: fresh clone of the claim branch, install, the Pi coding agent in a container, commit,
+checks again in clean containers, push. The pull request (PR) stays a draft. A person reviews it.
 
-Already decided: one program; one agent first, later a setting for up to 3 (needs
-[#74](https://github.com/k-b3r/steward/issues/74)); the agent gets a fresh copy
-with the git dir read-only and nothing else
-([ADR 0015](../adr/0015-untrusted-agent-folder.md)); steward pushes; a person
-reviews; a draft PR claims the ticket first ([claim plan](claim.md)).
+**Decided:**
+
+- One program. One agent first, later up to 3 (needs [#74](https://github.com/k-b3r/steward/issues/74)).
+- The agent is Pi, as you work now: Claude Sonnet 5.6 (`anthropic/claude-sonnet-5-6`) with DeepSeek v4.1 flash
+  sub-agents (`opencode-go/deepseek-v4.1-flash`).
+- Your Claude subscription and OpenCode Go key are usable inside the agent container. No model helper
+  ([ADR 0019](../adr/0019-logins-in-the-agent-container.md)).
+- A fresh copy with the git dir read-only ([ADR 0015](../adr/0015-untrusted-agent-folder.md)). Steward pushes, a
+  person reviews, a draft PR claims the ticket first ([claim plan](claim.md)).
+- Never on a work repository (proposed to you, not objected to).
+
+## What follows from these choices
+
+- **The agent can read both logins and has open internet.** A hostile ticket, package or web page can make it send
+  them anywhere. Nothing here stops that.
+- The Claude login asks for more than model calls: `org:create_api_key`, `user:profile`, `user:mcp_servers`,
+  `user:file_upload` and others (read in Pi's code, not tested).
+- Pi warns that a Claude subscription used this way "draws from extra usage and is billed per token, not your
+  Claude plan limits". If so, plan limits do not cap steward: a monthly extra usage limit at claude.ai would.
+- Code from a package the agent adds runs next to the logins.
+- Steward refuses to push a diff that holds a login value. That stops accidents, not someone who encodes it first.
+- Your code goes to Anthropic and OpenCode Go (DeepSeek).
+- CI runs the pushed code once a person marks the PR ready (this repo's CI skips drafts).
 
 ## Flow
 
 ```mermaid
 flowchart TD
   T[take job, new run id] --> C[claim: draft PR] --> F[fresh clone, git dir moved outside]
-  F --> I[install container] --> A[agent container] --> M[steward commits] --> D{diff allowed?}
+  F --> N[network guard up, Claude token fetched] --> I[install, no logins]
+  I --> A[agent: Pi] --> M[steward commits] --> D{diff allowed?}
   D -->|no| X[job failed]
-  D -->|yes| K[check containers]
-  K -->|a check fails| X
+  D -->|yes| K[clean export, install, checks with no network]
+  K -->|first failure| A
+  K -->|second failure| X
   K -->|all pass| P[steward pushes, job done]
 ```
 
-- After **every** container, steward looks for `.git` in the copy before its next
-  git command. If one is there, the run fails.
-- Commit comes before checks, so a file that a check changes is never committed.
-- Refused diffs: no change, or anything under `.github/` or `node_modules/`.
-- The agent gets the ticket key, title, body (first 4000 characters) and fixed
-  rules. Ticket text is untrusted.
-- Commit subjects start lowercase, as CI requires
-  ([#109](https://github.com/k-b3r/steward/issues/109)), and end with the claim's
+- After **every** container that can write the copy, steward looks for `.git` in it before its next git command.
+  If one is there, the run fails.
+- Refused diffs: no change, anything under `.github/` or `node_modules/`, or a login value.
+- The agent gets the ticket key, title, body (first 4000 characters) and fixed rules. Ticket text is untrusted.
+- Commit subjects start lowercase ([#109](https://github.com/k-b3r/steward/issues/109)) and end with the claim's
   `steward-job:` line.
 
 ## Containment
 
-| Container | Sees                        | Network             | Model key (option A) |
-| --------- | --------------------------- | ------------------- | -------------------- |
-| install   | the copy                    | package helper only | none                 |
-| agent     | the copy, git dir read-only | model helper only   | none                 |
-| check     | the copy                    | none                | none                 |
+| Container     | Sees                         | Network           | Logins                 |
+| ------------- | ---------------------------- | ----------------- | ---------------------- |
+| network guard | nothing                      | holds the rules   | none                   |
+| install       | the copy, or the export      | open, host closed | none                   |
+| agent         | the copy, git dir read-only  | open, host closed | Claude and OpenCode Go |
+| check         | a clean export of the commit | none              | none                   |
 
-All three: rootless, no extra rights, limits on time, memory, CPU and processes,
-`HOME` outside the copy, only listed environment variables, an image never
-downloaded during a run. A fresh clone has only committed files, so no `.env`.
+All are rootless with no extra rights (`--cap-drop=all`, no new privileges), `HOME` outside the copy, only listed
+environment variables, and an image never downloaded during a run. A fresh clone has only committed files, so no
+`.env`. Steward's `DATABASE_URL` is never passed.
 
-A **helper** is a small extra container that can reach the internet and passes on
-only what it should. The agent sits on a private network. Its only way out is the
-model helper.
+**Network** (**Decided:** open internet, but not the router, LAN, Tailscale or services on this machine). A guard
+container holds an IPv4-only network. Steward loads firewall rules into it from the host before anything else runs;
+if that fails, nothing starts. Install and agent containers join it and have no right to change the rules (test d).
 
-- Model helper: holds the key, adds it to each call, forwards only model calls.
-- Package helper: lets through `registry.npmjs.org` and `codeload.github.com`
-  (this repo has one package from GitHub).
+**Pi.** Our own image: `node:22-bookworm-slim` pinned by digest, `git`, `ripgrep`, pnpm 10.33.3, Pi 1.12.0,
+`PI_OFFLINE=1`. Each run gets a new Pi config folder built from `deploy/`: settings (`defaultProjectTrust: never`,
+so the repo's `.pi/` folder loads nothing), sub-agent definitions and the extension. Your `~/.pi/agent` is never
+mounted, and nothing reaches a later run. Command:
+`pi --mode json -p --no-approve --model anthropic/claude-sonnet-5-6 -e <extension>`.
 
-Still open: pushed code is untrusted, and CI runs it once a person marks the PR
-ready (this repo's CI skips drafts). A bad package's build script could send the
-code out through the package helper (no key is there).
+**Logins** (test b). Steward has its own Claude login in a folder only the host reads, meant to be revocable alone.
+At the start of a run the host gets a token that outlasts it (`pi auth print-bearer-token --provider anthropic
+--min-expiry 70m`). The agent container gets that token and the OpenCode Go key, as `ANTHROPIC_OAUTH_TOKEN` and
+`OPENCODE_API_KEY`. The long-lived refresh token never enters a container.
+
+**Dependencies** (**Decided**). Steward installs first, in a container with no logins
+(`pnpm install --frozen-lockfile`, build scripts only where the repo allows, no shared cache at first; 12 seconds
+here, checked). The agent may add more itself.
+
+## Checks (**Decided**)
+
+- Commands come from the instance file, never from the repo.
+- Each runs in a new container with no network and no logins, on a clean export of the commit with its own install,
+  so the agent's `node_modules` and uncommitted files do not count.
+- A failure gives the agent **one** round to fix: a new agent container continues the session (`--continue`,
+  checked) with the check output. Then commit and check again.
+- Still failing: nothing is pushed, the job fails, and the draft PR stays with the claim's failure comment.
+- `pnpm check` passed with no network: 334 tests, 26 seconds. Tests that need Postgres or podman are left to CI.
+
+## Limits (**Decided**)
+
+- 60 minutes for a whole run. Each container gets the time left as `podman --timeout`, which works without steward.
+- 4 GB memory and 2 CPUs per container (checked), 1024 processes: this box fits 3 jobs. Disk use is not limited.
+- No turn or cost limit, and no spend cap in steward.
 
 ## Crash, stop, cancel, restart
 
-Each time a job is taken it gets a new **run id** (new column `jobs.run_id`).
-Containers carry it as a label, with the instance and the job. Every job write
-and every kill names the run, so an old run cannot touch a new one.
+Each time a job is taken it gets a new **run id** (**Decided:** an added column, `jobs.run_id`). Containers carry
+it as a label, with the instance and the job. Every job write and every kill names the run, so an old run cannot
+touch a new one.
 
 | Case                                          | What happens                                                                                   |
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | Stop (Ctrl-C, `SIGTERM`)                      | Remove the run's containers at once, confirm, queue again without using an attempt             |
-| Worker crashes                                | Its container runs on until its time limit; the next start removes all of this instance's      |
+| Worker crashes                                | Its containers run on until their time limit; the next start removes all of this instance's    |
 | Cancel while running                          | Worker sees the job is not `running` and stops the run (no cancel command yet)                 |
 | Cancel while the worker is down               | The removal at start stops it ([#101](https://github.com/k-b3r/steward/issues/101))            |
 | Cancel and retry while the old run still ends | The old run's result is refused (#74)                                                          |
@@ -78,170 +117,133 @@ and every kill names the run, so an old run cannot touch a new one.
 | Owner pushes to the branch during the run     | Push is never forced, so it fails; the next try sees the owner's commit and cancels            |
 | Result cannot be written                      | Try the write again ([#100](https://github.com/k-b3r/steward/issues/100))                      |
 
-## Failure and resume
+## Failure and resume (**Decided**)
 
-The agent's end is read from fields, never from error text: its last output line
-has `is_error`, `api_error_status` and `subtype`. A refused key shows `subtype:
-success` with `is_error: true`, after 10 retries (about 3 minutes). A time limit
-leaves no last line.
+Pi exits 0 even when the model call fails (test c), so steward reads the events: the last assistant `stopReason`
+and `errorMessage`, then `agent_settled`, and every sub-agent result. The kind of error is only text, so steward
+matches a short list of known texts and treats the rest as `infra`.
 
-| What happened                                                      | Treated as          | Next                                                                    |
-| ------------------------------------------------------------------ | ------------------- | ----------------------------------------------------------------------- |
-| Key refused, no credit, usage limit, 429, image or setting missing | not the job's fault | Queue again, no attempt used; worker takes no job for an hour, logs why |
-| 5xx, network, container died, push fails, GitHub is down           | `infra`             | Retry with backoff (built)                                              |
-| Time, turn or spend limit, refused diff, failed check, `.git`      | `agent`             | `failed`, no retry                                                      |
+| What happened                                          | Treated as          | Next                                                           |
+| ------------------------------------------------------ | ------------------- | -------------------------------------------------------------- |
+| Login expired, usage limit, refused key, missing image | not the job's fault | Queue again, no attempt used; no job taken for an hour, logged |
+| 5xx, network, container died, GitHub down              | `infra`             | Retry from a fresh clone, with backoff (built)                 |
+| Time limit, refused diff, checks still failing, `.git` | `agent`             | `failed`, no auto retry, draft PR stays                        |
+| Finished work fails to push                            | `infra`             | Keep the copy, retry only the push (a manual retry drops it)   |
 
-A retry starts from a fresh clone. One exception: once the work is committed, the
-copy is kept and a retry does not run (or pay for) the agent again (ADR 0015 needs
-this for a failed push). A manual retry throws a kept copy away. No continued
-agent conversation and no "fix your failing check" round yet.
+A sub-agent's usage limit pauses the worker too. If the main agent still finished, its work goes on.
 
-## What is stored
+## Storage and code
 
-- **Database:** as today, plus `jobs.run_id`. Short failure reasons, no key.
-- **Disk, one folder a run:** copy, git dir (both deleted at the end unless a
-  commit waits), commit id, agent output (private, size capped, kept 14 days).
+- **Database:** as today, plus `jobs.run_id`. Short failure reasons, no login.
+- **Disk, one folder a run:** copy, git dir and session (deleted at the end unless a commit waits), agent output
+  (private, size capped, login values blanked, kept 14 days).
 - **GitHub:** the claim and the pushed commit. No ticket text, no agent output.
 
-## Where the code goes
+Code goes in `src/modules/runner/`: pure `domain/container-args.ts`, `domain/agent-result.ts` (Pi events, sub-agent
+results included) and `domain/push-rules.ts`; `find-dot-git.ts` (moved from the tests, #104 fixed), `host-git.ts`,
+`containers.ts` (guard, run, kill by label), `login.ts` (a token for one run) and `run-job.ts`. Image, guard rules
+and agent files go in `deploy/`. `jobs` gets `run_id` and refuses writes from an old run. The worker calls `claim`,
+then gives `runner` the branch and marker line, so `runner` never imports `claim`. Settings: `RUNNER` (`fake` by
+default, or `agent`), `STEWARD_INSTANCE`, `RUNS_DIR`, `STEWARD_PI_DIR` (steward's login), later `WORKER_SLOTS`.
+Install and check commands and model names come from an instance file, never from the repo.
 
-`src/modules/runner/`; the image and helpers in `deploy/`.
-
-| File                       | Job                                               |
-| -------------------------- | ------------------------------------------------- |
-| `domain/container-args.ts` | Pure: podman arguments for the three containers   |
-| `domain/agent-result.ts`   | Pure: agent output to a result                    |
-| `domain/push-rules.ts`     | Pure: may this diff be pushed                     |
-| `find-dot-git.ts`          | Moved from the tests, with #104 fixed             |
-| `host-git.ts`              | Clone, commit, push on the host, with time limits |
-| `containers.ts`            | Run, time limit, kill by label                    |
-| `run-job.ts`               | The order in the flow                             |
-
-`jobs` gets `run_id` and refuses writes from an old run. The worker calls `claim`,
-then gives `runner` the branch and marker line, so `runner` never imports `claim`. Settings: `RUNNER` (`fake` by default, or
-`agent`), `STEWARD_INSTANCE`, `RUNS_DIR`, later `WORKER_SLOTS`. Install and check
-commands come from an instance file, never from the repo.
-
-## Decisions for you
-
-### 1. How the model is paid for and reached
-
-- **A. API key in its own workspace, with a monthly cap.** Pay per token: Sonnet
-  5.6 is $2 in, $10 out per million (Opus 5.6: $4, $20). Max and Ultra plans
-  include $100 or $200 of API credit a month. Terms: the normal way for scripts.
-  The key stays in the model helper. Cost per run is not known until real runs.
-- **B. Subscription token** (`claude setup-token`, lasts a year). Nothing extra to
-  pay; uses your plan limits, shared with your own work. Terms: scripted use needs
-  explicit permission; Claude Code docs offer this token for scripts and CI (my
-  reading: allowed). Other tools may be billed as extra. The token sits in the agent's container,
-  where the agent can read it, with no spend cap.
-- **C. OpenCode Go key** (from $10 a month) with Pi. Flat fee with limits. Its
-  terms for unattended use are not checked. Your code goes to another company,
-  and the key is exposed as in B.
-
-**Recommend A.** The agent never holds a real key, spend has a cap, and the terms
-are clear. It replaces [ADR 0012](../adr/0012-model-key-by-env-var.md): the helper
-is the proxy that ADR put off. Your rules prefer subscriptions to pay per token,
-and A costs nothing extra only inside the plan's API credit. If you will not pay,
-take B, knowing a hostile ticket could get the token out: network rules cannot
-stop a send to another account on the same model host (not tried). Never B on a
-work repo.
-
-### 2. Agent tool and image
-
-- **Claude Code** (`claude -p`): has turn and spend caps, gives status codes, and
-  works with a stand-in model server in place of Anthropic (checked).
-- Pi: many providers, old steward code to reuse. No turn or spend cap flag, so
-  steward must count and kill. With a Claude subscription it warns of extra billing.
-- OpenCode, Codex: not studied.
-
-**Recommend Claude Code, with Sonnet 5.6 set by `--model`** (without it, an API
-key got Opus 5.6). Our own image, about 900 MB: `node:22-bookworm-slim` pinned by
-digest, `git`, `ripgrep`, pnpm 10.33.3, Claude Code 2.1.358, no auto-update. It
-runs with `--permission-mode dontAsk` and an allowed tool list (Bash, Read, Edit,
-Write), never `--dangerously-skip-permissions`, and `--setting-sources user` so the
-repo's settings file cannot add hooks or variables.
-
-### 3. Limits
-
-Start with: 30 minutes per agent run (`podman --timeout`, works even if steward is
-dead), 60 turns, $3 per run (an estimate; the workspace cap is the real one), 10
-minutes each for install and for one check, and per container 4 GB memory, 2 CPUs
-and 1024 processes. Options: tighter (old steward: 20 minutes, 40 turns) or
-looser. **Recommend these**, tuned after 5 real runs. They are guesses. This box
-(8 CPUs, 30 GB) fits 3 jobs. Disk use is not limited.
-
-### 4. Network
-
-- Normal container network: no. It reaches the internet, the home router, a
-  Tailscale address and services here that listen on all addresses (checked).
-- **Private network plus the two helpers: recommended now.**
-- Later, make the model helper also refuse Anthropic's server-side web tools: an
-  agent writing its own call might use them to fetch any address (not tried). **Do
-  this before a private or work repo.**
-
-### 5. Installing packages
-
-- **Own container before the agent (recommended):** package helper only,
-  `pnpm install --frozen-lockfile`, build scripts only where the repo allows, no
-  shared cache at first. 12 seconds here (checked). Cost: the agent cannot add a
-  new package, so such a ticket fails.
-- The agent installs during its run: a way out stays open while it works.
-- Packages built into the image: rebuild at every lockfile change.
-
-### 6. Checks
-
-- **Commands from the instance file, each in a new container with no network
-  (recommended).** `pnpm check` passed like this: 334 tests, 26 seconds. Tests that
-  need Postgres or podman are left to CI.
-- Trust the agent's own report: no. One fix round for the agent: later, costs more.
-
-### 7. Failure and resume
-
-**Recommended:** as above. Other option: keep copy and conversation for every
-retry: cheaper, but a broken copy spoils the next try, and it is more code.
-
-## Steps (one small PR each)
+## Steps (one small PR each, all but 9 testable without tokens)
 
 1. Run id: `jobs.run_id`, writes and kills carry it (#74). A migration.
-2. ADR for your answers; `container-args.ts`, the image, `find-dot-git.ts` (#104).
-3. `containers.ts`: real kill, clean-up at start (#101), time limit.
+2. `container-args.ts`, the image, `find-dot-git.ts` (#104).
+3. `containers.ts`: guard, kill, clean-up at start (#101), time limit. Test: router and host closed, HTTPS open.
 4. `host-git.ts`, tested against a local bare repo.
-5. Private networks and helpers; test: the agent reaches only the model helper.
+5. `login.ts`, tested with a fake login.
 6. Install and check containers, diff rules.
-7. `agent-result.ts` from recorded lines, and a stand-in model server so the real
-   Claude Code runs in tests.
-8. `run-job.ts`, pause, write retry (#100), wiring behind `RUNNER=agent`. Needs
-   claim steps 1 to 4.
-9. One real run on a scratch repo (you run it, it costs tokens).
+7. `agent-result.ts` from recorded events, the sub-agent extension, a stand-in model server so the real Pi runs in
+   tests.
+8. `run-job.ts` with the fix round, account pause, write retry (#100), behind `RUNNER=agent`. Needs claim steps 1
+   to 4. Only then may intake leave dry run ([ADR 0018](../adr/0018-intake-in-the-worker.md)).
+9. One real run on a scratch repo (you run it, it uses your plans).
 10. `WORKER_SLOTS` up to 3.
 
-**Testing without tokens:** all but step 9: plain data, real podman, a local bare
-repo, real Postgres, and real Claude Code against the stand-in server.
+## To test before building
 
-## Checked (2026-12-31, podman 5.7.0 rootless)
+Checked with Pi 1.12.0, fake logins, a stand-in model server and containers with no network (d used the real
+network). No real model or login was used.
 
-- A private network reaches nothing outside; a helper on two networks does.
-- `--timeout` kills a container; killing the `podman run` client does not.
-  `podman rm -f -t 0 --filter label=...` removes by label.
-- `pnpm install` works through an allow list and fails without it.
-- Claude Code 2.1.358 on a private network, stand-in model server, placeholder
-  key: tools ran, git history was readable; turn cap, spend cap, 401, 429 and time
-  limit each ended so code can tell. No model was called.
-- Terms and prices, read today: [Claude Code legal](https://code.claude.com/docs/en/legal-and-compliance),
-  [consumer terms](https://www.anthropic.com/legal/consumer-terms), [third-party tools](https://support.claude.com/en/articles/13189465),
-  [plan limits](https://support.claude.com/en/articles/15036540), [API credit](https://support.claude.com/en/articles/17154008),
-  [prices](https://platform.claude.com/docs/en/about-claude/pricing), [OpenCode Go](https://opencode.ai/docs/go/).
-- Not checked: a real model run, a usage-limit or no-credit error, the real helper
-  software, a subscription token through a helper, the spend estimate against the
-  bill, running under systemd.
+### a. Sub-agents with no Herdr
+
+Checked: your `pi-herdr-subagents` gives only a setup hint outside Herdr. Pi's example extension
+(`examples/extensions/subagent`) starts each child as its own `pi --mode json -p` process. In a container, a parent
+on the Sonnet model id started a child on the DeepSeek model id and got its answer.
+
+1. Copy Pi's example into the image. Works today, small. It is an example, so we keep the copy.
+2. A headless mode in `pi-herdr-subagents`. The tool you use. New code to write and keep.
+3. Herdr inside the container. No new code, but a terminal server nobody watches: heavy.
+4. A third-party package. Not reviewed, and it would run next to the logins.
+
+**Recommend 1**, with `scout` and `worker` definitions on DeepSeek and no sub-agent tool for children. Still to
+test: a real DeepSeek child, whether Sonnet delegates unasked, two children within 4 GB.
+
+### b. A second Claude login and token refresh
+
+Checked in Pi's code and with fake logins:
+
+- `pi --agent-dir <dir> auth login anthropic` keeps a login in its own folder.
+- Pi refreshes a token shortly before it ends. The answer holds a new refresh token, and Pi's code assumes the old
+  one may stop working.
+- `auth.json` mounted read-only, refresh due: Pi calls the token service first, then fails to save. The new token is
+  lost.
+- Login folder read-only: Pi cannot read even a valid login (it must write a lock).
+- A copied `auth.json`: only the copy changes; the original keeps the old token.
+- With only the two environment variables, Pi and a sub-agent work with no login file.
+
+So no container gets the login file. Still to test:
+
+- Does Anthropic allow two logins, and does a refresh of one end the other? Refresh yours, then steward's, then
+  yours again: `pi auth print-bearer-token --provider anthropic --min-expiry 1000000h` (add `--agent-dir` for
+  steward's). It always reports failure; the login file changes only if the refresh worked. Worst case: log in again.
+- How long a token lasts. Under about 75 minutes the design above fails. Then: a copy of the login per run, copied
+  back and treated as untrusted (a key starting with `!` runs as a command if Pi loads it on the host).
+- Does a real run work with the token alone? Can you revoke steward's login alone? Can opencode.ai give it its own
+  key?
+
+### c. How Pi reports the end, headless
+
+Checked:
+
+| Case                          | Exit | What shows                                            |
+| ----------------------------- | ---- | ----------------------------------------------------- |
+| Normal end                    | 0    | `stopReason: stop`, then `agent_settled`              |
+| Rejected token (401)          | 0    | `error`, `401 {... authentication_error ...}`         |
+| Rate limit (429, Claude form) | 0    | `error`, `429 ...`, after 3 retries by Pi (14 s)      |
+| OpenCode Go plan limit        | 0    | `error`, `GoUsageLimitError`, no retry                |
+| Refresh refused               | 0    | `error`, `OAuth refresh failed for anthropic ...`     |
+| No login at all               | 1    | no events; `No API key found` on stderr               |
+| Sub-agent hits its limit      | 0    | only its tool result is an error; the run ends `stop` |
+
+A time limit kills the container, so no `agent_settled` arrives. Still to test: the real text of a Claude usage
+limit and of an extra usage refusal.
+
+### d. Open internet without the host's networks, rootless
+
+Checked (podman 5.7.0, pasta). The default network reaches the router and services on this machine (through
+`host.containers.internal` and its Tailscale address). With the guard, all are closed, public HTTPS works, and a
+joined container has no capabilities.
+
+```sh
+podman run -d --name guard --userns=keep-id --network pasta:-4 --cap-drop=all --dns 169.254.1.1 <image> sleep inf
+podman unshare nsenter -t <guard pid> -n nft -f guard.nft
+podman run --network container:guard --userns container:guard --cap-drop=all ...
+```
+
+`guard.nft` filters outgoing traffic: accept loopback and DNS to `169.254.1.1`; reject `0/8`, `10/8`, `100.64/10`
+(Tailscale), `127/8`, `169.254/16`, `172.16/12`, `192.0.0/24`, `192.168/16`, `198.18/15`, `224/3`, `::1`,
+`fc00::/7`, `fe80::/10`, `ff00::/8`.
+
+Other ways: an egress proxy (a helper, and only for programs that use it); host firewall rules for a separate Unix
+user (needs root); pasta or slirp4netns options alone (no destination filter). Not closed: your home's public
+address, so what the router forwards there. Still to test: another network, after a reboot, under systemd.
 
 ## Open questions
 
-- Which Claude plan do you have? Only Max, Ultra and Team give API credit.
-- Which monthly spend cap?
-- OK to add `jobs.run_id` (a migration)?
-- OK that account problems pause the worker instead of failing the job? (Today
-  `setup` covers bad login, and is never retried.)
-- "One program": should intake also run inside the worker? Its plan gives it its
-  own entry point.
+- Set a monthly extra usage limit at claude.ai/settings/usage?
+- Checks still failing: should the work be pushed to the draft PR? Here: no.
+- OK that the container gets a short-lived Claude token, not your login file?
+- A sub-agent hits its limit and Sonnet finishes: keep the work (assumed) or queue the job again?
