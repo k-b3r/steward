@@ -1,6 +1,6 @@
 # 0013: Intake polls, fails closed on GitHub, and starts in dry run
 
-Status: accepted
+Status: accepted (dry-run rule superseded by 0018)
 Date: 2026-12-27
 
 ## Context
