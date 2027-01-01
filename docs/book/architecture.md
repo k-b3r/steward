@@ -18,7 +18,7 @@ src/
   modules/        one folder per feature, each with index.ts
     jobs/         jobs, their states and tables (lowest tier)
     runner/       does the work of one job (fake only so far)
-    intake/       decides which Linear tickets become jobs (rules, clients, one poll, top tier)
+    intake/       decides which Linear tickets become jobs (rules, Linear and GitHub clients, top tier)
   platform/       shared plumbing with no business rules (db.ts, delay.ts)
   workers/        entry points that wire things together (worker/)
 drizzle/          generated database migrations
