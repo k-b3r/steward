@@ -16,8 +16,9 @@ One short file per hard-to-reverse decision. An ADR is never rewritten: a change
 | [0010](0010-runner-reports-failure-kind.md)  | The runner reports the failure kind                  | accepted |
 | [0011](0011-postgres-is-the-queue.md)        | Postgres is the queue                                | accepted |
 | [0012](0012-model-key-by-env-var.md)         | Pass the model key as an environment variable        | accepted |
-| [0013](0013-poll-intake-fail-closed.md)      | Intake polls, fails closed, and starts in dry run    | accepted |
+| [0013](0013-poll-intake-fail-closed.md)      | Intake polls, fails closed, and starts in dry run    | see 0018 |
 | [0014](0014-limit-open-jobs.md)              | Intake also limits open jobs                         | accepted |
 | [0015](0015-untrusted-agent-folder.md)       | Treat the folder an agent edited as untrusted        | accepted |
 | [0016](0016-stop-and-recover.md)             | One worker, and what a stop or restart does to a job | accepted |
 | [0017](0017-run-tsx-no-build-step.md)        | Run the worker through tsx, with no build step       | accepted |
+| [0018](0018-intake-in-the-worker.md)         | Run intake in the worker, off by default, one team   | accepted |

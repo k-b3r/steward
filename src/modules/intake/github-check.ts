@@ -1,5 +1,6 @@
 import type { Delay } from '../../platform/delay'
 import { namesKey } from './match-key'
+import { REPO_PATTERN } from './settings'
 import type { Evidence, PullRequest } from './types'
 
 // Confirmed live 2026-12-29 on k-b3r/steward: 26 merged pull requests had a deleted
@@ -13,7 +14,6 @@ const MAX_TRIES = 4
 const RETRY_BASE_MS = 1_000
 const RETRY_MAX_MS = 30_000
 const REQUEST_TIMEOUT_MS = 15_000
-const REPO_PATTERN = /^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/
 
 export type GitHubCheckDeps = {
   repo: string

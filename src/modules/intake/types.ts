@@ -2,12 +2,24 @@ import type { WorkItem } from '../jobs'
 
 /** Settings for one poll, read from env by the entry point. */
 export type IntakeConfig = {
+  /** Only tickets of this team are looked at: the key prefix before the dash, matched ignoring case. */
+  teamKey: string
   /** Most jobs one poll may create. Anything not a whole number above 0 means none. */
   maxNewPerPoll: number
   /** Most jobs allowed in `queued` or `running` after a poll creates any. Anything not a whole number above 0 means none. */
   maxOpenJobs: number
   /** When true the shell only logs the decisions and writes nothing. */
   dryRun: boolean
+}
+
+/** What intake needs when it is on, parsed from env by `parseIntakeSettings`. */
+export type IntakeSettings = IntakeConfig & {
+  linearApiKey: string
+  /** The `gh` account whose token reads GitHub. */
+  ghAccount: string
+  /** The one repository checked for branches and pull requests, as `owner/name`. */
+  githubRepo: string
+  pollSeconds: number
 }
 
 /** Limits and current open count for one decision pass. */
@@ -48,11 +60,13 @@ export type IssueSkip = { id?: string; reason: SkipReason }
 
 export type MapResult = { ok: true; item: WorkItem } | { ok: false; skip: IssueSkip }
 
-/** Counts for the log line at the end of a poll. */
+/** Counts for the log line at the end of a poll. In dry run, `created` counts the jobs it would create. */
 export type PollSummary = {
   created: number
   skipped: number
   deferred: number
   known: number
   malformed: number
+  /** Tickets of another team than `IntakeConfig.teamKey`, ignored before any check. */
+  otherTeam: number
 }
