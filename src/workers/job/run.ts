@@ -132,7 +132,8 @@ async function change(deps: JobDeps, action: 'cancel' | 'retry', target: string)
 
 /**
  * Runs one command. Resolves 0 when it did what was asked or there was nothing left to do, 1 when it was
- * refused or failed. Prints no ticket text, and of a database error only its code.
+ * refused or failed. Prints no ticket text, and of a database error only its code or one of `pg`'s fixed
+ * messages.
  */
 export function runCommand(deps: JobDeps, command: JobCommand): Promise<0 | 1> {
   return command.name === 'list' ? list(deps) : change(deps, command.name, command.target)
