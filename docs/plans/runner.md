@@ -128,7 +128,7 @@ matches a short list of known texts and treats the rest as `infra`.
 | Time limit, refused diff, checks still failing, `.git` | `agent`             | `failed`, no auto retry, draft PR stays                        |
 | Finished work fails to push                            | `infra`             | Keep the copy, retry only the push (a manual retry drops it)   |
 
-A sub-agent's usage limit pauses the worker too. If the main agent still finished, its work goes on.
+Assumed, not decided: a sub-agent's usage limit pauses the worker too, and finished work goes on.
 
 ## Storage and code
 
