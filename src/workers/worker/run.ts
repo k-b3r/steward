@@ -186,7 +186,7 @@ async function endCancelledRun(deps: WorkerDeps, job: Job): Promise<void> {
   try {
     await endRun(deps, job)
   } catch (error) {
-    deps.log(`${labelOf(job)}: kill failed (${message(error)}), trying again before the next job`)
+    deps.log(`${labelOf(job)}: its run is not confirmed stopped (${message(error)}), trying again before the next job`)
   }
 }
 

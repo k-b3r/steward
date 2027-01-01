@@ -271,7 +271,19 @@ describe('runOnce when a person cancels the running job', () => {
     await expect(runOnce(all, live())).resolves.toBe(true)
 
     expect(calls).toEqual([])
-    expect(lines.join('\n')).toContain('kill failed (no runtime), trying again before the next job')
+    expect(lines.join('\n')).toContain('not confirmed stopped (no runtime), trying again before the next job')
+  })
+
+  it('a release that fails after a cancel is not logged as a failed kill', async () => {
+    const { all, lines } = cancelled({
+      runner: untilAborted,
+      release: () => Promise.reject(new Error('connection lost')),
+    })
+
+    await expect(runOnce(all, live())).resolves.toBe(true)
+
+    expect(lines.join('\n')).toContain('not confirmed stopped (connection lost), trying again before the next job')
+    expect(lines.join('\n')).not.toContain('kill failed')
   })
 
   it('runOnce drops the result of a job that was cancelled as its run ended', async () => {
