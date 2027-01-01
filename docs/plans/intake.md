@@ -28,7 +28,7 @@ The owner's habit is the signal: for a ticket done by hand, open a draft PR firs
 
 ## Layout and tiers
 
-New module `src/modules/intake/`, a new top tier above `jobs` and `runner` (`tiers: [['jobs'], ['runner'], ['intake']]`). Flat ([ADR 0008](../adr/0008-flat-module-layout.md)). Since [the claim](claim.md), the key match lives in `src/modules/claim/`, a tier beside `runner`.
+New module `src/modules/intake/`, a new top tier above `jobs` and `runner` (`tiers: [['jobs'], ['runner'], ['intake']]`). Flat ([ADR 0008](../adr/0008-flat-module-layout.md)). Since [the claim](claim.md), the key match and the GitHub read live in `src/modules/claim/`, a tier beside `runner`.
 
 | File               | Kind  | Job                                                                       |
 | ------------------ | ----- | ------------------------------------------------------------------------- |
@@ -38,7 +38,7 @@ New module `src/modules/intake/`, a new top tier above `jobs` and `runner` (`tie
 | `settings.ts`      | pure  | The settings from env: off and dry run by default, dry run off refused    |
 | `decide.ts`        | pure  | Per ticket: create, skip (taken), defer (github-unknown, open-limit, cap) |
 | `linear-client.ts` | shell | GraphQL, pages, retries. `fetch` and delay injected                       |
-| `github-check.ts`  | shell | Read-only: list branches and pulls once per poll. `fetch` injected        |
+| `github-check.ts`  | shell | Evidence per ticket from one read of branches and pulls (`claim`)         |
 | `run-intake.ts`    | shell | One poll: fetch, check, decide, log, `createJob`                          |
 
 Each has a test beside it; pure files join `pureCorePaths`. There is no separate program ([ADR 0018](../adr/0018-intake-in-the-worker.md)): `src/workers/worker/intake.ts` builds the poll from the settings, the clients and `jobs`, and runs it on a timer beside the job loop, under the worker lock. `src/platform/gh-token.ts` reads the GitHub token. `jobs` gains two reads: `findKnownTrackerIds`, so a dry run can say "known", and `countOpenJobs`, the open count passed to `decide`. Linear and GitHub types never leave their client files.

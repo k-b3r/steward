@@ -16,6 +16,7 @@ flowchart LR
   folder_modules_runner["modules/runner"]
   folder_platform["platform"]
   folder_workers_worker["workers/worker"]
+  folder_modules_claim --> folder_platform
   folder_modules_intake --> folder_modules_claim
   folder_modules_intake --> folder_modules_jobs
   folder_modules_intake --> folder_platform
@@ -33,10 +34,17 @@ flowchart LR
 
 ```mermaid
 flowchart TD
+  file_modules_claim_github_client_ts["github-client.ts"]
   file_modules_claim_index_ts["index.ts"]
   file_modules_claim_match_key_ts["match-key.ts"]
+  file_modules_claim_types_ts["types.ts"]
+  file_modules_claim_github_client_ts --> file_modules_claim_types_ts
+  file_modules_claim_index_ts --> file_modules_claim_github_client_ts
   file_modules_claim_index_ts --> file_modules_claim_match_key_ts
+  file_modules_claim_index_ts --> file_modules_claim_types_ts
 ```
+
+Uses from outside: `platform`.
 
 ### modules/intake
 
@@ -52,7 +60,6 @@ flowchart TD
   file_modules_intake_settings_ts["settings.ts"]
   file_modules_intake_types_ts["types.ts"]
   file_modules_intake_decide_ts --> file_modules_intake_types_ts
-  file_modules_intake_github_check_ts --> file_modules_intake_settings_ts
   file_modules_intake_github_check_ts --> file_modules_intake_types_ts
   file_modules_intake_linear_client_ts --> file_modules_intake_map_issue_ts
   file_modules_intake_map_issue_ts --> file_modules_intake_types_ts

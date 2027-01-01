@@ -1,4 +1,7 @@
+import type { PullRequest } from '../claim'
 import type { WorkItem } from '../jobs'
+
+export type { PullRequest }
 
 /** Settings for one poll, read from env by the entry point. */
 export type IntakeConfig = {
@@ -31,9 +34,6 @@ export type IntakeLimits = {
   /** Most jobs allowed in `queued` or `running` after this poll creates any. Anything not a whole number above 0 allows none. */
   maxOpenJobs: number
 }
-
-/** A pull request as GitHub reports it. A draft counts as `open`. `headBranch` is the source branch name: a merged PR often has its branch deleted and a title without the key. */
-export type PullRequest = { title: string; headBranch: string; state: 'open' | 'merged' | 'closed' }
 
 /** What GitHub said about one ticket. `unknown` means it could not answer. */
 export type Evidence =
