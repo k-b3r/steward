@@ -79,7 +79,7 @@ At the start of a run the host gets a token that outlasts it (`pi auth print-bea
 
 **Dependencies** (**Decided**). Steward installs first, in a container with no logins
 (`pnpm install --frozen-lockfile`, build scripts only where the repo allows, no shared cache at first; 12 seconds
-here, checked). The agent may add more itself.
+here on 2026-12-31). The agent may add more itself.
 
 ## Checks (**Decided**)
 
@@ -89,7 +89,7 @@ here, checked). The agent may add more itself.
 - A failure gives the agent **one** round to fix: a new agent container continues the session (`--continue`,
   checked) with the check output. Then commit and check again.
 - Still failing: nothing is pushed, the job fails, and the draft PR stays with the claim's failure comment.
-- `pnpm check` passed with no network: 334 tests, 26 seconds. Tests that need Postgres or podman are left to CI.
+- On 2026-12-31 `pnpm check` passed with no network (334 tests then, 26 seconds). Postgres and podman tests stay in CI.
 
 ## Limits (**Decided**)
 
