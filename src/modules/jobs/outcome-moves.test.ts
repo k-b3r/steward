@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { checkMove } from './move-rules'
-import { failureMove, interruptedMove, successMove } from './outcome-moves'
-import type { FailureKind, Job } from './types'
+import { cancelMove, failureMove, interruptedMove, manualRetryMove, successMove } from './outcome-moves'
+import type { FailureKind, Job, JobState } from './types'
 
 const NOW = new Date('2026-11-21T09:00:00Z')
 
@@ -81,5 +81,29 @@ describe('the run a move belongs to', () => {
     expect(failureMove(job, failure('infra'), NOW).runId).toBe('run-1')
     expect(failureMove(job, failure('setup'), NOW).runId).toBe('run-1')
     expect(interruptedMove(job).runId).toBe('run-1')
+  })
+})
+
+describe('the moves a person asks for', () => {
+  const inState = (state: JobState, attempt = 2): Job => ({ ...running(attempt), state })
+
+  it.each<JobState>(['queued', 'running'])('cancelMove cancels a %s job and keeps its attempt', (state) => {
+    const move = cancelMove(inState(state))!
+    expect(move).toEqual({ from: state, to: 'cancelled', attempt: 2, nextRunAt: null })
+    expect(() => checkMove(inState(state), move)).not.toThrow()
+  })
+
+  it.each<JobState>(['done', 'failed', 'cancelled'])('cancelMove has nothing for a %s job', (state) => {
+    expect(cancelMove(inState(state))).toBeNull()
+  })
+
+  it.each<JobState>(['failed', 'cancelled'])('manualRetryMove queues a %s job again with attempt 0', (state) => {
+    const move = manualRetryMove(inState(state))!
+    expect(move).toEqual({ from: state, to: 'queued', attempt: 0, nextRunAt: null })
+    expect(() => checkMove(inState(state), move)).not.toThrow()
+  })
+
+  it.each<JobState>(['queued', 'running', 'done'])('manualRetryMove has nothing for a %s job', (state) => {
+    expect(manualRetryMove(inState(state))).toBeNull()
   })
 })
