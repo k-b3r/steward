@@ -21,10 +21,7 @@ describe('parseIntakeSettings', () => {
         settings: null,
       })
     }
-    expect(parseIntakeSettings({ INTAKE_DRY_RUN: 'false', LINEAR_API_KEY: SECRET })).toEqual({
-      ok: true,
-      settings: null,
-    })
+    expect(parseIntakeSettings({ INTAKE_DRY_RUN: 'false' })).toEqual({ ok: true, settings: null })
   })
 
   it('parseIntakeSettings fills the defaults, with dry run on', () => {
