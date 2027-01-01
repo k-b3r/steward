@@ -176,26 +176,19 @@ Checked: your `pi-herdr-subagents` gives only a setup hint outside Herdr. Pi's e
 (`examples/extensions/subagent`) starts each child as its own `pi --mode json -p` process. In a container, a parent
 on the Sonnet model id started a child on the DeepSeek model id and got its answer.
 
-1. Copy Pi's example into the image. Works today, small. It is an example, so we keep the copy.
-2. A headless mode in `pi-herdr-subagents`. The tool you use. New code to write and keep.
-3. Herdr inside the container. No new code, but a terminal server nobody watches: heavy.
-4. A third-party package. Not reviewed, and it would run next to the logins.
-
-**Recommend 1**, with `scout` and `worker` definitions on DeepSeek and no sub-agent tool for children. Still to
-test: a real DeepSeek child, whether Sonnet delegates unasked, two children within 4 GB.
+**Recommend** a copy of Pi's example in the image (works today, small), with `scout` and `worker` on DeepSeek and no
+sub-agent tool for children. Not: a headless mode in `pi-herdr-subagents` (your tool, but new code to keep), Herdr in
+the container (no new code, but heavy and unwatched) or a third-party package (not reviewed, next to the logins). Still
+to test: a real DeepSeek child, whether Sonnet delegates unasked, two children within 4 GB.
 
 ### b. A second Claude login and token refresh
 
-Checked in Pi's code and with fake logins:
-
-- `pi --agent-dir <dir> auth login anthropic` keeps a login in its own folder.
-- Pi refreshes a token shortly before it ends. The answer holds a new refresh token, and Pi's code assumes the old
-  one may stop working.
-- `auth.json` mounted read-only, refresh due: Pi calls the token service first, then fails to save. The new token is
-  lost.
-- Login folder read-only: Pi cannot read even a valid login (it must write a lock).
-- A copied `auth.json`: only the copy changes; the original keeps the old token.
-- With only the two environment variables, Pi and a sub-agent work with no login file.
+Checked in Pi's code and with fake logins. `pi --agent-dir <dir> auth login anthropic` keeps a login in its own folder.
+Pi refreshes a token shortly before it ends; the answer holds a new refresh token, and Pi's code assumes the old one may
+stop working. The login file cannot be shared: mounted read-only with a refresh due, Pi asks for a new token and then
+cannot save it; in a read-only folder it cannot read even a valid login (it must write a lock); a copy changes alone,
+and the original keeps the old token. With only the two environment variables, Pi and a sub-agent work with no login
+file.
 
 So no container gets the login file. Still to test:
 
@@ -215,9 +208,7 @@ Checked 2027-01-01 with your real login, `GET` only (paths from Claude Code 2.1.
 - Untested, needs your OK as both write or act: making an API key, using a connector. A leaked token may use one, as
   Claude Code does with it ([docs](https://code.claude.com/docs/en/errors#claude-ai-rejected-the-session-token)).
 
-### c. How Pi reports the end, headless
-
-Checked:
+### c. How Pi reports the end, headless (checked)
 
 | Case                          | Exit | What shows                                            |
 | ----------------------------- | ---- | ----------------------------------------------------- |
