@@ -10,7 +10,8 @@ export const workItems = pgTable(
     source: text('source').notNull(),
     // The tracker's permanent id for the ticket (Linear's uuid). Unique with `source`.
     trackerId: text('tracker_id').notNull(),
-    // The human label (`TST-12`), shown to people. It can change, so never match on it.
+    // The human label (`TST-12`). It can change, so it never identifies a ticket; a person may name a job
+    // by it (ADR 0021).
     ticketKey: text('ticket_key').notNull(),
     title: text('title').notNull(),
     body: text('body').notNull(),
