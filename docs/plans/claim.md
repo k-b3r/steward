@@ -1,6 +1,6 @@
 # Plan: claim a ticket with a draft pull request
 
-Status: 2027-01-01. Step 1 is built. Decision: [ADR 0020](../adr/0020-claim-with-a-draft-pr.md).
+Status: 2027-01-01. Steps 1 and 2 are built. Decision: [ADR 0020](../adr/0020-claim-with-a-draft-pr.md).
 
 ## What it does
 

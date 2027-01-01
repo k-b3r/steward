@@ -8,7 +8,7 @@ The control code is plain TypeScript. No language model decides anything in the 
 
 ## Status
 
-Steward is being rebuilt, one module at a time, so that every part is understood. Today four modules exist: **jobs**, which stores jobs and moves them through their states, **claim**, which so far holds the ticket key match and the GitHub read that intake shares, **runner**, which so far is only a fake, and **intake**, which turns the tickets you move to In Progress into jobs when you turn it on (it is off by default). A **worker** runs jobs in a loop, with intake beside it. Nothing runs a real agent yet. See [Status and roadmap](status.md).
+Steward is being rebuilt, one module at a time, so that every part is understood. Today four modules exist: **jobs**, which stores jobs and moves them through their states, **claim**, which so far holds the rules for marking a ticket as taken (and the GitHub read that intake shares), **runner**, which so far is only a fake, and **intake**, which turns the tickets you move to In Progress into jobs when you turn it on (it is off by default). A **worker** runs jobs in a loop, with intake beside it. Nothing runs a real agent yet. See [Status and roadmap](status.md).
 
 ## How to read this book
 

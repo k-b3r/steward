@@ -19,6 +19,7 @@ export default [
       'src/modules/jobs/outcome-moves.ts',
       'src/modules/claim/match-key.ts',
       'src/modules/claim/claim-text.ts',
+      'src/modules/claim/holder.ts',
       'src/modules/intake/map-issue.ts',
       'src/modules/intake/match-team.ts',
       'src/modules/intake/settings.ts',

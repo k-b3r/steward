@@ -10,10 +10,32 @@ Nothing claims anything yet: the calls that write to GitHub and the worker wirin
 
 | File               | Kind  | What it does                                                                                                           |
 | ------------------ | ----- | ---------------------------------------------------------------------------------------------------------------------- |
+| `holder.ts`        | pure  | `holderOf` says who holds a ticket, from what the repository shows.                                                    |
 | `match-key.ts`     | pure  | `namesKey` says whether a branch name or pull request text names a ticket key ([how](intake-module.md#the-key-match)). |
 | `claim-text.ts`    | pure  | The text that goes to GitHub: title, commit message, pull request body and failure comment.                            |
 | `github-client.ts` | shell | `readRepo` reads every branch and pull request of the repository, read-only.                                           |
 | `types.ts`         | types | The shapes shared inside the module.                                                                                   |
+
+## Who holds a ticket
+
+A ticket is held by **the owner**, by **this job** or by **nobody**. Steward looks at the branches and pull requests (PRs) of the repository. A name or title "names" the ticket when it has the key as a whole word, in any letter case. The first line that fits wins:
+
+| GitHub shows                                                | Held by  | Steward will then    |
+| ----------------------------------------------------------- | -------- | -------------------- |
+| A merged PR naming the key                                  | owner    | cancel the job       |
+| Another branch naming the key (`tst-12`, `feat/TST-12-x`)   | owner    | cancel the job       |
+| An open PR naming the key from another branch or a fork     | owner    | cancel the job       |
+| A branch `TST-12` whose last commit lacks this job's marker | owner    | cancel the job       |
+| That branch, its PR closed or no longer a draft             | owner    | cancel the job       |
+| That branch, an open draft PR                               | this job | go on with the run   |
+| That branch, no PR                                          | this job | open the PR, and run |
+| None of the above                                           | nobody   | claim the ticket     |
+
+- The **marker** is the last line of the claim commit (see below). A commit you add on top of it makes the ticket yours.
+- A pull request from a fork that someone else opened does not count while it is unmerged, so a stranger cannot stall a ticket. Merged, it counts: only a person with write access can merge.
+- A closed, unmerged pull request counts only when it is on the branch `TST-12` as it stands now. One left from an earlier branch is ignored. To start over after closing steward's pull request, delete the branch.
+
+Nothing calls this rule yet.
 
 ## Text on GitHub
 

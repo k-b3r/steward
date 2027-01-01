@@ -37,11 +37,16 @@ flowchart LR
 flowchart TD
   file_modules_claim_claim_text_ts["claim-text.ts"]
   file_modules_claim_github_client_ts["github-client.ts"]
+  file_modules_claim_holder_ts["holder.ts"]
   file_modules_claim_index_ts["index.ts"]
   file_modules_claim_match_key_ts["match-key.ts"]
   file_modules_claim_types_ts["types.ts"]
   file_modules_claim_github_client_ts --> file_modules_claim_types_ts
+  file_modules_claim_holder_ts --> file_modules_claim_claim_text_ts
+  file_modules_claim_holder_ts --> file_modules_claim_match_key_ts
+  file_modules_claim_holder_ts --> file_modules_claim_types_ts
   file_modules_claim_index_ts --> file_modules_claim_github_client_ts
+  file_modules_claim_index_ts --> file_modules_claim_holder_ts
   file_modules_claim_index_ts --> file_modules_claim_match_key_ts
   file_modules_claim_index_ts --> file_modules_claim_types_ts
 ```
