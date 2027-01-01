@@ -6,6 +6,8 @@
 
 **Attempt.** One failed try, counted on the job. It resets on a manual retry.
 
+**Cancel.** A person stopping a job that is queued or running. It stays cancelled until someone retries it.
+
 **Claim.** Taking the next due job and moving it to `running`, safely, so no other worker takes it.
 
 **Contract test.** A test written from a function's stub and doc comment alone, before the code exists. It is never edited afterwards.
@@ -27,6 +29,8 @@
 **Job.** Our effort on one work item. It has a state and an attempt count.
 
 **Module.** One feature folder under `src/modules/`, with a public entry point.
+
+**Manual retry.** A person queueing a failed or cancelled job again, with its attempt count back at 0.
 
 **Move.** A requested state change for a job, with its new `attempt`, `nextRunAt`, failure and the run it was made for.
 

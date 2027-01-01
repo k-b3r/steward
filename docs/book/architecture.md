@@ -20,7 +20,7 @@ src/
     runner/       does the work of one job (fake only so far)
     intake/       decides which Linear tickets become jobs (rules, clients, one poll, top tier)
   platform/       shared plumbing with no business rules (db.ts, delay.ts, flush.ts, gh-token.ts)
-  workers/        entry points that wire things together (worker/, which also runs intake)
+  workers/        entry points that wire things together (worker/, which also runs intake; job/, the commands)
 drizzle/          generated database migrations
 tests/integration tests with a real database or a real container
 docs/

@@ -14,11 +14,15 @@ flowchart LR
   folder_modules_jobs["modules/jobs"]
   folder_modules_runner["modules/runner"]
   folder_platform["platform"]
+  folder_workers_job["workers/job"]
   folder_workers_worker["workers/worker"]
   folder_modules_intake --> folder_modules_jobs
   folder_modules_intake --> folder_platform
   folder_modules_jobs --> folder_platform
   folder_modules_runner --> folder_modules_jobs
+  folder_modules_runner --> folder_platform
+  folder_workers_job --> folder_modules_jobs
+  folder_workers_job --> folder_platform
   folder_workers_worker --> folder_modules_intake
   folder_workers_worker --> folder_modules_jobs
   folder_workers_worker --> folder_modules_runner
@@ -97,7 +101,7 @@ flowchart TD
   file_modules_runner_index_ts --> file_modules_runner_types_ts
 ```
 
-Uses from outside: `modules/jobs`.
+Uses from outside: `modules/jobs`, `platform`.
 
 ### platform
 
@@ -105,6 +109,17 @@ Uses from outside: `modules/jobs`.
 - `delay.ts`
 - `flush.ts`
 - `gh-token.ts`
+
+### workers/job
+
+```mermaid
+flowchart TD
+  file_workers_job_index_ts["index.ts"]
+  file_workers_job_run_ts["run.ts"]
+  file_workers_job_index_ts --> file_workers_job_run_ts
+```
+
+Uses from outside: `modules/jobs`, `platform`.
 
 ### workers/worker
 
