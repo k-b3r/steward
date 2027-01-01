@@ -8,7 +8,8 @@ export type RunResult = { ok: true } | { ok: false; failure: FailureRecord }
  * runner labels what it starts with it.
  *
  * When `signal` aborts, the runner stops the agent and its container, then settles, soon. The worker
- * drops what it answers after that and queues the job again.
+ * drops what it answers after that. It aborts when the worker stops (the job is queued again) and when a
+ * person cancels the job (it stays cancelled).
  */
 export type AgentRunner = (job: Job, signal: AbortSignal) => Promise<RunResult>
 

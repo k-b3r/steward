@@ -4,6 +4,8 @@ import { fakeRunner, type AgentRunner } from '../../modules/runner'
 import type { Delay } from '../../platform/delay'
 import {
   ABORT_GRACE_MS,
+  CANCEL_CHECK_MS,
+  CANCEL_GRACE_MS,
   IDLE_MS,
   LOCK_RETRY_INITIAL_MS,
   LOCK_RETRY_MAX_MS,
@@ -26,13 +28,15 @@ function deps(over: Partial<WorkerDeps> = {}) {
     listLeftRuns: () => Promise.resolve([]),
     release: () => Promise.resolve(),
     kill: () => Promise.resolve(),
+    isCurrentRun: () => Promise.resolve(true),
     move: (_id, move) => {
       moves.push(move)
       return Promise.resolve(job)
     },
     runner: fakeRunner(),
     now: () => NOW,
-    delay: () => Promise.resolve(),
+    // The check for a cancel never comes due unless a test asks for it; every other wait ends at once.
+    delay: (ms) => (ms === CANCEL_CHECK_MS ? never(ms) : Promise.resolve()),
     log: (line) => lines.push(line),
     ...over,
   }
@@ -170,6 +174,134 @@ describe('runOnce when the worker is stopping', () => {
   })
 })
 
+describe('runOnce when a person cancels the running job', () => {
+  /** The check for a cancel and the grace end at once; every other wait never does. */
+  const due: Delay = (ms) => (ms === CANCEL_CHECK_MS || ms === CANCEL_GRACE_MS ? Promise.resolve() : never(ms))
+  const gone = () => Promise.resolve(false)
+
+  function cancelled(over: Partial<WorkerDeps> = {}) {
+    const calls: string[] = []
+    const made = deps({
+      isCurrentRun: gone,
+      delay: due,
+      kill: () => {
+        calls.push('kill')
+        return Promise.resolve()
+      },
+      release: () => {
+        calls.push('release')
+        return Promise.resolve()
+      },
+      ...over,
+    })
+    return { ...made, calls }
+  }
+
+  it('runOnce aborts the runner, kills what is left, releases the job and writes no result', async () => {
+    const signals: AbortSignal[] = []
+    const runner: AgentRunner = (running, signal) => {
+      signals.push(signal)
+      return untilAborted(running, signal)
+    }
+    const { all, calls, moves, lines } = cancelled({ runner })
+
+    await expect(runOnce(all, live())).resolves.toBe(true)
+
+    expect(signals.map((signal) => signal.aborted)).toEqual([true])
+    expect(calls).toEqual(['kill', 'release'])
+    expect(moves).toEqual([])
+    expect(lines).toContain('job TST-1 (job-1): cancelled, stopping its run')
+    expect(lines).toContain('job TST-1 (job-1): its run is stopped')
+  })
+
+  it('runOnce checks for a cancel every CANCEL_CHECK_MS while the run goes on', async () => {
+    const waits: number[] = []
+    let checks = 0
+    const { all } = cancelled({
+      runner: untilAborted,
+      isCurrentRun: () => Promise.resolve(++checks < 3),
+      delay: (ms) => {
+        waits.push(ms)
+        return due(ms)
+      },
+    })
+
+    await runOnce(all, live())
+
+    expect(CANCEL_CHECK_MS).toBeLessThanOrEqual(5_000)
+    expect(checks).toBe(3)
+    expect(waits.slice(0, 3)).toEqual([CANCEL_CHECK_MS, CANCEL_CHECK_MS, CANCEL_CHECK_MS])
+  })
+
+  it('a runner that does not end on a cancel has its run killed, and is waited for before the release', async () => {
+    let end = () => {}
+    const runner: AgentRunner = () => new Promise((resolve) => (end = () => resolve({ ok: true })))
+    const made = cancelled({ runner })
+    made.all.kill = () => {
+      made.calls.push('kill')
+      // The runner ends only once its containers are gone.
+      void Promise.resolve().then(() => end())
+      return Promise.resolve()
+    }
+
+    await runOnce(made.all, live())
+
+    expect(made.calls).toEqual(['kill', 'kill', 'release'])
+    expect(made.moves).toEqual([])
+  })
+
+  it('a stop while a cancelled run still goes on leaves it for the next start', async () => {
+    const stop = new AbortController()
+    const made = cancelled({ runner: () => new Promise(() => {}) })
+    made.all.kill = () => {
+      made.calls.push('kill')
+      stop.abort()
+      return Promise.resolve()
+    }
+
+    await expect(runOnce(made.all, stop.signal)).resolves.toBe(true)
+
+    expect(made.calls).toEqual(['kill'])
+    expect(made.moves).toEqual([])
+  })
+
+  it('a kill that fails after a cancel is logged, and the job is not released', async () => {
+    const { all, calls, lines } = cancelled({
+      runner: untilAborted,
+      kill: () => Promise.reject(new Error('no runtime')),
+    })
+
+    await expect(runOnce(all, live())).resolves.toBe(true)
+
+    expect(calls).toEqual([])
+    expect(lines.join('\n')).toContain('kill failed (no runtime), trying again before the next job')
+  })
+
+  it('runOnce drops the result of a job that was cancelled as its run ended', async () => {
+    const { all, calls, moves, lines } = cancelled({ delay: never })
+
+    await runOnce(all, live())
+
+    expect(moves).toEqual([])
+    expect(calls).toEqual(['kill', 'release'])
+    expect(lines).toContain('job TST-1 (job-1): cancelled, its result is dropped')
+  })
+
+  it('a check for a cancel that fails is logged once and tried again', async () => {
+    let checks = 0
+    const { all, calls, lines } = cancelled({
+      runner: untilAborted,
+      isCurrentRun: () => (++checks < 3 ? Promise.reject(new Error('connection lost')) : gone()),
+    })
+
+    await runOnce(all, live())
+
+    expect(checks).toBe(3)
+    expect(calls).toEqual(['kill', 'release'])
+    expect(lines.filter((line) => line.includes('cannot check for a cancel'))).toHaveLength(1)
+  })
+})
+
 describe('runWorker', () => {
   it('runWorker waits IDLE_MS when nothing is due and stops once aborted', async () => {
     const stop = new AbortController()
@@ -188,7 +320,7 @@ describe('runWorker', () => {
 
   it('runWorker takes the next job without waiting after a finished one', async () => {
     const stop = new AbortController()
-    const delay = vi.fn(() => Promise.resolve())
+    const delay = vi.fn<Delay>((ms) => (ms === CANCEL_CHECK_MS ? never(ms) : Promise.resolve()))
     let claims = 0
     const { all } = deps({
       claim: () => {
@@ -199,7 +331,8 @@ describe('runWorker', () => {
     })
     await runWorker(all, stop.signal)
     expect(claims).toBe(2)
-    expect(delay).not.toHaveBeenCalled()
+    // The only waits are the checks for a cancel: nothing pauses between the two jobs.
+    expect(delay.mock.calls.filter(([ms]) => ms !== CANCEL_CHECK_MS)).toEqual([])
   })
 
   it('runWorker claims nothing until recovery has succeeded, retrying after IDLE_MS', async () => {
