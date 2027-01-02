@@ -1,5 +1,5 @@
 import { execFile, type ExecFileException } from 'node:child_process'
-import { mkdirSync, renameSync } from 'node:fs'
+import { mkdirSync, renameSync, rmSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { agentCommitMessage, hasJobMarker } from './commit-message'
@@ -69,6 +69,9 @@ export type PushOptions = { jobId: string; logins: readonly string[]; token?: st
 /** `logins`: values that must not appear in the diff. */
 export type DiffOptions = { logins: readonly string[]; signal?: AbortSignal }
 
+/** `commit` is the one written out. */
+export type ExportResult = { ok: true; commit: string } | { ok: false; error: HostGitError }
+
 /** `pushed` is false when the remote branch is already at HEAD (compared with the remote, not a local ref). */
 export type PushResult = { ok: true; pushed: boolean; commit: string } | { ok: false; error: HostGitError }
 
@@ -80,6 +83,8 @@ type ExecOptions = {
   token?: string
   author?: CommitAuthor
   maxBuffer?: number
+  /** A git index file of its own, so the copy's index is left as it is. */
+  index?: string
 }
 
 function authEnv(token: string | undefined): Record<string, string> {
@@ -102,6 +107,7 @@ async function execGit(deps: HostGitDeps, args: string[], cwd: string, options: 
     GIT_TERMINAL_PROMPT: '0',
     ...authEnv(options.token),
   }
+  if (options.index) env.GIT_INDEX_FILE = options.index
   if (options.author) {
     const { name, email } = options.author
     env.GIT_AUTHOR_NAME = name
@@ -142,14 +148,17 @@ function failed(operation: string, detail: string) {
   return { ok: false as const, error: { code: 'git-failed' as const, operation, detail } }
 }
 
+/** Is the resolved `child` the folder `parent`, or inside it? */
+function isWithin(parent: string, child: string): boolean {
+  const rel = relative(parent, child)
+  return !(rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel))
+}
+
 /** The resolved folder and git dir. A git dir inside the agent's folder is a caller bug: throw. */
 function openCopy(copy: Pick<RunCopy, 'folder' | 'gitDir'>): { folder: string; gitDir: string } {
   const folder = resolve(copy.folder)
   const gitDir = resolve(copy.gitDir)
-  const rel = relative(folder, gitDir)
-  if (!(rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel))) {
-    throw new Error('the git dir must be outside the agent folder')
-  }
+  if (isWithin(folder, gitDir)) throw new Error('the git dir must be outside the agent folder')
   return { folder, gitDir }
 }
 
@@ -306,6 +315,46 @@ export async function checkDiff(
   if (!head.ok) return head
   const refused = await diffRefusal(deps, { ...dirs, base: copy.base }, head.commit, options)
   return refused ? { ok: false, error: refused } : { ok: true }
+}
+
+/**
+ * Writes what HEAD holds into `folder`, a new folder outside the agent's folder and git dir: a clean checkout with
+ * no uncommitted, untracked or ignored file and no `.git`. Not `git archive`: its `export-ignore` attribute
+ * would leave files out of what the checks see. A `.git` in the agent's folder refuses before git runs.
+ */
+export async function exportHead(
+  deps: HostGitDeps,
+  copy: RunCopy,
+  folder: string,
+  signal?: AbortSignal,
+): Promise<ExportResult> {
+  const dirs = openCopy(copy)
+  const target = resolve(folder)
+  if (isWithin(dirs.folder, target) || isWithin(dirs.gitDir, target)) {
+    throw new Error('the export folder must be outside the agent folder and the git dir')
+  }
+  const blocked = dotGitError(dirs.folder)
+  if (blocked) return { ok: false, error: blocked }
+  const head = await headOf(deps, dirs, signal)
+  if (!head.ok) return head
+  try {
+    mkdirSync(dirname(target), { recursive: true })
+    mkdirSync(target)
+  } catch (error) {
+    return failed('export', (error as NodeJS.ErrnoException).code ?? 'failed')
+  }
+  const index = `${target}.index`
+  const out = { folder: target, gitDir: dirs.gitDir }
+  const common = { timeout: deps.localTimeoutMs ?? LOCAL_TIMEOUT_MS, signal, index }
+  try {
+    const read = await hostGit(deps, out, ['read-tree', head.commit], common)
+    if (!read.ok) return failed('read-tree', read.detail)
+    const written = await hostGit(deps, out, ['checkout-index', '--all'], common)
+    if (!written.ok) return failed('checkout-index', written.detail)
+  } finally {
+    rmSync(index, { force: true })
+  }
+  return { ok: true, commit: head.commit }
 }
 
 /**

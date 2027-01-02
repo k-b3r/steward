@@ -14,7 +14,15 @@ import {
 import { tmpdir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { checkDiff, cloneFresh, commitChanges, pushBranch, type HostGitDeps, type RunCopy } from './host-git'
+import {
+  checkDiff,
+  cloneFresh,
+  commitChanges,
+  exportHead,
+  pushBranch,
+  type HostGitDeps,
+  type RunCopy,
+} from './host-git'
 
 // Real git against local bare repositories only: no test ever talks to a real remote.
 const ROOT = mkdtempSync(join(tmpdir(), 'host-git-'))
@@ -390,6 +398,46 @@ describe('checkDiff', () => {
       ok: false,
       error: { code: 'dot-git', paths: ['.git'] },
     })
+  })
+})
+
+describe('exportHead', () => {
+  it('exportHead writes the committed files only, also ones export-ignore names, and leaves the copy as it was', async () => {
+    const copy = await freshCopy('export')
+    writeFileSync(join(copy.folder, '.gitattributes'), 'hidden.test.ts export-ignore\n')
+    writeFileSync(join(copy.folder, 'hidden.test.ts'), 'test\n')
+    writeFileSync(join(copy.folder, '.gitignore'), 'ignored\n')
+    writeFileSync(join(copy.folder, 'ignored'), 'x\n')
+    const committed = await commitWork(copy)
+    const commit = committed.ok ? committed.commit : null
+    writeFileSync(join(copy.folder, 'app.txt'), 'uncommitted\n')
+    writeFileSync(join(copy.folder, 'untracked.txt'), 'x\n')
+    const target = join(ROOT, 'export', 'out')
+
+    await expect(exportHead(deps, copy, target)).resolves.toEqual({ ok: true, commit })
+
+    expect(readdirSync(target).sort()).toEqual(['.gitattributes', '.gitignore', 'app.txt', 'hidden.test.ts'])
+    expect(readFileSync(join(target, 'app.txt'), 'utf8')).toBe('one\ntwo\n')
+    expect(existsSync(`${target}.index`)).toBe(false)
+    expect(hostGit(copy, ['status', '--porcelain']).trimEnd().split('\n')).toEqual([' M app.txt', '?? untracked.txt'])
+  })
+
+  it('exportHead refuses a folder that exists or is inside the copy, and a .git in the copy', async () => {
+    const copy = await freshCopy('export-refused')
+    const taken = join(ROOT, 'export-refused', 'taken')
+    mkdirSync(taken)
+
+    await expect(exportHead(deps, copy, taken)).resolves.toEqual({
+      ok: false,
+      error: { code: 'git-failed', operation: 'export', detail: 'EEXIST' },
+    })
+    await expect(exportHead(deps, copy, join(copy.folder, 'out'))).rejects.toThrow('outside')
+    mkdirSync(join(copy.folder, '.git'))
+    await expect(exportHead(deps, copy, join(ROOT, 'export-refused', 'out'))).resolves.toEqual({
+      ok: false,
+      error: { code: 'dot-git', paths: ['.git'] },
+    })
+    expect(existsSync(join(ROOT, 'export-refused', 'out'))).toBe(false)
   })
 })
 

@@ -45,7 +45,8 @@ The real runner that runs containers around host git is not built yet.
   `checkDiff` and `pushBranch` apply the diff rules of `push-rules.ts` (pure): no change (push answers that as
   nothing to push), a path under `.github/` or `node_modules/`, or a login in any commit of the range (fail
   closed if too big). `pushBranch` compares `ls-remote` with the remote before "nothing to push", refuses a
-  missing branch or an unmarked tip, and never forces. A GitHub token
+  missing branch or an unmarked tip, and never forces. `exportHead` writes a clean checkout of HEAD for the checks
+  (no uncommitted, ignored or `.git` file; `export-ignore` does not apply). A GitHub token
   travels only in the env of clone, `ls-remote` and push. `findDotGit` comes from this module.
 - `agent-result.ts` (pure) turns Pi's headless JSON events, exit code and the two fixed stderr texts into an
   outcome: `done` with fixed sub-agent failure notes, `failed` with a `FailureRecord` for `decideRetry`, or `pause`
