@@ -20,6 +20,8 @@ export type RecoveryDeps = {
   log: (line: string) => void
   /** The ticket claim, null or absent while the claim is off. */
   claim?: TicketClaim | null
+  /** True while the job is still `running` on the run it was listed with; absent when unknown. */
+  isCurrentRun?: (job: Job) => Promise<boolean>
 }
 
 export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -54,6 +56,17 @@ export function errorText(error: unknown): string {
     }
   }
   return message(error).replace(URL_PATTERN, '<url>')
+}
+
+/** True unless `isCurrentRun` says the job was cancelled or cannot be checked. */
+async function stillRunning(deps: RecoveryDeps, job: Job): Promise<boolean> {
+  if (!deps.isCurrentRun) return true
+  try {
+    return await deps.isCurrentRun(job)
+  } catch (error) {
+    deps.log(`${labelOf(job)}: cannot check whether it is still running (${errorText(error)}), leaving no comment`)
+    return false
+  }
 }
 
 /** Kills what is left of a job's run. Rejects when that is not confirmed in time. */
@@ -111,7 +124,7 @@ export async function recover(deps: RecoveryDeps, stop: AbortSignal): Promise<vo
       const now = deps.now()
       // `from`: a job cancelled since it was listed must not be moved.
       const move = { ...failureMove(job, LEFT_RUNNING, now), from: 'running' as const }
-      if (move.to === 'failed' && deps.claim) {
+      if (move.to === 'failed' && deps.claim && (await stillRunning(deps, job))) {
         try {
           await deps.claim.noteFailure(job, stop)
         } catch (error) {

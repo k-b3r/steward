@@ -118,6 +118,18 @@ describe('recover', () => {
     expect(noteFailure).not.toHaveBeenCalled()
   })
 
+  it('recover leaves no comment for a job cancelled after it was listed', async () => {
+    const noteFailure = vi.fn(() => Promise.resolve())
+    const { all } = deps([running('a', 'TST-1', 2)], {
+      claim: { ticket: () => Promise.resolve({ kind: 'ready' }), noteFailure },
+      isCurrentRun: () => Promise.resolve(false),
+    })
+
+    await recover(all, live())
+
+    expect(noteFailure).not.toHaveBeenCalled()
+  })
+
   it('recover logs a failure comment that cannot be left and fails the job anyway', async () => {
     const lines: string[] = []
     const calls: string[] = []
