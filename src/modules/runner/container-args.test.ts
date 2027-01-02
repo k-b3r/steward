@@ -393,6 +393,15 @@ describe('deploy/guard.nft', () => {
     ])
   })
 
+  it('accepts DNS before it rejects the range the DNS address is in', () => {
+    const range = rules.indexOf('ip daddr 169.254.0.0/16 counter reject')
+    for (const protocol of ['udp', 'tcp']) {
+      const accept = rules.indexOf(`ip daddr ${GUARD_DNS} ${protocol} dport 53 accept`)
+      expect(accept).toBeGreaterThan(-1)
+      expect(accept).toBeLessThan(range)
+    }
+  })
+
   it('changes only its own table, so it can never wipe other rules', () => {
     const statements = rules.split('\n').filter((line) => /^\s*(add|flush|delete|table)\b/.test(line))
     expect(statements).toEqual([
