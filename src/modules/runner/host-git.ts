@@ -1,5 +1,5 @@
 import { execFile, type ExecFileException } from 'node:child_process'
-import { mkdirSync, renameSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { agentCommitMessage, hasJobMarker } from './commit-message'
@@ -335,13 +335,18 @@ export async function exportHead(
   if (blocked) return { ok: false, error: blocked }
   const head = await headOf(deps, dirs, signal)
   if (!head.ok) return head
+  let scratch = ''
   try {
+    // The index goes in a new folder of the git dir, so no file beside the target is written over. The target is
+    // made last: a failure before it leaves nothing of it.
+    scratch = mkdtempSync(join(dirs.gitDir, 'export-'))
     mkdirSync(dirname(target), { recursive: true })
     mkdirSync(target)
   } catch (error) {
+    if (scratch) rmSync(scratch, { recursive: true, force: true })
     return failed('export', (error as NodeJS.ErrnoException).code ?? 'failed')
   }
-  const index = `${target}.index`
+  const index = join(scratch, 'index')
   const out = { folder: target, gitDir: dirs.gitDir }
   const common = { timeout: deps.localTimeoutMs ?? LOCAL_TIMEOUT_MS, signal, index }
   try {
@@ -357,7 +362,7 @@ export async function exportHead(
       }
     }
   } finally {
-    rmSync(index, { force: true })
+    rmSync(scratch, { recursive: true, force: true })
   }
   return { ok: true, commit: head.commit }
 }
