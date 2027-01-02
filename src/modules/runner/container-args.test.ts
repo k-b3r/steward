@@ -1,0 +1,271 @@
+import { describe, expect, it } from 'vitest'
+import {
+  AGENT_LOGIN_ENV,
+  AGENT_PATHS,
+  agentRunArgs,
+  containerName,
+  RUN_LABELS,
+  type AgentRunInput,
+} from './container-args'
+
+const JOB = '11111111-1111-4111-8111-111111111111'
+const RUN = '22222222-2222-4222-8222-222222222222'
+
+const BASE: AgentRunInput = {
+  instance: 'personal',
+  jobId: JOB,
+  runId: RUN,
+  image: 'localhost/steward-pi:1.12.0',
+  copyDir: '/home/kim/steward/runs/personal/run/work',
+  gitDir: '/home/kim/steward/runs/personal/run/git',
+  homeDir: '/home/kim/steward/runs/personal/run/home',
+  guard: `steward-personal-guard-${RUN}`,
+  uid: 1000,
+  gid: 1000,
+  timeoutSeconds: 3300,
+  model: 'anthropic/claude-sonnet-5-6',
+  extension: '/home/pi/.pi/agent/extensions/subagent/index.ts',
+  prompt: 'Fix the failing test',
+}
+
+const args = (overrides: Partial<AgentRunInput> = {}) => agentRunArgs({ ...BASE, ...overrides })
+
+describe('containerName', () => {
+  it('names a container by instance, kind and run, so two runs of a job never share one', () => {
+    expect(containerName('agent', { instance: 'personal', runId: RUN })).toBe(`steward-personal-agent-${RUN}`)
+    expect(containerName('guard', { instance: 'personal', runId: RUN })).toBe(`steward-personal-guard-${RUN}`)
+    expect(containerName('agent', { instance: 'personal', runId: JOB })).not.toBe(
+      containerName('agent', { instance: 'personal', runId: RUN }),
+    )
+  })
+
+  it('refuses an instance or run id that would make a bad name', () => {
+    expect(() => containerName('agent', { instance: 'Personal', runId: RUN })).toThrow(RangeError)
+    expect(() => containerName('agent', { instance: 'personal', runId: 'a b' })).toThrow(RangeError)
+    expect(() => containerName('agent', { instance: 'personal', runId: '-x' })).toThrow(RangeError)
+  })
+})
+
+describe('agentRunArgs', () => {
+  it('builds the exact argv for a fresh run', () => {
+    expect(args()).toEqual([
+      'run',
+      '--rm',
+      '--pull=never',
+      `--name=steward-personal-agent-${RUN}`,
+      `--label=steward.instance=personal`,
+      `--label=steward.job=${JOB}`,
+      `--label=steward.run=${RUN}`,
+      `--userns=container:steward-personal-guard-${RUN}`,
+      `--network=container:steward-personal-guard-${RUN}`,
+      '--user=1000:1000',
+      '--cpus=2',
+      '--memory=4096m',
+      '--pids-limit=1024',
+      '--timeout=3300',
+      '--cap-drop=ALL',
+      '--security-opt=no-new-privileges',
+      '--http-proxy=false',
+      '--env-host=false',
+      '--volume=/home/kim/steward/runs/personal/run/work:/workspace',
+      '--volume=/home/kim/steward/runs/personal/run/git:/gitdir:ro',
+      '--volume=/home/kim/steward/runs/personal/run/home:/home/pi',
+      '--workdir=/workspace',
+      '--env=HOME=/home/pi',
+      '--env=GIT_DIR=/gitdir',
+      '--env=GIT_WORK_TREE=/workspace',
+      '--env=ANTHROPIC_OAUTH_TOKEN',
+      '--env=OPENCODE_API_KEY',
+      'localhost/steward-pi:1.12.0',
+      'pi',
+      '--mode',
+      'json',
+      '-p',
+      '--no-approve',
+      '--model',
+      'anthropic/claude-sonnet-5-6',
+      '-e',
+      '/home/pi/.pi/agent/extensions/subagent/index.ts',
+      '--',
+      'Fix the failing test',
+    ])
+  })
+
+  it('adds --continue for a fix round, before the prompt and after --no-approve', () => {
+    const withContinue = args({ continuing: true })
+    expect(withContinue).toContain('--continue')
+    expect(withContinue.indexOf('--continue')).toBe(withContinue.indexOf('--no-approve') + 1)
+    expect(withContinue.indexOf('--continue')).toBeLessThan(withContinue.indexOf('--'))
+    expect(args({ continuing: false })).not.toContain('--continue')
+  })
+
+  it('puts the prompt last, after --, so a leading dash or @ is text and not an option or file', () => {
+    for (const prompt of ['-p --help', '@ticket.md please', '--model anthropic/claude-sonnet-5-6', 'line\nline']) {
+      const built = args({ prompt })
+      expect(built.at(-1)).toBe(prompt)
+      expect(built.at(-2)).toBe('--')
+      expect(built.filter((arg) => arg === '--')).toHaveLength(1)
+    }
+  })
+
+  it('passes the two logins by name only, never with a value, from the podman client env', () => {
+    expect(AGENT_LOGIN_ENV).toEqual(['ANTHROPIC_OAUTH_TOKEN', 'OPENCODE_API_KEY'])
+    const env = args().filter((arg) => arg.startsWith('--env='))
+    expect(env).toEqual([
+      '--env=HOME=/home/pi',
+      '--env=GIT_DIR=/gitdir',
+      '--env=GIT_WORK_TREE=/workspace',
+      '--env=ANTHROPIC_OAUTH_TOKEN',
+      '--env=OPENCODE_API_KEY',
+    ])
+    for (const name of AGENT_LOGIN_ENV) expect(args()).toContain(`--env=${name}`)
+  })
+
+  it('takes no environment from the host but the names listed, not even the proxy settings', () => {
+    const built = args()
+    // Verified 2027-01-02 (podman 5.7.0): without --http-proxy=false a host http_proxy enters the container.
+    expect(built).toContain('--http-proxy=false')
+    expect(built).toContain('--env-host=false')
+    expect(
+      built.some((arg) => /^--env=[A-Z0-9_]+=/.test(arg) && !/^(HOME|GIT_DIR|GIT_WORK_TREE)=/.test(arg.slice(6))),
+    ).toBe(false)
+  })
+
+  it('joins the guard network and userns, never host or none', () => {
+    const built = args()
+    expect(built).toContain(`--network=container:steward-personal-guard-${RUN}`)
+    expect(built).toContain(`--userns=container:steward-personal-guard-${RUN}`)
+    expect(built.some((arg) => arg === '--network=host' || arg === '--network=none')).toBe(false)
+    expect(built.some((arg) => /^--network/.test(arg))).toBe(true)
+    expect(built.filter((arg) => arg.startsWith('--network') || arg.startsWith('--userns'))).toEqual([
+      `--userns=container:steward-personal-guard-${RUN}`,
+      `--network=container:steward-personal-guard-${RUN}`,
+    ])
+  })
+
+  it('runs as the host user, with no extra rights and a time limit', () => {
+    const built = args()
+    expect(built).toContain('--user=1000:1000')
+    expect(built).toContain('--cap-drop=ALL')
+    expect(built).toContain('--security-opt=no-new-privileges')
+    expect(built).not.toContain('--privileged')
+    expect(built).toContain('--timeout=3300')
+    expect(built).toContain('--rm')
+  })
+
+  it('mounts the copy writable, the git dir read-only and HOME outside the copy', () => {
+    const built = args()
+    const volumes = built.filter((arg) => arg.startsWith('--volume='))
+    expect(volumes).toEqual([
+      `--volume=${BASE.copyDir}:${AGENT_PATHS.work}`,
+      `--volume=${BASE.gitDir}:${AGENT_PATHS.gitDir}:ro`,
+      `--volume=${BASE.homeDir}:${AGENT_PATHS.home}`,
+    ])
+    expect(volumes[1]).toMatch(/:ro$/)
+    expect(volumes.some((volume) => volume.includes(`:${AGENT_PATHS.home}:ro`))).toBe(false)
+  })
+
+  it('labels every container with the instance, the job and the run, and never pulls an image', () => {
+    const built = args()
+    expect(RUN_LABELS).toEqual({ instance: 'steward.instance', job: 'steward.job', run: 'steward.run' })
+    expect(built).toContain(`--label=steward.instance=personal`)
+    expect(built).toContain(`--label=steward.job=${JOB}`)
+    expect(built).toContain(`--label=steward.run=${RUN}`)
+    expect(built).toContain('--pull=never')
+  })
+
+  it('gives the container one image, the plan limits and the model it is told', () => {
+    const built = args({ model: 'opencode-go/deepseek-v4.1-flash' })
+    expect(built).toContain('--cpus=2')
+    expect(built).toContain('--memory=4096m')
+    expect(built).toContain('--pids-limit=1024')
+    expect(built).toContain('opencode-go/deepseek-v4.1-flash')
+    expect(built.indexOf('opencode-go/deepseek-v4.1-flash')).toBeGreaterThan(built.indexOf(BASE.image))
+    expect(built[built.indexOf(BASE.image) + 1]).toBe('pi')
+  })
+
+  it('is a pure function of its input', () => {
+    const input: AgentRunInput = { ...BASE }
+    expect(agentRunArgs(input)).toEqual(agentRunArgs(input))
+    expect(input).toEqual(BASE)
+  })
+})
+
+describe('agentRunArgs guards', () => {
+  it.each(['-rm', ' steward-pi', 'steward pi', '', '--privileged', 'steward\npi'])(
+    'refuses the image %j, which podman would read as an option or cannot take',
+    (image) => {
+      expect(() => args({ image })).toThrow(RangeError)
+    },
+  )
+
+  it('accepts a pinned image reference with a registry, a tag and a digest', () => {
+    expect(args({ image: 'localhost/steward-pi@sha256:abc123' })).toContain('localhost/steward-pi@sha256:abc123')
+    expect(args({ image: 'ghcr.io/k-b3r/steward-pi:1.12.0' })).toContain('ghcr.io/k-b3r/steward-pi:1.12.0')
+  })
+
+  it.each(['-x', '--help', '--model', ' anthropic/claude-sonnet-5-6', 'anthropic/claude sonnet', ''])(
+    'refuses the model %j, which Pi could read as a flag or is malformed',
+    (model) => {
+      expect(() => args({ model })).toThrow(RangeError)
+    },
+  )
+
+  it.each(['runs/work', './work', '/runs/a:b', '/runs/a\nb', '', '/runs/a\0b'])(
+    'refuses the copy dir %j',
+    (copyDir) => {
+      expect(() => args({ copyDir })).toThrow(RangeError)
+    },
+  )
+
+  it.each(['runs/git', '/runs/a:b', '/runs/a\nb'])('refuses the git dir %j', (gitDir) => {
+    expect(() => args({ gitDir })).toThrow(RangeError)
+  })
+
+  it.each(['runs/home', '/runs/a:b', '/home/kim/steward/runs/home\n'])('refuses the home dir %j', (homeDir) => {
+    expect(() => args({ homeDir })).toThrow(RangeError)
+  })
+
+  it.each(['a b', '-guard', 'guard:x', 'Guard', '', 'g'.repeat(65)])('refuses the guard container name %j', (guard) => {
+    expect(() => args({ guard })).toThrow(RangeError)
+  })
+
+  it.each(['Personal', '1personal', 'personal_x', '', 'a'.repeat(32)])('refuses the instance %j', (instance) => {
+    expect(() => args({ instance })).toThrow(RangeError)
+  })
+
+  it.each(['-x', 'a b', 'nested/slash', '', 'x'.repeat(65)])('refuses the job id %j', (jobId) => {
+    expect(() => args({ jobId })).toThrow(RangeError)
+  })
+
+  it.each(['-x', 'a b', 'nested/slash', '', 'x'.repeat(65)])('refuses the run id %j', (runId) => {
+    expect(() => args({ runId })).toThrow(RangeError)
+  })
+
+  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])('refuses the time left %s', (timeoutSeconds) => {
+    expect(() => args({ timeoutSeconds })).toThrow(RangeError)
+  })
+
+  it.each([-1, 1.5, Number.NaN])('refuses the uid %s', (uid) => {
+    expect(() => args({ uid })).toThrow(RangeError)
+  })
+
+  it.each([-1, 1.5, Number.NaN])('refuses the gid %s', (gid) => {
+    expect(() => args({ gid })).toThrow(RangeError)
+  })
+
+  it('accepts a host uid of 0, which a test runner may have', () => {
+    expect(args({ uid: 0, gid: 0 })).toContain('--user=0:0')
+  })
+
+  it.each(['extensions/index.ts', '/ext with space/index.ts', '/ext\nindex.ts', '/ext/index.ts\n', ''])(
+    'refuses the extension path %j',
+    (extension) => {
+      expect(() => args({ extension })).toThrow(RangeError)
+    },
+  )
+
+  it.each(['', 'has \0 a nul'])('refuses the prompt %j', (prompt) => {
+    expect(() => args({ prompt })).toThrow(RangeError)
+  })
+})
