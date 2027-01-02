@@ -382,6 +382,20 @@ describe('checkDiff', () => {
     expect(tipOf(remote)).toBe(copy.base)
   })
 
+  it('checkDiff and pushBranch refuse commits that cancel each other out, and push nothing', async () => {
+    const remote = makeRemote()
+    const copy = await freshCopy('diff-cancelled', remote)
+    write(copy, 'src/new.ts')
+    await commitWork(copy)
+    rmSync(join(copy.folder, 'src'), { recursive: true })
+    await commitWork(copy)
+    const refused = { ok: false, error: { code: 'no-change' } }
+
+    await expect(checkDiff(deps, copy, { logins: [] })).resolves.toEqual(refused)
+    await expect(pushBranch(deps, copy, { jobId: JOB, logins: [] })).resolves.toEqual(refused)
+    expect(tipOf(remote)).toBe(copy.base)
+  })
+
   it('checkDiff refuses a file moved out of .github', async () => {
     const remote = makeRemote()
     const earlier = await freshCopy('diff-moved-earlier', remote)

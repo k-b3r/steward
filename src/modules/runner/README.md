@@ -42,8 +42,8 @@ The real runner that runs containers around host git is not built yet.
   `GIT_CONFIG_NOSYSTEM=1`, no inherited `GIT_*`), has a time limit, and checks `findDotGit` first (any `.git`,
   or an unlistable folder, refuses before git runs). `commitChanges` commits what changed with a message ending
   `steward-job: <job id>` (the claim marker, [ADR 0020](../../../docs/adr/0020-claim-with-a-draft-pr.md)).
-  `checkDiff` and `pushBranch` apply the diff rules of `push-rules.ts` (pure): no change (push answers that as
-  nothing to push), a path under `.github/` or `node_modules/`, or a login in any commit of the range (fail
+  `checkDiff` and `pushBranch` apply the diff rules of `push-rules.ts` (pure): no change (for a branch already at HEAD
+  that is just nothing to push), a path under `.github/` or `node_modules/`, or a login in any commit of the range (fail
   closed if too big). `pushBranch` compares `ls-remote` with the remote before "nothing to push", refuses a
   missing branch or an unmarked tip, and never forces. `exportHead` writes a clean checkout of HEAD for the checks
   (no uncommitted, ignored or `.git` file; `export-ignore` does not apply). A GitHub token

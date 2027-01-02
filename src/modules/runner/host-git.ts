@@ -283,9 +283,7 @@ async function refusalFor(
   const tip = await hostGit(deps, copy, ['log', '-1', '--format=%B', head], { timeout, signal: options.signal })
   if (!tip.ok) return { code: 'git-failed', operation: 'log', detail: tip.detail }
   if (!hasJobMarker(tip.stdout, options.jobId)) return { code: 'no-marker' }
-  const refused = await diffRefusal(deps, copy, head, options)
-  // No change pushes nothing, which `pushBranch` answers as `pushed: false`.
-  return refused?.code === 'no-change' ? null : refused
+  return diffRefusal(deps, copy, head, options)
 }
 
 /** The sha of HEAD of a copy. */
@@ -368,8 +366,9 @@ export async function exportHead(
  * Pushes HEAD to the claim branch on `origin`, never forced. A `.git` in the folder refuses before git runs.
  * `ls-remote` reads the remote tip: a missing branch is `branch-gone`, an equal tip is `pushed: false` (compared
  * with the remote, not a stale local ref). The tip must end with this job's marker (`no-marker`), and
- * `copy.base..HEAD` must pass the diff rules: no login in any commit (`login-in-diff`) and no path under
- * `.github/` or `node_modules/` (`protected-path`), failing closed if the diff is too large.
+ * `copy.base..HEAD` must pass the diff rules: no login in any commit (`login-in-diff`), no path under
+ * `.github/` or `node_modules/` (`protected-path`) and a net change (`no-change`, unless the branch is already at
+ * HEAD), failing closed if the diff is too large.
  */
 export async function pushBranch(deps: HostGitDeps, copy: RunCopy, options: PushOptions): Promise<PushResult> {
   const dirs = openCopy(copy)
@@ -395,7 +394,8 @@ export async function pushBranch(deps: HostGitDeps, copy: RunCopy, options: Push
   if (remoteTip === 'bad') return failed('ls-remote', 'unexpected output')
   if (remoteTip === null) return { ok: false, error: { code: 'branch-gone' } }
   const refused = await refusalFor(deps, { ...dirs, base: copy.base }, head, options)
-  if (refused) return { ok: false, error: refused }
+  // A branch already at HEAD has nothing to push, so an unchanged diff is no refusal there.
+  if (refused && !(refused.code === 'no-change' && remoteTip === head)) return { ok: false, error: refused }
   if (remoteTip === head) return { ok: true, pushed: false, commit: head }
   const pushed = await hostGit(deps, dirs, ['push', '--quiet', 'origin', `${head}:${ref}`], {
     timeout: remote,
