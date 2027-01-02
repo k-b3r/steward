@@ -43,7 +43,7 @@ Nothing calls this rule yet.
 
 The three writes are `createClaimCommit` (one empty commit on the default branch tip, with the author from config), `createClaimBranch` (the branch named the ticket key pointing at that commit, in one call) and `openDraftPull` (a draft pull request). Nothing is forced and nothing existing is edited. A 422 comes back as `refused` so the caller can read the repository again and decide.
 
-Each call has a 15 s limit; a 429, a 5xx and a rate-limit 403 are retried up to 4 tries with bounded waits; a timeout or network error fails at once. A 401, a plain 403 or a 404 is a `setup` failure, never retried; anything else that outlasts the retries is `infra`. A bad repository name or sha is refused before any request. Any failed read or unexpected shape fails: never a partial list. Errors carry a status and a short fixed text, never the token.
+Each call has a 15 s limit; a 429, a 5xx and a rate-limit 403 are retried up to 4 tries with bounded waits; a timeout or network error fails at once. A 401, a plain 403 or a 404 is a `setup` failure, never retried; anything else that outlasts the retries is `infra`. A bad repository name or sha is a `setup` failure, sent nowhere. Any failed read or unexpected shape fails: never a partial list. Errors carry a status and a short fixed text, never the token.
 
 ## Text on GitHub
 

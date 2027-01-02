@@ -296,8 +296,9 @@ function claimFail(failure: GitHubFailure, error: string): { ok: false; failure:
  * The repository as the claim starts from: where its default branch is, whether it is private (null when
  * GitHub did not say), every branch with its tip sha and every pull request with the facts a claim needs.
  *
- * Any failed read, unexpected shape or page-cap overflow fails: never a partial list. A 401, 403 or 404 is
- * a `setup` failure; anything else is `infra`.
+ * Any failed read, unexpected shape or page-cap overflow fails: never a partial list. A 401, a plain 403
+ * or a 404 is a `setup` failure; a rate-limit 403 that outlasts the retries is `infra`, as is anything
+ * else.
  */
 export async function readClaimRepo(deps: GitHubDeps): Promise<ClaimRepoRead> {
   if (!REPO_PATTERN.test(deps.repo)) return claimFail('setup', 'invalid repository name')
