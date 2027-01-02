@@ -10,7 +10,8 @@ The real runner that runs containers around host git is not built yet.
   `AgentOutcome`, `AgentPause`, `AgentRunReport`, `SubagentFailure`, `HostGitDeps`,
   `RunCopy`, `CommitAuthor`, `CloneOptions`, `CommitOptions`, `PushOptions`, `CloneResult`, `CommitResult`,
   `PushResult` and `HostGitError`; also `makeContainers`, `podmanCli`, `agentRunArgs`, `containerName` and
-  their types `Containers`, `ContainerDeps`, `ContainerResult`, `RunOptions` and `RunRef`.
+  their types `Containers`, `ContainerDeps`, `ContainerResult`, `RunOptions` and `RunRef`; and `fetchLogins` with
+  `AgentLogins`, `LoginDeps` and `LoginResult`.
 - `AgentRunner` gets an `AbortSignal`. When it aborts, the runner stops the agent and settles.
 - A job carries the id of its run (`job.runId`). A runner labels what it starts with it.
 - `AgentKiller` kills what is left of the run `job.runId` names, and no other. `fakeKiller` has nothing to kill.
@@ -32,6 +33,9 @@ The real runner that runs containers around host git is not built yet.
     is starting for the run, and starts nothing for it afterwards.
   - A run that ends normally still needs `kill`: its guard otherwise sleeps until its time limit.
   - Two stewards on one machine need different instance names.
+- `login.ts` (`fetchLogins`) gets the logins of one run from steward's own Pi dir through the host's `pi`: a Claude
+  token good for 70 more minutes and the OpenCode Go key. Any failure is a `pause` for `login`, with fixed words for
+  the log. A stop never kills `pi`, which may be saving a new refresh token. Nothing calls it yet.
 - `podman-cli.ts` runs `podman` with only `PATH`, `HOME`, `XDG_RUNTIME_DIR` and the call's own variables, with a
   time limit; it kills the client's process group.
 - The image the arguments name is built from `deploy/pi-image/` by hand, once: Node 22 slim pinned by digest, `git`, `ripgrep`, pnpm 10.33.3, Pi 1.12.0, `PI_OFFLINE=1` and the sub-agent extension at `/opt/pi/subagent`.
@@ -51,4 +55,4 @@ The real runner that runs containers around host git is not built yet.
   usage limit pauses; an unknown error text is `infra`. `deploy/pi-agent/` holds the run's settings and DeepSeek
   `scout` and `worker` agents; a stand-in model server runs real Pi in `tests/integration/`.
 - Layers: flat. `types.ts`, pure `agent-result.ts`, `commit-message.ts`, `container-args.ts` and `push-rules.ts`,
-  shell `containers.ts`, `fake.ts`, `find-dot-git.ts`, `host-git.ts` and `podman-cli.ts`.
+  shell `containers.ts`, `fake.ts`, `find-dot-git.ts`, `host-git.ts`, `login.ts` and `podman-cli.ts`.

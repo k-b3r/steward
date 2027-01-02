@@ -3,6 +3,10 @@ export { fakeKiller, fakeRunner, parseFakeRunSeconds, slowRunner } from './fake'
 export { readAgentOutcome } from './agent-result'
 export type { AgentOutcome, AgentPause, AgentRunReport, SubagentFailure } from './agent-result'
 export { findDotGit } from './find-dot-git'
+/** @public No caller outside the module yet: `run-job.ts` gets the logins of a run. */
+export { fetchLogins } from './login'
+/** @public */
+export type { AgentLogins, LoginDeps, LoginResult } from './login'
 
 /** @public No caller outside the module yet: `run-job.ts` wires the containers with the real runner. */
 export { agentRunArgs, containerName } from './container-args'
