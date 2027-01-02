@@ -1,6 +1,6 @@
 # Plan: claim a ticket with a draft pull request
 
-Status: 2027-01-02. Steps 1 to 3 are built. Decision: [ADR 0020](../adr/0020-claim-with-a-draft-pr.md).
+Status: 2027-01-02. Steps 1 to 5 are built. Decision: [ADR 0020](../adr/0020-claim-with-a-draft-pr.md).
 
 ## What it does
 
@@ -79,7 +79,10 @@ When a claimed job moves to `failed`, the draft PR stays open and steward adds
 one comment: a fixed sentence plus the hidden marker. No error text (it may
 hold secrets). If a comment with the marker exists, do not add another.
 The comment is posted before the job is moved. If it cannot be posted, log it
-and move the job anyway. An automatic retry adds no comment.
+and move the job anyway. An automatic retry adds no comment. The post is not
+sent again after a 5xx, which may follow a comment GitHub took. Nothing is
+written once the ticket has become the owner's, and recovery at start posts no
+comment (see Open questions).
 
 ## Crashes and reruns
 
@@ -165,7 +168,10 @@ repos. The token comes from `gh auth token --user` and never enters an agent
 container.
 
 Keep it off on real repos while the runner is fake: a claim followed by a fake
-success leaves an empty PR and a `done` job.
+success leaves an empty PR and a `done` job. The worker cannot tell a scratch
+repo from a real one, so it refuses `CLAIM_ENABLED=true` while the runner is
+fake. Step 6 therefore waits for the real runner, unless the owner allows an
+exception.
 
 ## Steps (one small PR each)
 

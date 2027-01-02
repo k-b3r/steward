@@ -48,6 +48,8 @@ It needs a database that already has the migrations, on PostgreSQL 14 or newer. 
 
 Jobs come from intake, which the same command runs when `INTAKE_ENABLED` is `true`. It is off by default, and there is no other command to add a job. It refuses `INTAKE_DRY_RUN=false` until a real runner exists. Its settings and the first dry run are on [The intake module](intake-module.md#the-first-dry-run).
 
+Before a run the worker can also [claim the ticket on GitHub](claim-module.md#in-the-worker). That is off, and stays off while the runner is fake.
+
 The worker runs its TypeScript source through `tsx`, with no build step ([ADR 0017](../adr/0017-run-tsx-no-build-step.md)). `tsx` is a runtime dependency, so a production-only install (`pnpm install --prod`) still has it.
 
 `pnpm worker` is for local use. A service unit should start `tsx` directly (`node_modules/.bin/tsx src/workers/worker/index.ts`), not `pnpm run worker`: when only the main process gets `SIGTERM`, `pnpm run` exits and the worker never receives the signal. The stop handling needs the worker to get it.

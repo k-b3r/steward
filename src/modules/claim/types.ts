@@ -6,6 +6,7 @@ export type Branch = { name: string; sha: string }
 
 /** A pull request with the facts that say who holds a ticket, beyond what intake reads. */
 export type ClaimPull = PullRequest & {
+  number: number
   headSha: string
   draft: boolean
   /** The head branch is in another repository. */
@@ -20,6 +21,15 @@ export type RepoView = {
   pulls: readonly ClaimPull[]
   /** The message of the commit at the tip of the branch named exactly the key; null when there is no such branch. */
   tipMessage: string | null
+}
+
+/** What the claim needs to be told when it is on. `ghAccount` is the login steward uses, which is the owner's. */
+export type ClaimSettings = {
+  ghAccount: string
+  /** `owner/name`. */
+  githubRepo: string
+  /** The author of the claim commit. */
+  author: { name: string; email: string }
 }
 
 /** One job's claim on one ticket. `account` is the GitHub login steward uses, which is the owner's. */

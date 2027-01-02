@@ -1,19 +1,39 @@
 # runner
 
 Does the work of one job. Today it holds a fake runner, which runs no agent and can be made to take time
-(`slowRunner`, set by `FAKE_RUN_SECONDS`), and host git for the folder an agent edited. The real runner that
-runs containers around host git is not built yet.
+(`slowRunner`, set by `FAKE_RUN_SECONDS`), host git for the folder an agent edited, and the containers of a run.
+The real runner that runs containers around host git is not built yet.
 
 - Tables owned: none.
 - Public API (`index.ts`): `fakeRunner`, `slowRunner`, `parseFakeRunSeconds`, `fakeKiller`, `findDotGit`, `cloneFresh`,
   `commitChanges`, `pushBranch`, `readAgentOutcome`, and the types `AgentRunner`, `AgentKiller`, `RunResult`,
   `AgentOutcome`, `AgentPause`, `AgentRunReport`, `SubagentFailure`, `HostGitDeps`,
   `RunCopy`, `CommitAuthor`, `CloneOptions`, `CommitOptions`, `PushOptions`, `CloneResult`, `CommitResult`,
-  `PushResult` and `HostGitError`.
+  `PushResult` and `HostGitError`; also `makeContainers`, `podmanCli`, `agentRunArgs`, `containerName` and
+  their types `Containers`, `ContainerDeps`, `ContainerResult`, `RunOptions` and `RunRef`.
 - `AgentRunner` gets an `AbortSignal`. When it aborts, the runner stops the agent and settles.
 - A job carries the id of its run (`job.runId`). A runner labels what it starts with it.
 - `AgentKiller` kills what is left of the run `job.runId` names, and no other. `fakeKiller` has nothing to kill.
 - `container-args.ts` (pure) builds the `podman run` arguments of one run's agent container: joins the guard's network and user namespace, copy writable, git dir read-only, HOME outside the copy, the two logins by name only and no host variable or proxy, limits and the time left, labels for instance, job and run, and the Pi command with the prompt after `--`.
+- `guardRunArgs` (same file) builds the arguments of a run's network guard: a detached container that only sleeps,
+  on an IPv4-only pasta network. `deploy/guard.nft` is the rules to load into it: they close this machine, the
+  router, the local network and Tailscale, and leave the public internet open.
+- `containers.ts` (one object per worker process) starts a run's guard, runs its containers and removes them.
+  Nothing calls it yet.
+  - `startGuard` loads the rules into the guard's network namespace (`podman unshare nsenter ... nft`), never into
+    the host's. If that fails, the guard is removed.
+  - `run` refuses a container without the instance's and run's labels, without a time limit, or with any network
+    but `none` or its run's loaded guard. Only podman's own options count, not the command arguments after the
+    image; a duplicate or conflicting label or time limit is refused. The logins reach only that call's client.
+    An abort, or a client that had to be killed, removes the run's containers. An exit is `timedOut` only with
+    podman's time-out exit code (255) at or after the limit minus a second, or a client that outlived the limit.
+  - `kill` (an `AgentKiller`) and `removeLeftovers` (for the worker's start) remove by label, check the labels
+    again themselves, and resolve only when a new list shows nothing left. `kill` first stops what this process
+    is starting for the run, and starts nothing for it afterwards.
+  - A run that ends normally still needs `kill`: its guard otherwise sleeps until its time limit.
+  - Two stewards on one machine need different instance names.
+- `podman-cli.ts` runs `podman` with only `PATH`, `HOME`, `XDG_RUNTIME_DIR` and the call's own variables, with a
+  time limit; it kills the client's process group.
 - The image the arguments name is built from `deploy/pi-image/` by hand, once: Node 22 slim pinned by digest, `git`, `ripgrep`, pnpm 10.33.3, Pi 1.12.0, `PI_OFFLINE=1` and the sub-agent extension at `/opt/pi/subagent`.
 - `findDotGit` is the check after every container that could write the copy and before the next host git command: any `.git` in the folder, at any depth, of any kind or letter case, fails the run, and a folder it cannot list throws (ADR 0015 rule 3). Names are read as bytes.
 - Host git (`host-git.ts`) follows [ADR 0015](../../../docs/adr/0015-untrusted-agent-folder.md): fresh copy
@@ -31,4 +51,4 @@ runs containers around host git is not built yet.
   usage limit pauses; an unknown error text is `infra`. `deploy/pi-agent/` holds the run's settings and DeepSeek
   `scout` and `worker` agents; a stand-in model server runs real Pi in `tests/integration/`.
 - Layers: flat. `types.ts`, pure `agent-result.ts`, `commit-message.ts`, `container-args.ts` and `push-rules.ts`,
-  shell `fake.ts`, `find-dot-git.ts` and `host-git.ts`.
+  shell `containers.ts`, `fake.ts`, `find-dot-git.ts`, `host-git.ts` and `podman-cli.ts`.

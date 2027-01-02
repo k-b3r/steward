@@ -8,7 +8,7 @@
 
 **Cancel.** A person stopping a job that is queued or running. It stays cancelled until someone retries it.
 
-**Claim.** Two meanings. Taking the next due job and moving it to `running`, safely, so no other worker takes it (`claimNextJob`). And marking a ticket as taken on GitHub, the work of the [claim module](claim-module.md) (built, not yet called by the worker).
+**Claim.** Two meanings. Taking the next due job and moving it to `running`, safely, so no other worker takes it (`claimNextJob`). And marking a ticket as taken on GitHub, the work of the [claim module](claim-module.md) (off by default).
 
 **Marker.** The last line of the claim commit, `steward-job: <job id>`. It is how steward knows a branch is its own.
 
@@ -36,13 +36,15 @@
 
 **Move.** A requested state change for a job, with its new `attempt`, `nextRunAt`, failure and the run it was made for.
 
+**Network guard.** A small container that holds the network of one run, with firewall rules that close this machine, the router, the local network and Tailscale, and leave the public internet open. The run's other containers join it and cannot change the rules.
+
 **Open job.** A job in `queued` or `running`. Jobs in `done`, `failed` or `cancelled` are not open. Intake limits how many open jobs exist.
 
 **Poll.** One round of intake: read Linear, check GitHub, decide, and create jobs or log what it would create.
 
 **Pure function.** A function that takes data and returns data, with no clock, network or database.
 
-**Runner.** The module that does the work of one job and reports success or a failure kind. Today it holds a fake, the agent container's arguments, the `.git` check, the host git step, the rules that read Pi's events into an outcome and the DeepSeek sub-agent files.
+**Runner.** The module that does the work of one job and reports success or a failure kind. Today it holds a fake, the containers of a run, the agent container's arguments, the `.git` check, the host git step of the real one, the rules that read Pi's events into an outcome and the DeepSeek sub-agent files.
 
 **Recovery.** What a worker does at start with jobs still `running`: it kills what is left of each run, then queues or fails the job.
 

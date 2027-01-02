@@ -8,16 +8,18 @@ Last updated: 2027-01-02.
 
 - Repository set up with shared lint, dependency and CI rules: done.
 - `jobs` module: create, read, list, move and claim jobs, lookup by ticket key, known-ticket lookup, open-job count, retry decisions: done.
-- `claim` module: the ticket key match, the GitHub read and write calls, who holds a ticket, the text for GitHub and `claimTicket` (not called by the worker yet): done.
+- `claim` module: the ticket key match, the GitHub read and write calls, who holds a ticket, the text for GitHub and `claimTicket`: done.
 - Database tables and migrations: done.
 - Rules for the folder an agent edited, with a container test ([ADR 0015](../adr/0015-untrusted-agent-folder.md)): check in the runner module.
 - Agent container arguments and the Pi image (runner plan step 2): built; image built by hand.
+- Containers of a run (runner plan step 3): network guard, time limit, removal by run and at start, tested with real rootless podman: built; the worker does not call them yet.
 - Pi run outcome from headless events, DeepSeek sub-agent files for the container and a stand-in model server that runs real Pi in tests (runner plan step 7): done.
 - Host git for the agent's folder: fresh copy, git dir outside it, commit with the claim marker, push never forced, refuses a login in the diff ([ADR 0020](../adr/0020-claim-with-a-draft-pr.md)): done.
 - A run id on each claim, refusing a write made for an earlier run ([ADR 0021](../adr/0021-run-ids-cancel-and-retry.md)): done.
 - The worker stops the run of a cancelled job, also one cancelled while no worker ran (the kill is a stand-in): done.
 - Commands to list, cancel and retry jobs (`pnpm job:list`, `job:cancel`, `job:retry`): done.
 - Fake runner, delay, and the moves for a finished run: done.
+- The claim in the worker: before a run; a ticket you hold cancels the job, and a job that fails gets one comment on its pull request. Off by default and refused while the runner is fake: done, never run live.
 - Worker loop with the fake runner: done.
 - One worker per database, held by a Postgres lock: done.
 - Stop cuts off the run and queues the job again; at start, jobs left `running` are recovered (the kill is a stand-in): done.
@@ -27,7 +29,7 @@ Last updated: 2027-01-02.
 
 ## Not built yet
 
-- Claim in the worker: call `claimTicket` after taking a job ([plan](../plans/claim.md)).
+- Claim: a live run on a scratch repository ([plan](../plans/claim.md)).
 - Linear writes: write back to Linear. See the gaps below.
 - Failure classifier: turn an error into `infra`, `agent` or `setup`.
 - Real agent runner: a fresh clone, sandboxed containers and the job wiring that uses the run outcome ([plan](../plans/runner.md)).
@@ -50,7 +52,7 @@ Last updated: 2027-01-02.
 ## Next
 
 1. **The owner's first dry run** of intake on the personal workspace ([how](intake-module.md#the-first-dry-run)).
-2. The claim in the worker ([plan](../plans/claim.md)) and the real runner ([plan](../plans/runner.md)).
+2. The rest of the claim ([plan](../plans/claim.md)) and the real runner ([plan](../plans/runner.md)).
 
 ## Open decisions
 

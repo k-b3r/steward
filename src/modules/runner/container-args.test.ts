@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   AGENT_LOGIN_ENV,
   AGENT_PATHS,
   agentRunArgs,
   containerName,
+  GUARD_DNS,
+  guardRunArgs,
   RUN_LABELS,
   type AgentRunInput,
   type ContainerKind,
@@ -67,6 +70,44 @@ describe('containerName', () => {
   it('refuses a kind it does not know', () => {
     expect(() => containerName('spy' as ContainerKind, { instance: 'personal', runId: RUN })).toThrow(RangeError)
   })
+})
+
+describe('guardRunArgs', () => {
+  const guard = { instance: 'personal', jobId: JOB, runId: RUN, image: BASE.image, timeoutSeconds: 3300 }
+
+  it('builds a detached, IPv4-only guard that only sleeps, with the labels, limits and no extra rights', () => {
+    expect(guardRunArgs(guard)).toEqual([
+      'run',
+      '--detach',
+      '--rm',
+      '--pull=never',
+      `--name=steward-personal-guard-${RUN}`,
+      '--label=steward.instance=personal',
+      `--label=steward.job=${JOB}`,
+      `--label=steward.run=${RUN}`,
+      '--userns=keep-id',
+      `--network=pasta:-4,--dns-forward,${GUARD_DNS}`,
+      `--dns=${GUARD_DNS}`,
+      '--cpus=2',
+      '--memory=4096m',
+      '--pids-limit=1024',
+      '--timeout=3300',
+      '--cap-drop=ALL',
+      '--security-opt=no-new-privileges',
+      '--http-proxy=false',
+      '--env-host=false',
+      '--entrypoint=sleep',
+      BASE.image,
+      'inf',
+    ])
+  })
+
+  it.each([{ instance: 'A' }, { jobId: '-x' }, { runId: 'A' }, { timeoutSeconds: 0 }, { image: '--privileged' }])(
+    'refuses a guard input that would break a podman flag or label: %j',
+    (bad) => {
+      expect(() => guardRunArgs({ ...guard, ...bad })).toThrow(RangeError)
+    },
+  )
 })
 
 describe('agentRunArgs', () => {
@@ -331,5 +372,42 @@ describe('agentRunArgs guards', () => {
 
   it.each(['', 'has \0 a nul'])('refuses the prompt %j', (prompt) => {
     expect(() => args({ prompt })).toThrow(RangeError)
+  })
+})
+
+describe('deploy/guard.nft', () => {
+  const rules = readFileSync(new URL('../../../deploy/guard.nft', import.meta.url), 'utf8')
+
+  it('rejects every range the plan lists and accepts port 53 of the DNS address only', () => {
+    const rejected = [...rules.matchAll(/ip6? daddr (\S+) counter reject/g)].map((match) => match[1])
+    expect(rejected).toEqual(
+      '0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 192.168.0.0/16 198.18.0.0/15 224.0.0.0/3 ::1 fc00::/7 fe80::/10 ff00::/8'.split(
+        ' ',
+      ),
+    )
+    const accepted = rules.split('\n').filter((line) => / accept$/.test(line.trim()))
+    expect(accepted.map((line) => line.trim())).toEqual([
+      'oifname "lo" accept',
+      `ip daddr ${GUARD_DNS} udp dport 53 accept`,
+      `ip daddr ${GUARD_DNS} tcp dport 53 accept`,
+    ])
+  })
+
+  it('accepts DNS before it rejects the range the DNS address is in', () => {
+    const range = rules.indexOf('ip daddr 169.254.0.0/16 counter reject')
+    for (const protocol of ['udp', 'tcp']) {
+      const accept = rules.indexOf(`ip daddr ${GUARD_DNS} ${protocol} dport 53 accept`)
+      expect(accept).toBeGreaterThan(-1)
+      expect(accept).toBeLessThan(range)
+    }
+  })
+
+  it('changes only its own table, so it can never wipe other rules', () => {
+    const statements = rules.split('\n').filter((line) => /^\s*(add|flush|delete|table)\b/.test(line))
+    expect(statements).toEqual([
+      'add table inet steward_guard',
+      'flush table inet steward_guard',
+      'table inet steward_guard {',
+    ])
   })
 })

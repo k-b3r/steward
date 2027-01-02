@@ -14,6 +14,7 @@ import { createDb, takeLock } from '../../platform/db'
 import { delay } from '../../platform/delay'
 import { flushed } from '../../platform/flush'
 import { readGhToken } from '../../platform/gh-token'
+import { loadClaim, ticketClaim } from './claim'
 import { loadIntake, runWorkerAndIntake } from './intake'
 import { waitForLock, writeOnlyWhileLocked } from './run'
 
@@ -21,12 +22,17 @@ import { waitForLock, writeOnlyWhileLocked } from './run'
 const WORKER_LOCK_KEY = 0x73746577
 /** A stop that takes longer is cut off. Below systemd's default stop timeout of 90 s. */
 const STOP_DEADLINE_MS = 60_000
+/** Only the fake runner is wired here. While it is, the claim cannot be turned on. */
+const RUNNER_IS_FAKE = true
 
 const url = process.env.DATABASE_URL
 if (!url) throw new Error('DATABASE_URL is not set')
 // Intake is off unless INTAKE_ENABLED is exactly `true`. A bad setting stops the start.
 const intake = await loadIntake(process.env, readGhToken)
 if (!intake.ok) throw new Error(intake.error)
+// The claim is off unless CLAIM_ENABLED is exactly `true`.
+const claim = await loadClaim(process.env, RUNNER_IS_FAKE, readGhToken)
+if (!claim.ok) throw new Error(claim.error)
 // 0 (the default) is the plain fake runner: a run ends at once.
 const fakeRunSeconds = parseFakeRunSeconds(process.env.FAKE_RUN_SECONDS)
 if (fakeRunSeconds === null) throw new Error('FAKE_RUN_SECONDS must be a whole number from 0 to 3600')
@@ -71,12 +77,13 @@ if (waited.status === 'fatal') {
   await runWorkerAndIntake(
     writeOnlyWhileLocked(
       {
-        claim: (now) => claimNextJob(db, now),
+        take: (now) => claimNextJob(db, now),
         isCurrentRun: (job) => isRunCurrent(db, job),
         listRunning: () => listRunningJobs(db),
         listLeftRuns: () => listLeftoverRuns(db),
         release: (job) => releaseRun(db, job),
         move: (id, move, now) => moveJob(db, id, move, now),
+        claim: claim.settings && ticketClaim({ readToken: readGhToken, fetch, delay, log }, claim.settings),
         runner: slowRunner(fakeRunner(), fakeRunSeconds * 1_000, delay),
         kill: fakeKiller,
         now: () => new Date(),

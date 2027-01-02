@@ -1,0 +1,32 @@
+# The network guard of one run (docs/plans/runner.md, test d). The runner loads these rules into the guard
+# container's network namespace, never on the host: `podman unshare nsenter -t <pid> -n nft -f -`.
+# Install and agent containers join that namespace and have no capability, so they cannot change them.
+# Closed: this machine, the router, the LAN, Tailscale and other private ranges. Open: the public internet,
+# and DNS to pasta's forwarder. The host's public address is not closed.
+
+add table inet steward_guard
+flush table inet steward_guard
+
+table inet steward_guard {
+  chain output {
+    type filter hook output priority filter; policy accept;
+    oifname "lo" accept
+    ip daddr 169.254.1.1 udp dport 53 accept
+    ip daddr 169.254.1.1 tcp dport 53 accept
+    # One rule per range, so a counter shows which one refused a packet.
+    ip daddr 0.0.0.0/8 counter reject
+    ip daddr 10.0.0.0/8 counter reject
+    ip daddr 100.64.0.0/10 counter reject
+    ip daddr 127.0.0.0/8 counter reject
+    ip daddr 169.254.0.0/16 counter reject
+    ip daddr 172.16.0.0/12 counter reject
+    ip daddr 192.0.0.0/24 counter reject
+    ip daddr 192.168.0.0/16 counter reject
+    ip daddr 198.18.0.0/15 counter reject
+    ip daddr 224.0.0.0/3 counter reject
+    ip6 daddr ::1 counter reject
+    ip6 daddr fc00::/7 counter reject
+    ip6 daddr fe80::/10 counter reject
+    ip6 daddr ff00::/8 counter reject
+  }
+}
