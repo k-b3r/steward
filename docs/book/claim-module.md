@@ -8,15 +8,15 @@ The claim (`claimTicket`) is built and the worker can call it before a run. It i
 
 ## The parts
 
-| File               | Kind  | What it does                                                                                                           |
-| ------------------ | ----- | ---------------------------------------------------------------------------------------------------------------------- |
-| `holder.ts`        | pure  | `holderOf` says who holds a ticket, from what the repository shows.                                                    |
-| `match-key.ts`     | pure  | `namesKey` says whether a branch name or pull request text names a ticket key ([how](intake-module.md#the-key-match)). |
-| `claim-text.ts`    | pure  | The text that goes to GitHub: title, commit message, pull request body and failure comment.                            |
-| `settings.ts`      | pure  | `parseClaimSettings`: the claim is off unless `CLAIM_ENABLED` is `true`, and refused while the runner is fake.         |
-| `github-client.ts` | shell | The GitHub calls: the reads (lists, repository, one commit) and the three writes of a claim.                           |
-| `claim-ticket.ts`  | shell | `claimTicket`: read the repository, ask who holds the ticket, make what is missing.                                    |
-| `types.ts`         | types | The shapes shared inside the module.                                                                                   |
+| File               | Kind  | What it does                                                                                                            |
+| ------------------ | ----- | ----------------------------------------------------------------------------------------------------------------------- |
+| `holder.ts`        | pure  | `holderOf` says who holds a ticket, from what the repository shows.                                                     |
+| `match-key.ts`     | pure  | `namesKey` says whether a branch name or pull request text names a ticket key ([how](intake-module.md#the-key-match)).  |
+| `claim-text.ts`    | pure  | The text that goes to GitHub: title, commit message, pull request body and failure comment.                             |
+| `settings.ts`      | pure  | `parseClaimSettings`: the claim is off unless `CLAIM_ENABLED` is `true`, and refused while the runner is fake.          |
+| `github-client.ts` | shell | The GitHub calls: the reads (lists, repository, one commit, comments), the three writes of a claim and the comment.     |
+| `claim-ticket.ts`  | shell | `claimTicket`: read the repository, ask who holds the ticket, make what is missing. `noteFailure`: the failure comment. |
+| `types.ts`         | types | The shapes shared inside the module.                                                                                    |
 
 ## Who holds a ticket
 
