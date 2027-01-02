@@ -1,0 +1,28 @@
+# The image every steward container runs: the network guard, the installs, the agent and the checks
+# (docs/plans/runner.md). Built by hand, never during a run: the run arguments pin the tag and
+# --pull=never. Build it with:
+#   podman build -t localhost/steward-pi:1.12.0 deploy/pi-image
+
+# docker.io/library/node:22-bookworm-slim (Node 22.24.0): its multi-arch digest, pulled 2027-01-02.
+FROM docker.io/library/node@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates git ripgrep \
+  && rm -rf /var/lib/apt/lists/*
+
+# --ignore-scripts: no package install script runs while the image is built. pnpm and Pi are pinned,
+# and the flags in src/modules/runner/container-args.ts are the ones Pi 1.12.0 documents.
+RUN npm install -g --ignore-scripts pnpm@10.33.3 @earendil-works/pi-coding-agent@1.12.0 \
+  && npm cache clean --force
+
+# Pi's own sub-agent example, a copy to run it with -e (docs/plans/runner.md, test a). It starts each
+# child as its own `pi` process and loads agents from $HOME/.pi/agent/agents, which a run builds fresh.
+RUN mkdir -p /opt/pi \
+  && cp -r /usr/local/lib/node_modules/@earendil-works/pi-coding-agent/examples/extensions/subagent /opt/pi/subagent
+
+# Pi makes no calls of its own at start, such as its update check.
+ENV PI_OFFLINE=1
+
+# No entrypoint and no USER: the run arguments name the program and the user.
+ENTRYPOINT []
+WORKDIR /workspace
