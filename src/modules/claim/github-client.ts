@@ -25,13 +25,25 @@ export type GitHubDeps = {
   log: (line: string) => void
 }
 
+/** `infra`: the GitHub call may work on a later try. `setup`: retrying cannot help. */
+type GitHubFailure = 'infra' | 'setup'
+
 /** Every branch name and every pull request of the repository, or why they could not all be read. */
 type RepoRead = { ok: true; branches: string[]; pulls: PullRequest[] } | { ok: false; error: string }
 
 type JsonObject = Record<string, unknown>
 
-type JsonResult = { ok: true; json: unknown } | { ok: false; error: string }
-type ListResult<T> = { ok: true; items: T[] } | { ok: false; error: string }
+type JsonResult = { ok: true; json: unknown } | { ok: false; failure: GitHubFailure; error: string }
+type ListResult<T> = { ok: true; items: T[] } | { ok: false; failure: GitHubFailure; error: string }
+/**
+ * One request's answer. `refused` is a 422, whose meaning depends on what was sent, so the caller
+ * decides what it means. A failure carries whether a later try may work: `infra` for a spent rate limit,
+ * a 5xx, a timeout or a network error, `setup` for a wrong login, missing permission or missing path.
+ */
+type Reply =
+  | { ok: true; json: unknown }
+  | { ok: false; refused: true; error: string }
+  | { ok: false; refused: false; failure: GitHubFailure; error: string }
 
 function fail(error: string): { ok: false; error: string } {
   return { ok: false, error }
@@ -77,42 +89,69 @@ async function readJson(response: Response): Promise<JsonResult> {
   try {
     json = await response.json()
   } catch (error) {
-    if (isTimeout(error)) return fail('GitHub request timed out')
-    return fail('GitHub response was not valid JSON')
+    if (isTimeout(error)) return claimFail('infra', 'GitHub request timed out')
+    return claimFail('infra', 'GitHub response was not valid JSON')
   }
   return { ok: true, json }
 }
 
-async function getJson(deps: GitHubDeps, url: string): Promise<JsonResult> {
+/**
+ * One call to `url`, with `json` as the request body when given. Retries 429, 5xx and a rate-limit
+ * 403 up to MAX_TRIES tries in total (3 retries) with bounded waits. A timeout or network error fails at once, without a
+ * retry. Any answer but a 2xx, a timeout or a network error carries its status; `error` is fixed text.
+ */
+async function send(deps: GitHubDeps, method: 'GET' | 'POST', url: string, json?: unknown): Promise<Reply> {
   for (let attempt = 1; ; attempt += 1) {
     let response: Response
     try {
       response = await deps.fetch(url, {
-        method: 'GET',
+        method,
         headers: {
           Accept: 'application/vnd.github+json',
           Authorization: `Bearer ${deps.token}`,
           'User-Agent': 'steward-intake',
           'X-GitHub-Api-Version': '2022-11-28',
+          ...(json === undefined ? {} : { 'Content-Type': 'application/json' }),
         },
+        body: json === undefined ? undefined : JSON.stringify(json),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       })
     } catch (error) {
-      if (isTimeout(error)) return fail('GitHub request timed out')
-      return fail('GitHub request failed: network error')
+      const reason = isTimeout(error) ? 'GitHub request timed out' : 'GitHub request failed: network error'
+      return { ok: false, refused: false, failure: 'infra', error: reason }
     }
 
-    if (response.ok) return readJson(response)
+    if (response.ok) {
+      const body = await readJson(response)
+      if (!body.ok) return { ok: false, refused: false, failure: 'infra', error: body.error }
+      return { ok: true, json: body.json }
+    }
 
     const status = response.status
     const retryable = isRetryable(response)
     const retryAfter = response.headers.get('retry-after')
     await cancelBody(response)
-    if (!retryable || attempt >= MAX_TRIES) return fail(`GitHub request failed with status ${status}`)
+    const error = `GitHub request failed with status ${status}`
+    if (status === 422) return { ok: false, refused: true, error }
+    if (!retryable) return { ok: false, refused: false, failure: failureOf(status), error }
+    // A 429, a 5xx or a rate-limit 403 that outlasts the retries: a later try may work.
+    if (attempt >= MAX_TRIES) return { ok: false, refused: false, failure: 'infra', error }
     const waitMs = retryDelayMs(attempt, retryAfter)
     deps.log(`github: retry ${attempt}/${MAX_TRIES} after status ${status} in ${waitMs}ms`)
     await deps.delay(waitMs)
   }
+}
+
+/** The GET form of `send`: the JSON, or why there is none. */
+async function getJson(deps: GitHubDeps, url: string): Promise<JsonResult> {
+  const reply = await send(deps, 'GET', url)
+  if (reply.ok) return { ok: true, json: reply.json }
+  return claimFail(reply.refused ? 'setup' : reply.failure, reply.error)
+}
+
+/** Retrying cannot fix a wrong login, a missing permission or a repository or path that is not there. */
+function failureOf(status: number): GitHubFailure {
+  return status === 401 || status === 403 || status === 404 ? 'setup' : 'infra'
 }
 
 async function fetchPages<T>(
@@ -125,23 +164,15 @@ async function fetchPages<T>(
     const result = await getJson(deps, urlForPage(page))
     if (!result.ok) return result
     const parsed = parsePage(result.json)
-    if (!parsed.ok) return parsed
+    if (!parsed.ok) return claimFail('infra', parsed.error)
     items.push(...parsed.items)
     if (parsed.items.length < PAGE_SIZE) return { ok: true, items }
   }
-  return fail(`GitHub paging exceeded ${MAX_PAGES} pages`)
+  return claimFail('infra', `GitHub paging exceeded ${MAX_PAGES} pages`)
 }
 
-function parseBranches(json: unknown): ListResult<string> {
-  if (!Array.isArray(json)) return fail('GitHub branches response is not an array')
-  const items: string[] = []
-  for (const item of json) {
-    if (!isJsonObject(item) || typeof item.name !== 'string' || item.name === '') {
-      return fail('GitHub branches response has an unexpected shape')
-    }
-    items.push(item.name)
-  }
-  return { ok: true, items }
+function readBranchName(item: unknown): string | null {
+  return isJsonObject(item) && typeof item.name === 'string' && item.name !== '' ? item.name : null
 }
 
 function readPull(item: unknown): PullRequest | null {
@@ -154,15 +185,18 @@ function readPull(item: unknown): PullRequest | null {
   return { title, headBranch: head.ref, state: mergedAt === null ? state : 'merged' }
 }
 
-function parsePulls(json: unknown): ListResult<PullRequest> {
-  if (!Array.isArray(json)) return fail('GitHub pulls response is not an array')
-  const items: PullRequest[] = []
-  for (const item of json) {
-    const pull = readPull(item)
-    if (pull === null) return fail('GitHub pulls response has an unexpected shape')
-    items.push(pull)
+/** A parser of one page of `what`: every item read by `readItem`, or no page at all. */
+function parseList<T>(what: 'branches' | 'pulls', readItem: (item: unknown) => T | null) {
+  return (json: unknown): ListResult<T> => {
+    if (!Array.isArray(json)) return claimFail('infra', `GitHub ${what} response is not an array`)
+    const items: T[] = []
+    for (const entry of json) {
+      const item = readItem(entry)
+      if (item === null) return claimFail('infra', `GitHub ${what} response has an unexpected shape`)
+      items.push(item)
+    }
+    return { ok: true, items }
   }
-  return { ok: true, items }
 }
 
 /**
@@ -175,11 +209,15 @@ function parsePulls(json: unknown): ListResult<PullRequest> {
  */
 export async function readRepo(deps: GitHubDeps): Promise<RepoRead> {
   if (!REPO_PATTERN.test(deps.repo)) return fail('skipped check: invalid repository name')
-  const branches = await fetchPages(deps, (page) => branchesUrl(deps.repo, page), parseBranches)
-  if (!branches.ok) return branches
-  const pulls = await fetchPages(deps, (page) => pullsUrl(deps.repo, page), parsePulls)
-  if (!pulls.ok) return pulls
+  const branches = await fetchPages(deps, (page) => branchesUrl(deps.repo, page), parseList('branches', readBranchName))
+  if (!branches.ok) return fail(branches.error)
+  const pulls = await fetchPages(deps, (page) => pullsUrl(deps.repo, page), parseList('pulls', readPull))
+  if (!pulls.ok) return fail(pulls.error)
   return { ok: true, branches: branches.items, pulls: pulls.items }
+}
+
+function claimFail(failure: GitHubFailure, error: string): { ok: false; failure: GitHubFailure; error: string } {
+  return { ok: false, failure, error }
 }
 
 function branchesUrl(repo: string, page: number): string {
