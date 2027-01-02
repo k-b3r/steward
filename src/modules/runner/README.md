@@ -6,7 +6,7 @@ The real runner that runs containers around host git is not built yet.
 
 - Tables owned: none.
 - Public API (`index.ts`): `fakeRunner`, `slowRunner`, `parseFakeRunSeconds`, `fakeKiller`, `findDotGit`, `cloneFresh`,
-  `commitChanges`, `checkDiff`, `pushBranch`, `readAgentOutcome`, and the types `AgentRunner`, `AgentKiller`, `RunResult`,
+  `commitChanges`, `pushBranch`, `readAgentOutcome`, and the types `AgentRunner`, `AgentKiller`, `RunResult`,
   `AgentOutcome`, `AgentPause`, `AgentRunReport`, `SubagentFailure`, `HostGitDeps`,
   `RunCopy`, `CommitAuthor`, `CloneOptions`, `CommitOptions`, `PushOptions`, `CloneResult`, `CommitResult`,
   `PushResult` and `HostGitError`; also `makeContainers`, `podmanCli`, `agentRunArgs`, `containerName` and
