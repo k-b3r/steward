@@ -30,7 +30,7 @@ Kept from ADR 0012: only listed variables enter a container, never the whole env
 
 - A hostile ticket, package or web page can make the agent read the logins and send them anywhere. No rule here stops that.
 - The scopes of the Claude login include more than running models, such as creating API keys and using the account's MCP servers (read in Pi's code, not tested). The owner accepts that exposure, so creating a key or using a connector will not be tested.
-- Pi warns that this use of a Claude subscription draws from extra usage, billed per token. The owner was told. A monthly limit on extra usage at claude.ai would then be the only spending cap.
+- Pi warns that this use of a Claude subscription draws from extra usage, billed per token. Extra usage is off on the owner's side (2027-01-01); whether such calls are then refused or billed is untested.
 - The check that a diff holds no login stops accidents, not someone who encodes it first.
 - Anthropic's terms may not allow unattended use of a subscription through a third-party tool (not checked for Pi).
 - [ADR 0015](0015-untrusted-agent-folder.md) still holds. Where it says the agent can read the model key, read both logins.

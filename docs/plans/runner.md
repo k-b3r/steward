@@ -25,7 +25,7 @@ checks again in clean containers, push. The pull request (PR) stays a draft. A p
 - The Claude login asks for more than model calls: `org:create_api_key`, `user:profile`, `user:mcp_servers`,
   `user:file_upload` and others (read in Pi's code). What its token can read is under test b.
 - Pi warns that a Claude subscription used this way "draws from extra usage and is billed per token, not your
-  Claude plan limits". If so, with extra usage off such calls should be refused, not billed (not tested).
+  Claude plan limits". Extra usage is off on your side; whether such calls are then refused or billed is untested.
 - Terms: in the earlier plan's reading (2026-12-31), scripted use of a subscription needs explicit permission.
   Claude Code's docs give that for Claude Code, not for Pi ([consumer terms](https://www.anthropic.com/legal/consumer-terms),
   [third-party tools](https://support.claude.com/en/articles/13189465)). The account could be restricted.
@@ -223,7 +223,7 @@ Checked 2027-01-01 with your real login, `GET` only (paths from Claude Code 2.1.
 | Sub-agent hits its limit      | 0    | only its tool result is an error; the run ends `stop` |
 
 A time limit kills the container, so no `agent_settled` arrives. Still to test: the real text of a Claude usage
-limit and of an extra usage refusal.
+limit, and what a call does with extra usage off.
 
 ### d. Open internet without the host's networks, rootless
 
