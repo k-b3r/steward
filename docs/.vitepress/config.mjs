@@ -29,6 +29,7 @@ export default withMermaid({
           page('Concepts', 'concepts'),
           page('The jobs module', 'jobs-module'),
           page('The intake module', 'intake-module'),
+          page('The claim module', 'claim-module'),
           page('Architecture', 'architecture'),
           page('Code shape', 'code-shape'),
           page('Working on steward', 'working-on-steward'),

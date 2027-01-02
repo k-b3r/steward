@@ -1,0 +1,8 @@
+export type { GitHubDeps } from './github-client'
+export type { PullRequest } from './types'
+/** @public The claim's rule for who holds a ticket (the plan's public API); no caller outside the module yet. */
+export type { Claim, Holder, RepoView } from './types'
+export { readRepo, REPO_PATTERN } from './github-client'
+/** @public */
+export { holderOf } from './holder'
+export { namesKey } from './match-key'

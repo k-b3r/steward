@@ -17,6 +17,7 @@ Why this shape:
 src/
   modules/        one folder per feature, each with index.ts
     jobs/         jobs, their states and tables (lowest tier)
+    claim/        who holds a ticket on GitHub (rules and read only; claims nothing yet)
     runner/       does the work of one job (fake only so far)
     intake/       decides which Linear tickets become jobs (rules, clients, one poll, top tier)
   platform/       shared plumbing with no business rules (db.ts, delay.ts, flush.ts, gh-token.ts)
@@ -29,7 +30,7 @@ docs/
   spikes/         records of how a feature was planned
 ```
 
-A module may import only modules in lower tiers: `runner` may use `jobs`, never the reverse. `intake` sits above both.
+A module may import only modules in lower tiers: `runner` may use `jobs`, never the reverse. `claim` sits beside `runner`, and `intake` sits above all three.
 
 The generated [Code shape](code-shape.md) page draws these folders and the files inside them as diagrams.
 
