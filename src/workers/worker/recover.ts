@@ -94,9 +94,11 @@ export async function releaseLeftRuns(deps: RecoveryDeps, stop: AbortSignal): Pr
  * Call it only while holding the worker lock and before the first take, so no listed job has a live
  * worker. Safe to run again: a handled job is no longer `running`. A job whose kill or write fails
  * stays `running`; the others are still handled, then it throws. Stops taking jobs once `stop`
- * aborts, logs the ones it leaves, then throws any failures collected so far.
+ * aborts, logs the ones it leaves, then throws any failures collected so far. An already aborted
+ * `stop` lists and does nothing.
  */
 export async function recover(deps: RecoveryDeps, stop: AbortSignal): Promise<void> {
+  if (stop.aborted) return
   const failed: string[] = []
   const jobs = await deps.listRunning()
   for (const [index, job] of jobs.entries()) {

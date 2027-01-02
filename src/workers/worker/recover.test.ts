@@ -208,6 +208,18 @@ describe('recover', () => {
     expect(calls).toEqual([])
   })
 
+  it('recover lists nothing when the worker is already stopping', async () => {
+    const stop = new AbortController()
+    stop.abort()
+    const listRunning = vi.fn(() => Promise.resolve(two))
+    const { all, calls } = deps(two, { listRunning })
+
+    await recover(all, stop.signal)
+
+    expect(listRunning).not.toHaveBeenCalled()
+    expect(calls).toEqual([])
+  })
+
   it('recover takes no further job once the worker is stopping', async () => {
     const stop = new AbortController()
     const kill = () => {
