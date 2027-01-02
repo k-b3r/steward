@@ -24,7 +24,8 @@ export type PodmanResult = { code: number | null; stdout: string; stderr: string
 export type Podman = (args: string[], call: PodmanCall) => Promise<PodmanResult>
 
 /**
- * The real `Podman`. The client leads its own process group, and the whole group is killed, so no re-executed
+ * The real `Podman`. Each output stream keeps only its last `maxChars` characters (a positive number,
+ * 16 Mi by default). The client leads its own process group, and the whole group is killed, so no re-executed
  * child of it goes on. Killing it does not stop a container it started: the caller removes that.
  */
 export function podmanCli(base: PodmanEnv, maxChars: number = MAX_OUTPUT_CHARS): Podman {
