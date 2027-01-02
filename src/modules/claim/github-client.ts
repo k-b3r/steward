@@ -55,6 +55,8 @@ export type WriteResult = { ok: true } | Refusal
 export type CommitResult = { ok: true; sha: string } | Refusal
 
 type JsonObject = Record<string, unknown>
+/** What a write sends. */
+type Sent = { json: unknown; mayRepeat?: boolean }
 
 type JsonResult = { ok: true; json: unknown } | { ok: false; failure: GitHubFailure; error: string }
 type ListResult<T> = { ok: true; items: T[] } | { ok: false; failure: GitHubFailure; error: string }
@@ -122,8 +124,10 @@ async function readJson(response: Response): Promise<JsonResult> {
  * One call to `url`, with `json` as the request body when given. Retries 429, 5xx and a rate-limit
  * 403 up to MAX_TRIES tries in total (3 retries) with bounded waits. A timeout or network error fails at once, without a
  * retry. Any answer but a 2xx, a timeout or a network error carries its status; `error` is fixed text.
+ * With `mayRepeat` false a 5xx is not retried: GitHub may have done the write, and a second copy would show.
  */
-async function send(deps: GitHubDeps, method: 'GET' | 'POST', url: string, json?: unknown): Promise<Reply> {
+async function send(deps: GitHubDeps, method: 'GET' | 'POST', url: string, sent?: Sent): Promise<Reply> {
+  const json = sent?.json
   for (let attempt = 1; ; attempt += 1) {
     let response: Response
     try {
@@ -151,7 +155,7 @@ async function send(deps: GitHubDeps, method: 'GET' | 'POST', url: string, json?
     }
 
     const status = response.status
-    const retryable = isRetryable(response)
+    const retryable = isRetryable(response) && (sent?.mayRepeat !== false || status < 500)
     const retryAfter = response.headers.get('retry-after')
     await cancelBody(response)
     const error = `GitHub request failed with status ${status}`
@@ -201,6 +205,10 @@ function readLogin(user: unknown): string | null {
   return user.login
 }
 
+function readCommentBody(item: unknown): string | null {
+  return isJsonObject(item) && typeof item.body === 'string' ? item.body : null
+}
+
 function readBranchName(item: unknown): string | null {
   return isJsonObject(item) && typeof item.name === 'string' && item.name !== '' ? item.name : null
 }
@@ -233,18 +241,20 @@ function readPull(item: unknown): PullRequest | null {
 function readClaimPull(item: unknown, repo: string): ClaimPull | null {
   const pull = readPull(item)
   if (pull === null || !isJsonObject(item)) return null
-  const { head, draft, user } = item
+  const { number, head, draft, user } = item
+  // It goes into a path, so only a positive whole number will do.
+  if (typeof number !== 'number' || !Number.isSafeInteger(number) || number < 1) return null
   if (!isJsonObject(head)) return null
   const { sha } = head
   const fork = isFork(head, repo)
   const author = readLogin(user)
   if (typeof sha !== 'string' || !SHA.test(sha) || fork === null || author === null) return null
   if (typeof draft !== 'boolean') return null
-  return { ...pull, headSha: sha, draft, fork, author }
+  return { ...pull, number, headSha: sha, draft, fork, author }
 }
 
 /** A parser of one page of `what`: every item read by `readItem`, or no page at all. */
-function parseList<T>(what: 'branches' | 'pulls', readItem: (item: unknown) => T | null) {
+function parseList<T>(what: 'branches' | 'pulls' | 'comments', readItem: (item: unknown) => T | null) {
   return (json: unknown): ListResult<T> => {
     if (!Array.isArray(json)) return claimFail('infra', `GitHub ${what} response is not an array`)
     const items: T[] = []
@@ -337,10 +347,10 @@ export type ClaimAuthor = { name: string; email: string }
 async function write<T>(
   deps: GitHubDeps,
   url: string,
-  json: unknown,
+  sent: Sent,
   parse: (body: unknown) => T | null,
 ): Promise<{ ok: true; value: T } | Refusal> {
-  const reply = await send(deps, 'POST', url, json)
+  const reply = await send(deps, 'POST', url, sent)
   if (!reply.ok) {
     if (reply.refused) return { ok: false, refused: true }
     return { ok: false, refused: false, failure: reply.failure, error: reply.error }
@@ -382,7 +392,7 @@ export async function createClaimCommit(
   if (!REPO_PATTERN.test(deps.repo)) return refusedSetup('invalid repository name')
   if (!SHA.test(tree) || !SHA.test(parent)) return refusedSetup('invalid commit sha')
   const json = { message, tree, parents: [parent], author, committer: author }
-  const result = await write(deps, `${GITHUB_API_URL}/repos/${deps.repo}/git/commits`, json, readSha)
+  const result = await write(deps, `${GITHUB_API_URL}/repos/${deps.repo}/git/commits`, { json }, readSha)
   return result.ok ? { ok: true, sha: result.value } : result
 }
 
@@ -391,7 +401,7 @@ export async function createClaimBranch(deps: GitHubDeps, branch: { name: string
   if (!REPO_PATTERN.test(deps.repo)) return refusedSetup('invalid repository name')
   if (!SHA.test(branch.sha)) return refusedSetup('invalid commit sha')
   const json = { ref: `refs/heads/${branch.name}`, sha: branch.sha }
-  const result = await write(deps, `${GITHUB_API_URL}/repos/${deps.repo}/git/refs`, json, readObject)
+  const result = await write(deps, `${GITHUB_API_URL}/repos/${deps.repo}/git/refs`, { json }, readObject)
   return result.ok ? { ok: true } : result
 }
 
@@ -401,8 +411,37 @@ export async function openDraftPull(
   pull: { title: string; head: string; base: string; body: string },
 ): Promise<WriteResult> {
   if (!REPO_PATTERN.test(deps.repo)) return refusedSetup('invalid repository name')
-  const result = await write(deps, `${GITHUB_API_URL}/repos/${deps.repo}/pulls`, { ...pull, draft: true }, readObject)
+  const result = await write(
+    deps,
+    `${GITHUB_API_URL}/repos/${deps.repo}/pulls`,
+    { json: { ...pull, draft: true } },
+    readObject,
+  )
   return result.ok ? { ok: true } : result
+}
+
+/**
+ * The text of every comment on pull request `number` (GitHub keeps them with the issues), page by page.
+ * Never a partial list: any failed read or unexpected shape fails.
+ */
+export async function listComments(deps: GitHubDeps, number: number): Promise<ListResult<string>> {
+  if (!REPO_PATTERN.test(deps.repo)) return claimFail('setup', 'invalid repository name')
+  const urlForPage = (page: number) => `${commentsUrl(deps.repo, number)}?per_page=${PAGE_SIZE}&page=${page}`
+  return fetchPages(deps, urlForPage, parseList('comments', readCommentBody))
+}
+
+/**
+ * Adds `body` as a comment on pull request `number`. GitHub takes the same comment twice, so the call is
+ * sent again after a rate limit only, never after a 5xx.
+ */
+export async function createComment(deps: GitHubDeps, number: number, body: string): Promise<WriteResult> {
+  if (!REPO_PATTERN.test(deps.repo)) return refusedSetup('invalid repository name')
+  const result = await write(deps, commentsUrl(deps.repo, number), { json: { body }, mayRepeat: false }, readObject)
+  return result.ok ? { ok: true } : result
+}
+
+function commentsUrl(repo: string, number: number): string {
+  return `${GITHUB_API_URL}/repos/${repo}/issues/${number}/comments`
 }
 
 function branchesUrl(repo: string, page: number): string {
