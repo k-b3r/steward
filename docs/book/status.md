@@ -12,6 +12,7 @@ Last updated: 2027-01-02.
 - Database tables and migrations: done.
 - Rules for the folder an agent edited, with a container test ([ADR 0015](../adr/0015-untrusted-agent-folder.md)): check in the runner module.
 - Agent container arguments and the Pi image (runner plan step 2): built; image built by hand.
+- Host git for the agent's folder: fresh copy, git dir outside it, commit with the claim marker, push never forced, refuses a login in the diff ([ADR 0020](../adr/0020-claim-with-a-draft-pr.md)): done.
 - A run id on each claim, refusing a write made for an earlier run ([ADR 0021](../adr/0021-run-ids-cancel-and-retry.md)): done.
 - The worker stops the run of a cancelled job, also one cancelled while no worker ran (the kill is a stand-in): done.
 - Commands to list, cancel and retry jobs (`pnpm job:list`, `job:cancel`, `job:retry`): done.

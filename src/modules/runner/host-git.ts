@@ -1,0 +1,292 @@
+import { execFile, type ExecFileException } from 'node:child_process'
+import { mkdirSync, renameSync } from 'node:fs'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { promisify } from 'node:util'
+import { agentCommitMessage, hasJobMarker } from './commit-message'
+import { findDotGit } from './find-dot-git'
+import { diffHoldsLogin } from './push-rules'
+
+// ADR 0015: every call names `--git-dir` and `--work-tree`, builds its own env (no inherited GIT_*, no global or
+// system config), runs outside the agent's folder, and has a time limit.
+
+const run = promisify(execFile)
+
+/** Time limits for one git call in ms: local ones, and ones to the remote (clone, ls-remote, push). */
+const LOCAL_TIMEOUT_MS = 60_000
+const REMOTE_TIMEOUT_MS = 300_000
+/** The most patch text the login scan holds. A bigger scan fails the push rather than skip it. */
+const MAX_DIFF_BYTES = 64 * 1024 * 1024
+const SHA_PATTERN = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
+/** A branch name safe as one refspec. A ticket key is external data, so it is checked. */
+const BRANCH_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/
+/** GitHub's git over https takes the token as a basic auth header, scoped to github.com. */
+const GITHUB_AUTH_KEY = 'http.https://github.com/.extraheader'
+
+/** The `PATH` that finds `git`: nothing else is inherited. Time limits in ms default to the constants above. */
+export type HostGitDeps = { PATH: string; localTimeoutMs?: number; remoteTimeoutMs?: number }
+
+/** One run's copy: the agent's folder (no `.git`), the git dir outside it, the claim branch, the claim's tip. */
+export type RunCopy = { folder: string; gitDir: string; branch: string; base: string }
+
+/** @public Who the commits steward makes are from. */
+export type CommitAuthor = { name: string; email: string }
+
+/** @public Why host git stopped. `dot-git`, `login-in-diff`, `no-marker`, `branch-gone` and `bad-branch` are refusals; `git-failed` is a failed command (`detail` is fixed words, never git's output). */
+export type HostGitError =
+  | { code: 'dot-git'; paths: string[] }
+  | { code: 'login-in-diff' }
+  | { code: 'no-marker' }
+  | { code: 'branch-gone' }
+  | { code: 'bad-branch' }
+  | { code: 'git-failed'; operation: string; detail: string }
+
+/** `source`: URL or path; `folder`, `gitDir` (outside `folder`): made for the run; `token`: for github.com, on the command only. */
+export type CloneOptions = {
+  source: string
+  branch: string
+  folder: string
+  gitDir: string
+  token?: string
+  signal?: AbortSignal
+}
+export type CloneResult = { ok: true; copy: RunCopy } | { ok: false; error: HostGitError }
+
+/** `subject`: trimmed, first letter lowercased; `checksFailed`: adds `steward-checks: failed` above the marker. */
+export type CommitOptions = {
+  subject: string
+  jobId: string
+  checksFailed: boolean
+  author: CommitAuthor
+  signal?: AbortSignal
+}
+
+/** `commit` is the new commit, or null when the agent changed nothing (ignored files do not count). */
+export type CommitResult = { ok: true; commit: string | null } | { ok: false; error: HostGitError }
+
+/** `logins`: values never pushed, empty ones ignored; `token`: for github.com, on the command only. */
+export type PushOptions = { jobId: string; logins: readonly string[]; token?: string; signal?: AbortSignal }
+
+/** `pushed` is false when the remote branch is already at HEAD (compared with the remote, not a local ref). */
+export type PushResult = { ok: true; pushed: boolean; commit: string } | { ok: false; error: HostGitError }
+
+type GitRun = { ok: true; stdout: string } | { ok: false; detail: string }
+
+type ExecOptions = { timeout: number; signal?: AbortSignal; token?: string; author?: CommitAuthor; maxBuffer?: number }
+
+function authEnv(token: string | undefined): Record<string, string> {
+  if (!token) return {}
+  const basic = Buffer.from(`x-access-token:${token}`).toString('base64')
+  return {
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: GITHUB_AUTH_KEY,
+    GIT_CONFIG_VALUE_0: `Authorization: Basic ${basic}`,
+  }
+}
+
+/** The env is built from scratch: no inherited GIT_* variable reaches git, and no global or system config. */
+async function execGit(deps: HostGitDeps, args: string[], cwd: string, options: ExecOptions): Promise<GitRun> {
+  const env: Record<string, string> = {
+    PATH: deps.PATH,
+    HOME: cwd,
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_TERMINAL_PROMPT: '0',
+    ...authEnv(options.token),
+  }
+  if (options.author) {
+    const { name, email } = options.author
+    env.GIT_AUTHOR_NAME = name
+    env.GIT_AUTHOR_EMAIL = email
+    env.GIT_COMMITTER_NAME = name
+    env.GIT_COMMITTER_EMAIL = email
+  }
+  try {
+    const { stdout } = await run('git', args, {
+      cwd,
+      env,
+      encoding: 'utf8',
+      timeout: options.timeout,
+      killSignal: 'SIGKILL',
+      maxBuffer: options.maxBuffer,
+      signal: options.signal,
+    })
+    return { ok: true, stdout }
+  } catch (error) {
+    return { ok: false, detail: detailOf(error) }
+  }
+}
+
+function detailOf(error: unknown): string {
+  const { name, code, killed } = error as Partial<ExecFileException> & { name?: string }
+  if (name === 'AbortError') return 'cancelled'
+  if (code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return 'output too large'
+  if (typeof code === 'number') return `exit ${code}`
+  if (typeof code === 'string') return code
+  return killed === true ? 'timed out' : 'killed'
+}
+
+/** One host git command with the explicit git dir and work tree, run outside the agent's folder. */
+const hostGit = (deps: HostGitDeps, copy: Pick<RunCopy, 'folder' | 'gitDir'>, args: string[], options: ExecOptions) =>
+  execGit(deps, [`--git-dir=${copy.gitDir}`, `--work-tree=${copy.folder}`, ...args], dirname(copy.gitDir), options)
+
+function failed(operation: string, detail: string) {
+  return { ok: false as const, error: { code: 'git-failed' as const, operation, detail } }
+}
+
+/** The resolved folder and git dir. A git dir inside the agent's folder is a caller bug: throw. */
+function openCopy(copy: Pick<RunCopy, 'folder' | 'gitDir'>): { folder: string; gitDir: string } {
+  const folder = resolve(copy.folder)
+  const gitDir = resolve(copy.gitDir)
+  const rel = relative(folder, gitDir)
+  if (!(rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel))) {
+    throw new Error('the git dir must be outside the agent folder')
+  }
+  return { folder, gitDir }
+}
+
+/** ADR 0015 rule 3: any `.git` in the folder fails the run before the next host git command. An unlistable folder fails too. */
+function dotGitError(folder: string): HostGitError | null {
+  try {
+    const paths = findDotGit(folder)
+    return paths.length > 0 ? { code: 'dot-git', paths } : null
+  } catch {
+    // A folder the check cannot list is a folder it cannot clear: fail closed.
+    return { code: 'dot-git', paths: [] }
+  }
+}
+
+/** The sha at `ref` on the remote, null when the ref is absent, `bad` when the output is anything else. */
+function parseTip(output: string, ref: string): string | null | 'bad' {
+  const lines = output.split('\n').filter((line) => line !== '')
+  if (lines.length === 0) return null
+  const [sha, name] = (lines[0] ?? '').split('\t')
+  return lines.length === 1 && name === ref && sha !== undefined && SHA_PATTERN.test(sha) ? sha : 'bad'
+}
+
+/** Fresh copy of `branch` per run: `git clone --no-hardlinks --dissociate`, git dir moved out of the agent's
+ * folder ([ADR 0015](../../../docs/adr/0015-untrusted-agent-folder.md) rules 1 and 2). No token is stored. */
+export async function cloneFresh(deps: HostGitDeps, options: CloneOptions): Promise<CloneResult> {
+  const { folder, gitDir } = openCopy(options)
+  if (!BRANCH_PATTERN.test(options.branch)) return { ok: false, error: { code: 'bad-branch' } }
+  mkdirSync(dirname(folder), { recursive: true })
+  mkdirSync(dirname(gitDir), { recursive: true })
+  const args = [
+    'clone',
+    '--quiet',
+    '--no-hardlinks',
+    '--dissociate',
+    '--branch',
+    options.branch,
+    '--single-branch',
+    '--',
+    options.source,
+    folder,
+  ]
+  const timeout = deps.remoteTimeoutMs ?? REMOTE_TIMEOUT_MS
+  const cloned = await execGit(deps, args, dirname(gitDir), { timeout, token: options.token, signal: options.signal })
+  if (!cloned.ok) return failed('clone', cloned.detail)
+  try {
+    renameSync(join(folder, '.git'), gitDir)
+  } catch (error) {
+    return failed('move-git-dir', (error as NodeJS.ErrnoException).code ?? 'failed')
+  }
+  const dirs = { folder, gitDir }
+  const head = await hostGit(deps, dirs, ['rev-parse', 'HEAD'], {
+    timeout: deps.localTimeoutMs ?? LOCAL_TIMEOUT_MS,
+    signal: options.signal,
+  })
+  if (!head.ok) return failed('rev-parse', head.detail)
+  const base = head.stdout.trim()
+  if (!SHA_PATTERN.test(base)) return failed('rev-parse', 'unexpected output')
+  return { ok: true, copy: { folder, gitDir, branch: options.branch, base } }
+}
+
+/** Commits what the agent changed (ignored files stay out), the message ending with the claim's job marker
+ * ([ADR 0020](../../../docs/adr/0020-claim-with-a-draft-pr.md)). Any `.git` in the folder fails it before git runs. */
+export async function commitChanges(deps: HostGitDeps, copy: RunCopy, options: CommitOptions): Promise<CommitResult> {
+  const dirs = openCopy(copy)
+  const blocked = dotGitError(dirs.folder)
+  if (blocked) return { ok: false, error: blocked }
+  const common = { timeout: deps.localTimeoutMs ?? LOCAL_TIMEOUT_MS, signal: options.signal }
+  const added = await hostGit(deps, dirs, ['add', '-A'], common)
+  if (!added.ok) return failed('add', added.detail)
+  const staged = await hostGit(deps, dirs, ['status', '--porcelain', '--untracked-files=no'], common)
+  if (!staged.ok) return failed('status', staged.detail)
+  if (staged.stdout.trim() === '') return { ok: true, commit: null }
+  const message = agentCommitMessage(options.subject, options.jobId, options.checksFailed)
+  const committed = await hostGit(deps, dirs, ['commit', '--quiet', '-m', message], {
+    ...common,
+    author: options.author,
+  })
+  if (!committed.ok) return failed('commit', committed.detail)
+  const head = await hostGit(deps, dirs, ['rev-parse', 'HEAD'], common)
+  if (!head.ok) return failed('rev-parse', head.detail)
+  const commit = head.stdout.trim()
+  if (!SHA_PATTERN.test(commit)) return failed('rev-parse', 'unexpected output')
+  return { ok: true, commit }
+}
+
+/** Steps 3 and 4 of `pushBranch`: the tip carries this job's marker, and no commit in the range holds a login. */
+async function refusalFor(
+  deps: HostGitDeps,
+  copy: Pick<RunCopy, 'folder' | 'gitDir' | 'base'>,
+  head: string,
+  options: PushOptions,
+): Promise<HostGitError | null> {
+  const timeout = deps.localTimeoutMs ?? LOCAL_TIMEOUT_MS
+  const signal = options.signal
+  const tip = await hostGit(deps, copy, ['log', '-1', '--format=%B', head], { timeout, signal })
+  if (!tip.ok) return { code: 'git-failed', operation: 'log', detail: tip.detail }
+  if (!hasJobMarker(tip.stdout, options.jobId)) return { code: 'no-marker' }
+  // Every commit in the range, not just the net tree diff: a login added in one commit and removed in a later
+  // one is still pushed inside the earlier commit.
+  const scan = await hostGit(
+    deps,
+    copy,
+    ['log', '-p', '--no-ext-diff', '--no-textconv', '--no-color', '--text', `${copy.base}..${head}`],
+    { timeout, signal, maxBuffer: MAX_DIFF_BYTES },
+  )
+  if (!scan.ok) return { code: 'git-failed', operation: 'log', detail: scan.detail }
+  return diffHoldsLogin(scan.stdout, options.logins) ? { code: 'login-in-diff' } : null
+}
+
+/**
+ * Pushes HEAD to the claim branch on `origin`, never forced. A `.git` in the folder refuses before git runs.
+ * `ls-remote` reads the remote tip: a missing branch is `branch-gone`, an equal tip is `pushed: false` (compared
+ * with the remote, not a stale local ref). The tip must end with this job's marker (`no-marker`), and every
+ * commit in `copy.base..HEAD` must hold no login (`login-in-diff`, failing closed if the scan is too large).
+ */
+export async function pushBranch(deps: HostGitDeps, copy: RunCopy, options: PushOptions): Promise<PushResult> {
+  const dirs = openCopy(copy)
+  if (!BRANCH_PATTERN.test(copy.branch)) return { ok: false, error: { code: 'bad-branch' } }
+  if (!SHA_PATTERN.test(copy.base)) return failed('log', 'invalid base')
+  const blocked = dotGitError(dirs.folder)
+  if (blocked) return { ok: false, error: blocked }
+  const local = deps.localTimeoutMs ?? LOCAL_TIMEOUT_MS
+  const remote = deps.remoteTimeoutMs ?? REMOTE_TIMEOUT_MS
+  const signal = options.signal
+  const headRun = await hostGit(deps, dirs, ['rev-parse', 'HEAD'], { timeout: local, signal })
+  if (!headRun.ok) return failed('rev-parse', headRun.detail)
+  const head = headRun.stdout.trim()
+  if (!SHA_PATTERN.test(head)) return failed('rev-parse', 'unexpected output')
+  const ref = `refs/heads/${copy.branch}`
+  const listed = await hostGit(deps, dirs, ['ls-remote', '--refs', 'origin', ref], {
+    timeout: remote,
+    signal,
+    token: options.token,
+  })
+  if (!listed.ok) return failed('ls-remote', listed.detail)
+  const remoteTip = parseTip(listed.stdout, ref)
+  if (remoteTip === 'bad') return failed('ls-remote', 'unexpected output')
+  if (remoteTip === null) return { ok: false, error: { code: 'branch-gone' } }
+  const refused = await refusalFor(deps, { ...dirs, base: copy.base }, head, options)
+  if (refused) return { ok: false, error: refused }
+  if (remoteTip === head) return { ok: true, pushed: false, commit: head }
+  const pushed = await hostGit(deps, dirs, ['push', '--quiet', 'origin', `${head}:${ref}`], {
+    timeout: remote,
+    signal,
+    token: options.token,
+  })
+  if (!pushed.ok) return failed('push', pushed.detail)
+  return { ok: true, pushed: true, commit: head }
+}
