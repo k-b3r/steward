@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Job, Move } from '../../modules/jobs'
-import { parseCommand, runCommand, USAGE, type JobDeps } from './run'
+import { parseCommand, runCommand, runCommandWithClose, USAGE, type JobDeps } from './run'
 
 const ID = '0f0e3a3e-6f1e-4d52-9a6b-0c8f1a9d2b11'
 const OTHER_ID = '7c2a9b10-1111-4222-8333-944455566677'
@@ -268,5 +268,36 @@ describe('runCommand when the database fails', () => {
 
     expect(errors).toEqual(['cannot read the database (unexpected error)'])
     noTicketText(errors)
+  })
+})
+
+describe('runCommandWithClose', () => {
+  it.each([
+    ['succeeds', job({ state: 'cancelled' }), 0],
+    ['fails', job({ state: 'done' }), 1],
+  ])(
+    'runCommandWithClose closes the database when the command %s and keeps its exit code',
+    async (_name, target, code) => {
+      const close = vi.fn(() => Promise.resolve())
+      const { all } = deps([target])
+
+      await expect(runCommandWithClose(all, cancel(), close)).resolves.toBe(code)
+
+      expect(close).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('runCommandWithClose closes the database when the command throws', async () => {
+    const close = vi.fn(() => Promise.resolve())
+    const boom = new Error('stdout write failed')
+    const { all } = deps([], {
+      print: () => {
+        throw boom
+      },
+    })
+
+    await expect(runCommandWithClose(all, { name: 'list' }, close)).rejects.toBe(boom)
+
+    expect(close).toHaveBeenCalledTimes(1)
   })
 })
