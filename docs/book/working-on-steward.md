@@ -110,6 +110,8 @@ For the OpenCode Go key, make a second key for steward on opencode.ai if it lets
 
 ### 2. Does a refresh of one login end the other?
 
+Run steps 2 to 4 in one shell and keep it open: the later steps use the functions and the token made in the earlier ones.
+
 A **refresh** swaps the stored token for a new one. This forces one and says whether it worked. Pi itself reports a failure either way (no token lasts a million hours), so the function looks at when the file last changed. It does not read the file.
 
 ```sh
