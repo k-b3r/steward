@@ -111,6 +111,11 @@ function ownedIds(stdout: string, instance: string, runId: string | undefined): 
 
 type Work = { stop: AbortController; done: Promise<unknown> }
 
+/**
+ * Containers of one worker process: make one object and keep it for that process's life, so `kill` stops
+ * what this object is starting. `deps.instance` must follow `containerName`'s rules (1 to 31 lower-case
+ * letters, digits or hyphens, starting with a letter).
+ */
 export function makeContainers(deps: ContainerDeps): Containers {
   /** What is starting or running here, by run id. */
   const active = new Map<string, Set<Work>>()
