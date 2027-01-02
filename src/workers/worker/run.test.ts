@@ -187,6 +187,31 @@ describe('runOnce', () => {
     expect(move).toHaveBeenCalledTimes(1)
   })
 
+  it('runOnce stops retrying a result write once the worker lock is lost during a retry wait', async () => {
+    let held = true
+    const waits: number[] = []
+    const move = vi.fn(() => Promise.reject(new Error('connection lost')))
+    const { all } = deps({
+      move,
+      delay: (ms) => {
+        if (ms === CANCEL_CHECK_MS) return never(ms)
+        held = false
+        waits.push(ms)
+        return Promise.resolve()
+      },
+    })
+
+    await expect(
+      runOnce(
+        writeOnlyWhileLocked(all, () => held),
+        live(),
+      ),
+    ).rejects.toThrow(/lock is lost/)
+
+    expect(move).toHaveBeenCalledTimes(1)
+    expect(waits).toEqual([RESULT_RETRY_INITIAL_MS])
+  })
+
   it('runOnce does not retry a result write whose error is not transient', async () => {
     const move = vi.fn(() => Promise.reject(Object.assign(new Error('permission denied'), { code: '42501' })))
     const waits: number[] = []

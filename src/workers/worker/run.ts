@@ -31,6 +31,9 @@ export type WorkerDeps = RecoveryDeps & {
   runner: AgentRunner
 }
 
+/** The worker lock was lost: nothing more is written or killed, since another worker may own the jobs. */
+class LockLostError extends Error {}
+
 /**
  * `deps` with every job write, ticket claim, release and kill refused once the worker lock is lost, since
  * another worker may own the jobs and their runs by then. The job stays `running`, for that worker or the
@@ -38,7 +41,7 @@ export type WorkerDeps = RecoveryDeps & {
  */
 export function writeOnlyWhileLocked(deps: WorkerDeps, holdsLock: () => boolean): WorkerDeps {
   const guard = <T>(act: () => Promise<T>) =>
-    holdsLock() ? act() : Promise.reject(new Error('the worker lock is lost, nothing is written or killed'))
+    holdsLock() ? act() : Promise.reject(new LockLostError('the worker lock is lost, nothing is written or killed'))
   const { claim } = deps
   return {
     ...deps,
@@ -268,7 +271,7 @@ async function writeMove(deps: WorkerDeps, job: Job, move: Move, now: Date, stop
       await deps.move(job.id, move, now)
       return
     } catch (error) {
-      if (attempt >= RESULT_WRITE_ATTEMPTS || !isTransientError(error)) throw error
+      if (error instanceof LockLostError || attempt >= RESULT_WRITE_ATTEMPTS || !isTransientError(error)) throw error
       if (!(await stillOnRun(deps, job))) throw error
       deps.log(`${labelOf(job)}: write failed (${errorText(error)}), trying again in ${waitMs / 1_000}s`)
       await deps.delay(waitMs, stop)
