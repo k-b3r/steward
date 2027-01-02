@@ -2,7 +2,7 @@
 
 Lessons kept from the old steward before pull request #57 was removed (2026-12-27): [old-steward-lessons.md](../old-steward-lessons.md).
 
-Last updated: 2027-01-01.
+Last updated: 2027-01-02.
 
 ## Built
 
@@ -10,16 +10,17 @@ Last updated: 2027-01-01.
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
 | Repository set up with shared lint, dependency and CI rules                                                                                                                                                           | Done                   |
 | `jobs` module: create, read, move and claim jobs, known-ticket lookup, open-job count, retry decisions                                                                                                                | Done                   |
+| `claim` module: the ticket key match and the GitHub read that intake shares, who holds a ticket and the text for GitHub (pure rules; it claims nothing yet)                                                           | Done                   |
 | Database tables and four migrations                                                                                                                                                                                   | Done                   |
-| 396 unit tests and 75 integration tests                                                                                                                                                                               | Passing                |
-| 19 decision records                                                                                                                                                                                                   | Written                |
+| 461 unit tests and 75 integration tests                                                                                                                                                                               | Passing                |
+| 21 decision records                                                                                                                                                                                                   | Written                |
 | Rules for the folder an agent edited, with a container test ([ADR 0015](../adr/0015-untrusted-agent-folder.md))                                                                                                       | Decided, no runner yet |
 | A run id on each claim: a write made for an earlier run is refused ([ADR 0021](../adr/0021-run-ids-cancel-and-retry.md))                                                                                              | Done                   |
 | Fake runner, delay, and the moves for a finished run                                                                                                                                                                  | Done                   |
 | Worker loop with the fake runner                                                                                                                                                                                      | Done                   |
 | One worker per database, held by a Postgres lock                                                                                                                                                                      | Done                   |
 | Stop cuts off the run and queues the job again; at start, jobs left `running` are recovered (the kill is a stand-in)                                                                                                  | Done                   |
-| `intake` rules: ticket mapping, key matching, create/skip/defer, open-job and per-poll limits; known-ticket lookup and open-job count in `jobs`; Linear client: pages, retries, bounded waits, incomplete fetch fails | Built                  |
+| `intake` rules: ticket mapping, team matches, create/skip/defer, open-job and per-poll limits; known-ticket lookup and open-job count in `jobs`; Linear client: pages, retries, bounded waits, incomplete fetch fails | Built                  |
 | GitHub check: branches and pull requests once per poll, read-only GET, fail closed                                                                                                                                    | Built                  |
 | Intake in the worker: one team, known tickets skipped, per-ticket log, job creation, off by default and dry run only until a real runner exists ([ADR 0018](../adr/0018-intake-in-the-worker.md))                     | Done, not yet run live |
 
@@ -58,4 +59,3 @@ Last updated: 2027-01-01.
 - Whether the failure classifier uses plain rules only, or also a model for unclear cases (Jev was noted as an option).
 - Where each run's working copy lives. Each run gets a fresh clone ([ADR 0015](../adr/0015-untrusted-agent-folder.md)). The leading idea is that the pushed branch is the truth for the code, and the database for the job.
 - How two accounts (work and personal) are kept apart. The leading idea is one instance per account, with separate config, database and credentials.
-- Which kind of model key is used (API key or subscription token) is not decided. The [runner plan](../plans/runner.md) lists this and the other runner choices, with a recommendation each.

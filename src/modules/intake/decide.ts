@@ -1,4 +1,4 @@
-import { namesKey } from './match-key'
+import { namesKey } from '../claim'
 import type { Candidate, Decision, Evidence, IntakeLimits } from './types'
 
 function isTaken(evidence: Extract<Evidence, { kind: 'known' }>, key: string): boolean {
