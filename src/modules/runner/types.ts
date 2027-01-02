@@ -1,7 +1,19 @@
 import type { FailureRecord, Job } from '../jobs'
+import type { AgentPause } from './agent-result'
 
-/** How one run ended. A failed run names its kind, so no separate classifier is needed yet. */
-export type RunResult = { ok: true } | { ok: false; failure: FailureRecord }
+/**
+ * What the worker does beside the job's move. `subagentFailed`: a sub-agent failed and the work was kept, so say
+ * so on the pull request. `pause`: a login or usage limit was hit on the way, so take no job for a while.
+ */
+type RunNotes = { subagentFailed?: boolean; pause?: AgentPause }
+
+/**
+ * How one run ended. A failed run names its kind, so no separate classifier is needed yet. `requeue`: no job
+ * caused it (a login, a usage limit, a missing image), so the job is queued again without using an attempt, and
+ * no job is taken for a while.
+ */
+export type RunResult =
+  ({ ok: true } & RunNotes) | ({ ok: false; failure: FailureRecord } & RunNotes) | { ok: false; requeue: AgentPause }
 
 /**
  * Does the work of one job. It reads the job and never writes it. `job.runId` names this run: a real

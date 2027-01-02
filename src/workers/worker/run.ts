@@ -1,6 +1,6 @@
 import { ClaimError, type ClaimResult } from '../../modules/claim'
 import { cancelMove, failureMove, interruptedMove, successMove, type Job, type Move } from '../../modules/jobs'
-import type { AgentRunner, RunResult } from '../../modules/runner'
+import type { AgentPause, AgentRunner, RunResult } from '../../modules/runner'
 import { withTimeout, type Delay } from '../../platform/delay'
 import type { TicketClaim } from './claim'
 import { endRun, errorText, killRun, labelOf, message, recover, releaseLeftRuns, type RecoveryDeps } from './recover'
@@ -29,6 +29,10 @@ export type WorkerDeps = RecoveryDeps & {
   /** Marks a job's ticket as taken on GitHub before its run; null while the claim is off. */
   claim: TicketClaim | null
   runner: AgentRunner
+  /** Removes every run container a worker before this one left. Called once, before recovery. */
+  removeLeftovers: () => Promise<void>
+  /** Takes no job for a while: a problem no job caused. */
+  holdJobs: (reason: AgentPause) => void
 }
 
 /** The worker lock was lost: nothing more is written or killed, since another worker may own the jobs. */
@@ -48,7 +52,10 @@ export function writeOnlyWhileLocked(deps: WorkerDeps, holdsLock: () => boolean)
     claim: claim && {
       ticket: (job, signal) => guard(() => claim.ticket(job, signal)),
       noteFailure: (job, signal) => guard(() => claim.noteFailure(job, signal)),
+      noteSubagent: (job, signal) => guard(() => claim.noteSubagent(job, signal)),
+      holds: (job, signal) => guard(() => claim.holds(job, signal)),
     },
+    removeLeftovers: () => guard(() => deps.removeLeftovers()),
     take: (now) => guard(() => deps.take(now)),
     move: (id, move, now) => guard(() => deps.move(id, move, now)),
     release: (job) => guard(() => deps.release(job)),
@@ -183,6 +190,17 @@ async function requeueStopped(deps: WorkerDeps, job: Job, stop: AbortSignal): Pr
   deps.log(`${labelOf(job)}: queued again (stopped)`)
 }
 
+/** Kills what is left of a run. False, leaving the job `running` for recovery, when that is not confirmed. */
+async function killedOrLeft(deps: WorkerDeps, job: Job): Promise<boolean> {
+  try {
+    await killRun(deps, job)
+    return true
+  } catch (error) {
+    deps.log(`${labelOf(job)}: kill failed (${errorText(error)}), left running for recovery`)
+    return false
+  }
+}
+
 /**
  * Ends a run the stop cut off. The job is queued again only when the runner has ended and the kill
  * confirms nothing is left. Otherwise it stays `running`, and startup recovery deals with it.
@@ -192,12 +210,7 @@ async function endStoppedRun(deps: WorkerDeps, job: Job, run: Promise<Outcome>, 
     () => true,
     () => false,
   )
-  try {
-    await killRun(deps, job)
-  } catch (error) {
-    deps.log(`${labelOf(job)}: kill failed (${errorText(error)}), left running for recovery`)
-    return
-  }
+  if (!(await killedOrLeft(deps, job))) return
   if (ended) await requeueStopped(deps, job, stop)
   else deps.log(`${labelOf(job)}: the runner ignored the stop, left running for recovery`)
 }
@@ -290,13 +303,45 @@ async function dropResult(deps: WorkerDeps, job: Job): Promise<void> {
   await endCancelledRun(deps, job)
 }
 
-/** Says on the ticket's pull request that the job failed. What cannot be said is logged: the job still moves. */
-async function noteSafely(deps: WorkerDeps, claim: TicketClaim, job: Job, signal: AbortSignal): Promise<void> {
-  try {
-    await claim.noteFailure(job, signal)
-  } catch (error) {
-    deps.log(`${labelOf(job)}: cannot leave the failure comment (${errorText(error)})`)
+/** The notes a finished run leaves on its pull request. */
+type Notes = { subagentFailed: boolean; failed: boolean }
+
+/**
+ * Leaves the notes on the ticket's pull request. One that cannot be left is logged: the job still moves. False
+ * when there was none to leave.
+ */
+async function leaveNotes(deps: WorkerDeps, job: Job, notes: Notes, signal: AbortSignal): Promise<boolean> {
+  const { claim } = deps
+  if (!claim) return false
+  const wanted = [
+    ...(notes.subagentFailed ? [{ name: 'sub-agent note', leave: claim.noteSubagent }] : []),
+    ...(notes.failed ? [{ name: 'failure comment', leave: claim.noteFailure }] : []),
+  ]
+  for (const { name, leave } of wanted) {
+    try {
+      await leave(job, signal)
+    } catch (error) {
+      deps.log(`${labelOf(job)}: cannot leave the ${name} (${errorText(error)})`)
+    }
   }
+  return wanted.length > 0
+}
+
+/** Moves the job by the result of its run. A job that fails, or kept work of a failed sub-agent, is noted first. */
+async function recordResult(deps: WorkerDeps, job: Job, result: Ended, stop: AbortSignal): Promise<void> {
+  const now = deps.now()
+  const move = result.ok ? successMove(job) : failureMove(job, result.failure, now)
+  const why = result.ok ? '' : ` (${result.failure.kind}: ${result.failure.reason})`
+  const noted = await leaveNotes(
+    deps,
+    job,
+    { subagentFailed: result.subagentFailed === true, failed: move.to === 'failed' },
+    stop,
+  )
+  // That takes a while, and a person may have cancelled the job meanwhile.
+  if (noted && !(await stillCurrent(deps, job))) return dropResult(deps, job)
+  await writeMove(deps, job, move, now, stop)
+  deps.log(`${labelOf(job)}: ${move.to}${why}`)
 }
 
 /** Cancels a job whose ticket the owner holds. No agent ran, so its run is released at once. */
@@ -307,17 +352,31 @@ async function cancelForOwner(deps: WorkerDeps, job: Job, reason: string, stop: 
   await endCancelledRun(deps, job)
 }
 
+/** A run's result that moves the job by its outcome, as opposed to a requeue or the owner's claim. */
+type Ended = Extract<RunResult, { ok: true } | { failure: unknown }>
+
+/** The login or usage limit a run hit, if any: the worker takes no job for a while then. */
+function pauseOf(result: Outcome): AgentPause | undefined {
+  if ('kind' in result) return undefined
+  return 'requeue' in result ? result.requeue : result.pause
+}
+
 /**
  * Takes one due job, runs it and records the result. Returns false when no job was due.
  * A runner that throws counts as an `infra` failure, so the job does not stay `running`.
  * When the claim is on, the ticket is claimed before the agent runs: a ticket the owner holds cancels the
  * job and runs no agent, and a claim that fails is a failed run of the claim's kind. A job that moves to
- * `failed` first gets its failure comment; an automatic retry gets none.
+ * `failed` first gets its failure comment; an automatic retry gets none. A kept run with a failed sub-agent
+ * gets a note of that.
  * While the run goes on, the job is checked every `CANCEL_CHECK_MS`: once cancelled, the run is stopped
  * (`stopCancelledRun`) and no result is written, as when the cancel comes in just as the run ends.
  * When `stop` aborts before the result is in hand, the run is cut off (`endStoppedRun`): the job is
  * queued again only if the runner ends within `ABORT_GRACE_MS` and the kill confirms nothing is
  * left, else it stays `running` for startup recovery. A result already being written is written.
+ * A run that ended is killed too, before the job moves: the move drops the run id. When that is not
+ * confirmed, the job stays `running` for startup recovery.
+ * A result that hit a login, usage limit or missing image holds job taking (`holdJobs`); a `requeue`
+ * result queues the job again without using an attempt.
  * Errors from `take` and `move` are thrown to the caller.
  */
 export async function runOnce(deps: WorkerDeps, stop: AbortSignal): Promise<boolean> {
@@ -343,28 +402,23 @@ export async function runOnce(deps: WorkerDeps, stop: AbortSignal): Promise<bool
     else await stopCancelledRun(deps, job, run)
     return true
   }
+  const pause = pauseOf(result)
+  if (pause) deps.holdJobs(pause)
   // A cancel can come in after the last check: its result is dropped.
   if (!(await stillCurrent(deps, job))) {
     await dropResult(deps, job)
     return true
   }
+  // No agent ran, and the cancel kills the run itself.
   if ('kind' in result) {
     await cancelForOwner(deps, job, result.reason, stop)
     return true
   }
-  const now = deps.now()
-  const move = result.ok ? successMove(job) : failureMove(job, result.failure, now)
-  const why = result.ok ? '' : ` (${result.failure.kind}: ${result.failure.reason})`
-  if (move.to === 'failed' && deps.claim) {
-    await noteSafely(deps, deps.claim, job, stop)
-    // That takes a while, and a person may have cancelled the job meanwhile.
-    if (!(await stillCurrent(deps, job))) {
-      await dropResult(deps, job)
-      return true
-    }
-  }
-  await writeMove(deps, job, move, now, stop)
-  deps.log(`${label}: ${move.to}${why}`)
+  if (!(await killedOrLeft(deps, job))) return true
+  if ('requeue' in result) {
+    await writeMove(deps, job, interruptedMove(job), deps.now(), stop)
+    deps.log(`${label}: queued again (${result.requeue}), no attempt used`)
+  } else await recordResult(deps, job, result, stop)
   return true
 }
 
@@ -378,6 +432,8 @@ export async function runWorker(deps: WorkerDeps, stop: AbortSignal): Promise<vo
   const pause = () => unlessAborted(deps.delay(IDLE_MS), stop)
   while (!stop.aborted) {
     try {
+      // What a worker before this one left running.
+      await deps.removeLeftovers()
       await recover(deps, stop)
       break
     } catch (error) {
