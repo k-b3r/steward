@@ -6,7 +6,8 @@ The real runner that runs containers around host git is not built yet.
 
 - Tables owned: none.
 - Public API (`index.ts`): `fakeRunner`, `slowRunner`, `parseFakeRunSeconds`, `fakeKiller`, `findDotGit`, `cloneFresh`,
-  `commitChanges`, `pushBranch`, and the types `AgentRunner`, `AgentKiller`, `RunResult`, `HostGitDeps`,
+  `commitChanges`, `pushBranch`, `readAgentOutcome`, and the types `AgentRunner`, `AgentKiller`, `RunResult`,
+  `AgentOutcome`, `AgentPause`, `AgentRunReport`, `SubagentFailure`, `HostGitDeps`,
   `RunCopy`, `CommitAuthor`, `CloneOptions`, `CommitOptions`, `PushOptions`, `CloneResult`, `CommitResult`,
   `PushResult` and `HostGitError`; also `makeContainers`, `podmanCli`, `agentRunArgs`, `containerName` and
   their types `Containers`, `ContainerDeps`, `ContainerResult`, `RunOptions` and `RunRef`.
@@ -44,5 +45,10 @@ The real runner that runs containers around host git is not built yet.
   `pushBranch` compares `ls-remote` with the remote before "nothing to push", refuses a missing branch, an
   unmarked tip or a login in any commit of the range (fail closed if too big), and never forces. A GitHub token
   travels only in the env of clone, `ls-remote` and push. `findDotGit` comes from this module.
-- Layers: flat. `types.ts`, pure `commit-message.ts`, `container-args.ts` and `push-rules.ts`, shell
-  `containers.ts`, `fake.ts`, `find-dot-git.ts`, `host-git.ts` and `podman-cli.ts`.
+- `agent-result.ts` (pure) turns Pi's headless JSON events, exit code and the two fixed stderr texts into an
+  outcome: `done` with fixed sub-agent failure notes, `failed` with a `FailureRecord` for `decideRetry`, or `pause`
+  for login, usage limit or missing image. Rate limits and busy errors are `infra` (retry with backoff); a real
+  usage limit pauses; an unknown error text is `infra`. `deploy/pi-agent/` holds the run's settings and DeepSeek
+  `scout` and `worker` agents; a stand-in model server runs real Pi in `tests/integration/`.
+- Layers: flat. `types.ts`, pure `agent-result.ts`, `commit-message.ts`, `container-args.ts` and `push-rules.ts`,
+  shell `containers.ts`, `fake.ts`, `find-dot-git.ts`, `host-git.ts` and `podman-cli.ts`.

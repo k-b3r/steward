@@ -1,6 +1,6 @@
 # Plan: the real agent runner
 
-Status: 2027-01-02. Steps 1 to 4 are built: `jobs.run_id` and the writes that carry it, `src/modules/runner/container-args.ts` (podman arguments of the guard and agent containers, still flat beside the module), the image in `deploy/pi-image/`, `findDotGit` in the runner module, `containers.ts` with the rules in `deploy/guard.nft`, and `host-git.ts`. The rest is not built. **Decided**: your choices (2026-12-31 to 2027-01-02). "Checked": tried here.
+Status: 2027-01-02. Steps 1 to 4 and 7 are built: `jobs.run_id` and the writes that carry it, `src/modules/runner/container-args.ts` (podman arguments of the guard and agent containers, still flat beside the module), the image in `deploy/pi-image/`, `findDotGit` in the runner module, `containers.ts` with the rules in `deploy/guard.nft`, `host-git.ts`, `agent-result.ts` (pure), the DeepSeek sub-agent files in `deploy/pi-agent/`, and a stand-in model server that runs real Pi in tests. The rest is not built. **Decided**: your choices (2026-12-31 to 2027-01-02). "Checked": tried here.
 
 It replaces the fake runner: fresh clone of the claim branch, install, the Pi coding agent in a container, commit,
 checks again in clean containers, push. The pull request (PR) stays a draft. A person reviews it.
@@ -125,17 +125,31 @@ running, `--timeout` still kills it, and `podman rm -f -t 0 --filter label=...` 
 
 Pi exits 0 even when the model call fails (test c), so steward reads the events: the last assistant `stopReason`
 and `errorMessage`, then `agent_settled`, and every sub-agent result. The kind of error is only text, so steward
-matches a short list of known texts and treats the rest as `infra`.
+matches a short list of known texts and treats the rest as `infra`. `agent-result.ts` (pure, built) does this and
+answers `done` (with sub-agent notes), `failed` (a `FailureRecord` that `decideRetry` handles) or `pause` (a fixed
+reason: `login`, `usage-limit` or `missing-image`). Only fixed reason words are stored, never error or agent text.
 
 | What happened                                             | Treated as          | Next                                                                                                      |
 | --------------------------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------- |
-| Login expired, usage limit, refused key, missing image    | not the job's fault | Queue again, no attempt used; no job taken for an hour, logged                                            |
+| Login expired, refused key, missing image                 | not the job's fault | Queue again, no attempt used; no job taken for an hour, logged                                            |
+| Real session or usage limit (main agent)                  | not the job's fault | Same pause: queue again, no attempt used; no job taken for an hour, logged                                |
+| Rate limit or busy error (main or sub-agent)              | `infra`             | Retry from a fresh clone, with exponential backoff (`decideRetry`)                                        |
 | 5xx, network, container died, GitHub down before the push | `infra`             | Retry from a fresh clone, with backoff (built)                                                            |
 | Time limit, refused diff, checks still failing, `.git`    | `agent`             | `failed`, no auto retry, draft PR stays. Work is pushed only for failing checks                           |
 | The push fails                                            | `infra`             | Keep the copy, retry only the push, then `done` or `failed` as the checks ended (a manual retry drops it) |
 
-A sub-agent hits its limit but Sonnet finishes: keep the work and say a sub-agent failed, in a fixed PR comment and
-the commit message. That does not queue the job again, but it is a usage limit, so the first row's pause still applies.
+A sub-agent that failed while Sonnet finished: keep the work and say a sub-agent failed, in a fixed PR comment and
+the commit message. That does not queue the job again. A sub-agent usage or session limit still pauses the worker
+(the work is kept, the job finishes, the worker takes no job for the pause); a sub-agent rate limit or busy error
+retries the whole run with exponential backoff.
+
+**Assumed (2027-01-02):** Claude's real usage-limit wording is unverified. `agent-result.ts` matches a short list
+of likely phrases (`usage limit`, `session limit`, `hit your limit`, `extra usage`, `credit balance`,
+`insufficient_quota`, and the OpenCode Go `GoUsageLimitError`). An unknown error text is treated as `infra` (retry
+with backoff, then fail when attempts run out), never as an instant job failure and never as a pause. A real Claude
+limit worded outside that list therefore retries with backoff instead of pausing. Checked locally 2027-01-02
+(podman 5.7.0): `--timeout` exits 255, read as the agent time limit; a missing image exits 125 with `image not
+known`, read as a pause; `podman run --pull=never` with no image names it in stderr.
 
 ## Storage and code
 
@@ -144,10 +158,12 @@ the commit message. That does not queue the job again, but it is a usage limit, 
   (private, size capped, login values blanked, kept 14 days).
 - **GitHub:** the claim, the pushed commit and the sub-agent note. No ticket text, no agent output.
 
-Code goes in `src/modules/runner/`: pure `domain/container-args.ts`, `domain/agent-result.ts` (Pi events, sub-agent
-results included) and `domain/push-rules.ts`; `find-dot-git.ts` (moved from the tests, #104 fixed), `host-git.ts`,
-`containers.ts` (guard, run, kill by label), `login.ts` (a token for one run) and `run-job.ts`. Image, guard rules
-and agent files go in `deploy/`. `jobs` gets `run_id` and refuses writes from an old run. The worker calls `claim`,
+Code goes in `src/modules/runner/`: pure `agent-result.ts` (Pi events, sub-agent results included),
+`container-args.ts` and `push-rules.ts` (flat until a layer folder earns its place); `find-dot-git.ts` (moved from
+the tests, #104 fixed), `host-git.ts`, `containers.ts` (guard, run, kill by label), `login.ts` (a token for one run)
+and `run-job.ts`. Image, guard rules and agent files go in `deploy/`: `deploy/pi-image/` and `deploy/pi-agent/`
+(run settings and the DeepSeek `scout` and `worker` agents). `jobs` gets `run_id` and refuses writes from an old run.
+The worker calls `claim`,
 then gives `runner` the branch and marker line, so `runner` never imports `claim`. Settings: `RUNNER` (`fake` by
 default, or `agent`), `STEWARD_INSTANCE`, `RUNS_DIR`, `STEWARD_PI_DIR` (steward's login), later `WORKER_SLOTS`.
 Install and check commands and model names come from an instance file, never from the repo.
@@ -180,8 +196,12 @@ on the Sonnet model id started a child on the DeepSeek model id and got its answ
 
 **Recommend** a copy of Pi's example in the image (works today, small), with `scout` and `worker` on DeepSeek and no
 sub-agent tool for children. Not: a headless mode in `pi-herdr-subagents` (your tool, but new code to keep), Herdr in
-the container (no new code, but heavy and unwatched) or a third-party package (not reviewed, next to the logins). Still
-to test: a real DeepSeek child, whether Sonnet delegates unasked, two children within 4 GB.
+the container (no new code, but heavy and unwatched) or a third-party package (not reviewed, next to the logins).
+Built 2027-01-02: the image copies Pi's example to `/opt/pi/subagent`; `deploy/pi-agent/` holds the run settings and
+`agents/scout.md` and `agents/worker.md` on `opencode-go/deepseek-v4.1-flash`, both without `subagent` in their tools;
+a test runs real Pi against a stand-in model server and sees the parent delegate, the child call the DeepSeek model id
+and the child have no `subagent` tool. Still to test: the real DeepSeek service, whether Sonnet delegates unasked, two
+children within 4 GB.
 
 ### b. A second Claude login and token refresh
 
@@ -222,8 +242,9 @@ Checked 2027-01-01 with your real login, `GET` only (paths from Claude Code 2.1.
 | No login at all               | 1    | no events; `No API key found` on stderr               |
 | Sub-agent hits its limit      | 0    | only its tool result is an error; the run ends `stop` |
 
-A time limit kills the container, so no `agent_settled` arrives. Still to test: the real text of a Claude usage
-limit, and what a call does with extra usage off.
+A time limit kills the container, so no `agent_settled` arrives. Checked locally 2027-01-02 (podman 5.7.0):
+`--timeout` exits 255; a missing image exits 125 with `image not known`. Still to test: the real text of a Claude
+usage limit, and what a call does with extra usage off.
 
 ### d. Open internet without the host's networks, rootless
 

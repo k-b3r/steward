@@ -1,4 +1,7 @@
 export { fakeKiller, fakeRunner, parseFakeRunSeconds, slowRunner } from './fake'
+/** @public No caller outside the module yet: `run-job.ts` maps the outcome to the job move and worker pause. */
+export { readAgentOutcome } from './agent-result'
+export type { AgentOutcome, AgentPause, AgentRunReport, SubagentFailure } from './agent-result'
 export { findDotGit } from './find-dot-git'
 
 /** @public No caller outside the module yet: `run-job.ts` wires the containers with the real runner. */

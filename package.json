@@ -45,6 +45,7 @@
       "src/modules/claim/claim-text.ts",
       "src/modules/claim/holder.ts",
       "src/modules/claim/settings.ts",
+      "src/modules/runner/agent-result.ts",
       "src/modules/runner/container-args.ts",
       "src/modules/runner/commit-message.ts",
       "src/modules/runner/push-rules.ts",
@@ -61,6 +62,7 @@
     ]
   },
   "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.12.0",
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
     "@eslint/js": "^10.0.1",
     "@k-b3r/agent-config": "github:k-b3r/agent-config",

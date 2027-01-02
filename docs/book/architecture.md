@@ -18,12 +18,12 @@ src/
   modules/        one folder per feature, each with index.ts
     jobs/         jobs, their states and tables (lowest tier)
     claim/        who holds a ticket on GitHub, and the claim: a branch, a commit and a draft PR (off by default)
-    runner/       does the work of one job (containers with their network guard, container arguments, network guard rules, a podman client, the .git check and host git; the runner is still a fake)
+    runner/       does the work of one job (containers with their network guard, container arguments, network guard rules, a podman client, the .git check, host git and the Pi run outcome; the runner is still a fake)
     intake/       decides which Linear tickets become jobs (rules, clients, one poll, top tier)
   platform/       shared plumbing with no business rules (db.ts, delay.ts, flush.ts, gh-token.ts)
   workers/        entry points that wire things together (worker/, which also runs intake; job/, the commands)
 drizzle/          generated database migrations
-tests/integration tests with a real database or a real container
+tests/integration tests with a real database, a real container, or real Pi against a stand-in model server
 docs/
   book/           this book
   adr/            decision records

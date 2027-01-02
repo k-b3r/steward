@@ -12,8 +12,8 @@ Last updated: 2027-01-02.
 - Database tables and migrations: done.
 - Rules for the folder an agent edited, with a container test ([ADR 0015](../adr/0015-untrusted-agent-folder.md)): check in the runner module.
 - Agent container arguments and the Pi image (runner plan step 2): built; image built by hand.
-
 - Containers of a run (runner plan step 3): network guard, time limit, removal by run and at start, tested with real rootless podman: built; the worker does not call them yet.
+- Pi run outcome from headless events, DeepSeek sub-agent files for the container and a stand-in model server that runs real Pi in tests (runner plan step 7): done.
 - Host git for the agent's folder: fresh copy, git dir outside it, commit with the claim marker, push never forced, refuses a login in the diff ([ADR 0020](../adr/0020-claim-with-a-draft-pr.md)): done.
 - A run id on each claim, refusing a write made for an earlier run ([ADR 0021](../adr/0021-run-ids-cancel-and-retry.md)): done.
 - The worker stops the run of a cancelled job, also one cancelled while no worker ran (the kill is a stand-in): done.
@@ -32,7 +32,7 @@ Last updated: 2027-01-02.
 - Claim: a live run on a scratch repository ([plan](../plans/claim.md)).
 - Linear writes: write back to Linear. See the gaps below.
 - Failure classifier: turn an error into `infra`, `agent` or `setup`.
-- Real agent runner: a fresh clone and sandboxed containers ([plan](../plans/runner.md)).
+- Real agent runner: a fresh clone, sandboxed containers and the job wiring that uses the run outcome ([plan](../plans/runner.md)).
 - Check and push: run tests and lint on the agent's work, push it.
 - Pull request states: open pull request, in review, merged.
 - API and dashboard: read and act on jobs.

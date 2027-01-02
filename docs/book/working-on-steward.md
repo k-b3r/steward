@@ -26,6 +26,8 @@ They need a throwaway Postgres. The database name must contain `test`. A helper 
 
 They also need `podman`. The test of the agent's folder starts real containers, and its first run downloads a small image.
 
+`tests/integration/pi-agent.int.test.ts` runs real Pi on the host against a local stand-in model server (fake keys only, no paid model call, no auth or env file read). It needs neither Postgres nor podman: run it alone with `pnpm exec vitest run --config vitest.integration.config.ts tests/integration/pi-agent.int.test.ts`.
+
 ```sh
 initdb -D /tmp/steward-test-pg -A trust
 pg_ctl -D /tmp/steward-test-pg -o "-p 55432 -c listen_addresses=127.0.0.1 -k /tmp" start
