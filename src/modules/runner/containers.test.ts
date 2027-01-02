@@ -197,6 +197,18 @@ describe('run', () => {
     expect(ids()).toEqual([])
   })
 
+  it('rejects when an abort cannot confirm that the containers are gone', async () => {
+    const { containers, fake } = setup()
+    const stop = new AbortController()
+    await guard(containers)
+    fake.hang = true
+    const running = containers.run(REF, agentArgs(), { signal: stop.signal })
+    fake.answers.ps = failed()
+    stop.abort()
+
+    await expect(running).rejects.toThrow('podman ps failed')
+  })
+
   it('calls an exit at the time limit a time out, and an earlier one not', async () => {
     let time = 0
     const { containers, fake } = setup(() => (time += 60_000))
