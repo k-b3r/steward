@@ -325,6 +325,33 @@ describe('runOnce when the worker is stopping', () => {
     expect(moves).toEqual([REQUEUED])
   })
 
+  it('a failed requeue with the stop already aborted throws at once without a retry log or run check', async () => {
+    const stop = new AbortController()
+    const move = vi.fn(() => Promise.reject(new Error('connection lost')))
+    const isCurrentRun = vi.fn(() => Promise.resolve(true))
+    const waits: number[] = []
+    const { all, lines } = deps({
+      take: () => {
+        stop.abort()
+        return Promise.resolve(job)
+      },
+      move,
+      isCurrentRun,
+      delay: (ms) => {
+        if (ms === CANCEL_CHECK_MS) return never(ms)
+        waits.push(ms)
+        return Promise.resolve()
+      },
+    })
+
+    await expect(runOnce(all, stop.signal)).rejects.toThrow('connection lost')
+
+    expect(move).toHaveBeenCalledTimes(1)
+    expect(isCurrentRun).not.toHaveBeenCalled()
+    expect(waits).toEqual([])
+    expect(lines).toEqual([])
+  })
+
   it('a stop that arrives while the result is being written lets the write finish', async () => {
     const stop = new AbortController()
     const kill = vi.fn()

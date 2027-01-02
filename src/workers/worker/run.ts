@@ -273,6 +273,7 @@ async function writeMove(deps: WorkerDeps, job: Job, move: Move, now: Date, stop
       return
     } catch (error) {
       if (error instanceof LockLostError || attempt >= RESULT_WRITE_ATTEMPTS || !isTransientError(error)) throw error
+      if (stop.aborted) throw error
       if (!(await stillOnRun(deps, job))) throw error
       deps.log(`${labelOf(job)}: write failed (${errorText(error)}), trying again in ${waitMs / 1_000}s`)
       await deps.delay(waitMs, stop)
