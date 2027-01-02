@@ -1,6 +1,6 @@
 # Plan: the real agent runner
 
-Status: 2027-01-02. Nothing here is built. **Decided**: your choices (2026-12-31 to 2027-01-02). "Checked": tried here.
+Status: 2027-01-02. Steps 1 and 2 are built: `jobs.run_id` and the writes that carry it, `src/modules/runner/container-args.ts` (the agent container's podman arguments, still flat beside the module), the image in `deploy/pi-image/`, and `findDotGit` in the runner module. The rest is not built. **Decided**: your choices (2026-12-31 to 2027-01-02). "Checked": tried here.
 
 It replaces the fake runner: fresh clone of the claim branch, install, the Pi coding agent in a container, commit,
 checks again in clean containers, push. The pull request (PR) stays a draft. A person reviews it.

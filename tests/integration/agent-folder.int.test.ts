@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { findDotGit } from './find-dot-git'
+import { findDotGit } from '../../src/modules/runner'
 
 // Proof for ADR 0015 with real git and a real container: what the host may do with a folder an agent edited.
 // Every repository here is under /tmp. A planted program only creates a marker file there.
