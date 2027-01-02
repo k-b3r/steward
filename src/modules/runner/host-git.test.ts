@@ -436,6 +436,24 @@ describe('exportHead', () => {
     expect(hostGit(copy, ['status', '--porcelain']).trimEnd().split('\n')).toEqual([' M app.txt', '?? untracked.txt'])
   })
 
+  it('exportHead removes the folder it made when writing fails, so it can be tried again', async () => {
+    const copy = await freshCopy('export-failed')
+    const bin = join(ROOT, 'export-failed', 'bin')
+    mkdirSync(bin)
+    const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim()
+    writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase "$*" in *checkout-index*) exit 1 ;; esac\nexec ${real} "$@"\n`, {
+      mode: 0o755,
+    })
+    const target = join(ROOT, 'export-failed', 'out')
+
+    await expect(exportHead({ PATH: `${bin}:${PATH}` }, copy, target)).resolves.toEqual({
+      ok: false,
+      error: { code: 'git-failed', operation: 'checkout-index', detail: 'exit 1' },
+    })
+    expect([existsSync(target), existsSync(`${target}.index`)]).toEqual([false, false])
+    await expect(exportHead(deps, copy, target)).resolves.toMatchObject({ ok: true })
+  })
+
   it('exportHead refuses a folder that exists or is inside the copy, and a .git in the copy', async () => {
     const copy = await freshCopy('export-refused')
     const taken = join(ROOT, 'export-refused', 'taken')

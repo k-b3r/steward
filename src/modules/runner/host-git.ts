@@ -347,10 +347,17 @@ export async function exportHead(
   const out = { folder: target, gitDir: dirs.gitDir }
   const common = { timeout: deps.localTimeoutMs ?? LOCAL_TIMEOUT_MS, signal, index }
   try {
-    const read = await hostGit(deps, out, ['read-tree', head.commit], common)
-    if (!read.ok) return failed('read-tree', read.detail)
-    const written = await hostGit(deps, out, ['checkout-index', '--all'], common)
-    if (!written.ok) return failed('checkout-index', written.detail)
+    for (const args of [
+      ['read-tree', head.commit],
+      ['checkout-index', '--all'],
+    ]) {
+      const step = await hostGit(deps, out, args, common)
+      if (!step.ok) {
+        // A failed export leaves nothing behind, so the same folder can be tried again.
+        rmSync(target, { recursive: true, force: true })
+        return failed(args[0], step.detail)
+      }
+    }
   } finally {
     rmSync(index, { force: true })
   }
