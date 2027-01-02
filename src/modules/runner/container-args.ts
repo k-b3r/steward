@@ -162,16 +162,23 @@ export function agentRunArgs(input: AgentRunInput): string[] {
   assertPath('copyDir', input.copyDir)
   assertPath('gitDir', input.gitDir)
   assertPath('homeDir', input.homeDir)
-  // ADR 0015 rule 2: the copy is the only folder the agent can write, and HOME stays outside it. A git
-  // dir or HOME inside the copy would be writable through /workspace, whatever its own mount says.
-  for (const [field, path] of [
+  // ADR 0015 rule 2: the three mounts of a run do not overlap, in either direction. A git dir or HOME
+  // inside the copy, or a git dir inside HOME, would be writable through the other mount, whatever
+  // its own read-only or outside-the-copy mount says.
+  const mounts: readonly (readonly [string, string])[] = [
+    ['copyDir', input.copyDir],
     ['gitDir', input.gitDir],
     ['homeDir', input.homeDir],
-  ] as const) {
-    if (isIn(input.copyDir, path)) {
-      throw new RangeError(
-        `${field} must be outside copyDir, got ${JSON.stringify(path)} inside ${JSON.stringify(input.copyDir)}`,
-      )
+  ]
+  for (let i = 0; i < mounts.length; i++) {
+    for (let j = i + 1; j < mounts.length; j++) {
+      const [field, path] = mounts[i]
+      const [otherField, other] = mounts[j]
+      if (isIn(path, other) || isIn(other, path)) {
+        throw new RangeError(
+          `${field} and ${otherField} must not overlap, got ${JSON.stringify(path)} and ${JSON.stringify(other)}`,
+        )
+      }
     }
   }
   assertPattern(

@@ -286,12 +286,29 @@ describe('agentRunArgs guards', () => {
     ['the home is the copy', (copy) => ({ homeDir: copy })],
     ['the home is inside the copy', (copy) => ({ homeDir: `${copy}/home` })],
     ['the home is inside the copy by a .. step', (copy) => ({ homeDir: `${copy}/work/../home` })],
-  ])('refuses a git dir or home inside the copy: %s', (_what, overrides) => {
+    ['the git dir is inside a copy with a trailing slash', (copy) => ({ copyDir: `${copy}/`, gitDir: `${copy}/git` })],
+    ['the git dir is inside a copy with a .. step', (copy) => ({ copyDir: `${copy}/work/../`, gitDir: `${copy}/git` })],
+  ])('refuses mounts of one run that overlap: %s', (_what, overrides) => {
     expect(() => args(overrides(BASE.copyDir))).toThrow(RangeError)
   })
 
-  it('refuses a git dir that is the copy written with a trailing slash', () => {
-    expect(() => args({ gitDir: `${BASE.copyDir}/` })).toThrow(RangeError)
+  it.each<[string, (run: string) => Partial<AgentRunInput>]>([
+    ['the git dir contains the home', (run) => ({ homeDir: `${run}/home`, gitDir: `${run}` })],
+    ['the home contains the git dir', (run) => ({ gitDir: `${run}/git`, homeDir: `${run}` })],
+    ['the copy contains the home', (run) => ({ homeDir: `${run}/work`, copyDir: `${run}/work/x` })],
+    ['the home contains the copy', (run) => ({ copyDir: `${run}/home/work`, homeDir: `${run}/home` })],
+    ['the copy contains the git dir', (run) => ({ copyDir: `${run}/work`, gitDir: `${run}/work/git` })],
+    ['the git dir contains the copy', (run) => ({ copyDir: `${run}/git/work`, gitDir: `${run}/git` })],
+    ['the git dir is the home', (run) => ({ homeDir: `${run}/same`, gitDir: `${run}/same` })],
+    ['the git dir contains the home by a .. step', (run) => ({ homeDir: `${run}/home`, gitDir: `${run}/work/..` })],
+  ])('refuses any two of the three mounts overlapping: %s', (_what, overrides) => {
+    expect(() => args(overrides('/home/kim/steward/runs/personal/run'))).toThrow(RangeError)
+  })
+
+  it('accepts a copy path written with a trailing slash or a .. step that ends at the copy', () => {
+    for (const copyDir of [`${BASE.copyDir}/`, `${BASE.copyDir}/x/..`]) {
+      expect(args({ copyDir })).toContain(`--volume=${copyDir}:${AGENT_PATHS.work}`)
+    }
   })
 
   it('accepts a sibling folder whose name only starts with the copy path', () => {
