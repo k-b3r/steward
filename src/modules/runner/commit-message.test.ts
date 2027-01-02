@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentCommitMessage, hasJobMarker } from './commit-message'
+import { agentCommitMessage, hasJobMarker, saysChecksFailed } from './commit-message'
 
 const JOB = '00000000-0000-4000-8000-000000000001'
 
@@ -14,6 +14,23 @@ describe('agentCommitMessage', () => {
     expect(agentCommitMessage('Apply agent work', JOB, true)).toBe(
       `apply agent work\n\nsteward-checks: failed\nsteward-job: ${JOB}`,
     )
+  })
+})
+
+describe('agentCommitMessage with a failed sub-agent', () => {
+  it('agentCommitMessage says a sub-agent failed, above the marker', () => {
+    expect(agentCommitMessage('work', JOB, true, true)).toBe(
+      `work\n\nsteward-checks: failed\nsteward-subagent: failed\nsteward-job: ${JOB}`,
+    )
+    expect(agentCommitMessage('work', JOB, false, true)).toBe(`work\n\nsteward-subagent: failed\nsteward-job: ${JOB}`)
+  })
+})
+
+describe('saysChecksFailed', () => {
+  it('saysChecksFailed is true only for a message with the failing-checks line', () => {
+    expect(saysChecksFailed(agentCommitMessage('work', JOB, true))).toBe(true)
+    expect(saysChecksFailed(agentCommitMessage('work', JOB, false, true))).toBe(false)
+    expect(saysChecksFailed('mentions steward-checks: failed in a line')).toBe(false)
   })
 })
 

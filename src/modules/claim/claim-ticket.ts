@@ -1,5 +1,13 @@
 import type { Job } from '../jobs'
-import { claimBody, claimCommitMessage, claimTitle, failureComment, hasHiddenMarker } from './claim-text'
+import {
+  claimBody,
+  claimCommitMessage,
+  claimTitle,
+  failureComment,
+  hasHiddenMarker,
+  hasSubagentMarker,
+  subagentComment,
+} from './claim-text'
 import {
   createClaimBranch,
   createClaimCommit,
@@ -157,30 +165,58 @@ export async function claimTicket(deps: ClaimDeps, job: ClaimJob): Promise<Claim
   }
 }
 
+/** One comment of a job: its name in the log, its text, and how to find it again. */
+type Note = { name: string; text: (jobId: string) => string; isIn: (body: string, jobId: string) => boolean }
+
+const FAILURE: Note = { name: 'failure comment', text: failureComment, isIn: hasHiddenMarker }
+const SUBAGENT: Note = { name: 'sub-agent note', text: subagentComment, isIn: hasSubagentMarker }
+
+/** Adds `note` once to this job's draft pull request, only while the ticket is still this job's. */
+async function addNote(deps: ClaimDeps, job: ClaimJob, note: Note): Promise<void> {
+  const claim = claimOf(deps, job)
+  const { view } = await readView({ deps, job, claim })
+  const pull = view.pulls.find((seen) => !seen.fork && seen.headBranch === claim.key && seen.state === 'open')
+  if (holderOf(claim, view).kind !== 'job' || pull === undefined) {
+    deps.log(`claim: ${claim.key}: no ${note.name}, it is not a claim of this job with a pull request`)
+    return
+  }
+  const comments = await listComments(deps, pull.number)
+  if (!comments.ok) throw new ClaimError(comments.failure, comments.error)
+  if (comments.items.some((body) => note.isIn(body, claim.jobId))) {
+    deps.log(`claim: ${claim.key}: the ${note.name} is already there`)
+    return
+  }
+  const posted = await createComment(deps, pull.number, note.text(claim.jobId))
+  if (!posted.ok) {
+    if (posted.refused) throw new ClaimError('setup', 'GitHub refused the comment (status 422)')
+    throw new ClaimError(posted.failure, posted.error)
+  }
+  deps.log(`claim: ${claim.key}: ${note.name} added`)
+}
+
 /**
  * Says on this job's draft pull request that its agent run failed: one comment, a fixed sentence and the
  * hidden marker, never error text. Nothing is written unless the repository still shows the ticket as this
  * job's claim with its pull request (`holderOf`), or when a comment with the marker is there already, so it
  * is safe to run again. Throws `ClaimError` on any failure.
  */
-export async function noteFailure(deps: ClaimDeps, job: ClaimJob): Promise<void> {
+export function noteFailure(deps: ClaimDeps, job: ClaimJob): Promise<void> {
+  return addNote(deps, job, FAILURE)
+}
+
+/** Like `noteFailure`, for a sub-agent that failed while the run's work was kept. It has its own marker. */
+export function noteSubagentFailure(deps: ClaimDeps, job: ClaimJob): Promise<void> {
+  return addNote(deps, job, SUBAGENT)
+}
+
+/**
+ * True while the repository still shows the ticket as this job's claim with its open draft pull request
+ * (`holderOf`). Asked before a push: a branch the owner pushed to, and a pull request they closed or marked
+ * ready, are the owner's. Writes nothing. Throws `ClaimError` on any failure.
+ */
+export async function claimHolds(deps: ClaimDeps, job: ClaimJob): Promise<boolean> {
   const claim = claimOf(deps, job)
   const { view } = await readView({ deps, job, claim })
-  const pull = view.pulls.find((seen) => !seen.fork && seen.headBranch === claim.key && seen.state === 'open')
-  if (holderOf(claim, view).kind !== 'job' || pull === undefined) {
-    deps.log(`claim: ${claim.key}: no failure comment, it is not a claim of this job with a pull request`)
-    return
-  }
-  const comments = await listComments(deps, pull.number)
-  if (!comments.ok) throw new ClaimError(comments.failure, comments.error)
-  if (comments.items.some((body) => hasHiddenMarker(body, claim.jobId))) {
-    deps.log(`claim: ${claim.key}: the failure comment is already there`)
-    return
-  }
-  const posted = await createComment(deps, pull.number, failureComment(claim.jobId))
-  if (!posted.ok) {
-    if (posted.refused) throw new ClaimError('setup', 'GitHub refused the comment (status 422)')
-    throw new ClaimError(posted.failure, posted.error)
-  }
-  deps.log(`claim: ${claim.key}: failure comment added`)
+  const holder = holderOf(claim, view)
+  return holder.kind === 'job' && holder.hasPull
 }

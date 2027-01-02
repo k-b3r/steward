@@ -131,7 +131,9 @@ flowchart TD
   file_modules_runner_index_ts["index.ts"]
   file_modules_runner_login_ts["login.ts"]
   file_modules_runner_podman_cli_ts["podman-cli.ts"]
+  file_modules_runner_prompt_ts["prompt.ts"]
   file_modules_runner_push_rules_ts["push-rules.ts"]
+  file_modules_runner_settings_ts["settings.ts"]
   file_modules_runner_types_ts["types.ts"]
   file_modules_runner_checks_ts --> file_modules_runner_container_args_ts
   file_modules_runner_checks_ts --> file_modules_runner_containers_ts
@@ -145,6 +147,9 @@ flowchart TD
   file_modules_runner_host_git_ts --> file_modules_runner_push_rules_ts
   file_modules_runner_login_ts --> file_modules_runner_agent_result_ts
   file_modules_runner_login_ts --> file_modules_runner_container_args_ts
+  file_modules_runner_prompt_ts --> file_modules_runner_checks_ts
+  file_modules_runner_settings_ts --> file_modules_runner_checks_ts
+  file_modules_runner_settings_ts --> file_modules_runner_container_args_ts
 ```
 
 Uses from outside: `modules/jobs`, `platform`.

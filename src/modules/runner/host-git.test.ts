@@ -19,7 +19,9 @@ import {
   cloneFresh,
   commitChanges,
   exportHead,
+  noteTip,
   pushBranch,
+  readTip,
   type HostGitDeps,
   type RunCopy,
 } from './host-git'
@@ -553,4 +555,65 @@ it('host git names both dirs, runs outside the folder, reads no global config, n
   )
   const config = readFileSync(join(copy.gitDir, 'config'), 'utf8')
   expect([config.includes(token), config.includes('extraheader')]).toEqual([false, false])
+})
+
+describe('readTip', () => {
+  it('sees only the claim on a fresh claim branch', async () => {
+    const copy = await freshCopy('tip-claim')
+
+    await expect(readTip(deps, copy, JOB)).resolves.toEqual({ ok: true, work: 'none' })
+  })
+
+  it.each([
+    [false, 'passed'],
+    [true, 'checks-failed'],
+  ])('sees work this job committed, checks failed %s, as %s', async (checksFailed, work) => {
+    const copy = await freshCopy(`tip-work-${String(checksFailed)}`)
+    writeFileSync(join(copy.folder, 'app.txt'), 'agent\n')
+    await commitWork(copy, { checksFailed })
+
+    await expect(readTip(deps, copy, JOB)).resolves.toEqual({ ok: true, work })
+  })
+
+  it('refuses a tip without this job marker, such as a commit of the owner', async () => {
+    const copy = await freshCopy('tip-other')
+
+    await expect(readTip(deps, copy, OTHER_JOB)).resolves.toEqual({ ok: false, error: { code: 'no-marker' } })
+  })
+
+  it('refuses a folder with a .git before git runs', async () => {
+    const copy = await freshCopy('tip-dot-git')
+    mkdirSync(join(copy.folder, '.git'))
+
+    await expect(readTip(deps, copy, JOB)).resolves.toEqual({ ok: false, error: { code: 'dot-git', paths: ['.git'] } })
+  })
+})
+
+describe('noteTip', () => {
+  it('rewrites only the message of the commit of the run, and keeps what was committed', async () => {
+    const copy = await freshCopy('note')
+    writeFileSync(join(copy.folder, 'app.txt'), 'agent\n')
+    await commitWork(copy)
+    writeFileSync(join(copy.folder, 'later.txt'), 'staged but never committed\n')
+    hostGit(copy, ['add', '-A'])
+
+    const noted = await noteTip(deps, copy, { ...WORK, checksFailed: true, subagentFailed: true })
+
+    expect(noted.ok).toBe(true)
+    expect(hostGit(copy, ['log', '-1', '--format=%B']).trim()).toBe(
+      `apply agent work\n\nsteward-checks: failed\nsteward-subagent: failed\nsteward-job: ${JOB}`,
+    )
+    expect(hostGit(copy, ['show', '--name-only', '--format=', 'HEAD']).trim()).toBe('app.txt')
+    expect(hostGit(copy, ['rev-parse', 'HEAD~1']).trim()).toBe(copy.base)
+    await expect(pushBranch(deps, copy, { jobId: JOB, logins: [] })).resolves.toMatchObject({ pushed: true })
+  })
+
+  it('never rewrites the claim commit', async () => {
+    const copy = await freshCopy('note-claim')
+
+    const noted = await noteTip(deps, copy, { ...WORK, subagentFailed: true })
+
+    expect(noted).toMatchObject({ ok: false, error: { operation: 'commit', detail: 'no commit of this run' } })
+    expect(hostGit(copy, ['rev-parse', 'HEAD']).trim()).toBe(copy.base)
+  })
 })

@@ -14,5 +14,7 @@ export { holderOf } from './holder'
 export { namesKey } from './match-key'
 /** @public The claim itself, for the worker that calls it (step 4 of the claim plan). */
 export { ClaimError, claimTicket, noteFailure } from './claim-ticket'
+/** @public The push check and the sub-agent note of the real runner. */
+export { claimHolds, noteSubagentFailure } from './claim-ticket'
 /** @public */
 export type { ClaimDeps, ClaimJob, ClaimResult } from './claim-ticket'

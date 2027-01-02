@@ -85,6 +85,13 @@ When a claimed job is about to move to `failed`, the worker first adds one comme
 
 A missing or bad setting stops the worker at start, as does an account `gh` has no login for. Today `CLAIM_ENABLED=true` also stops it: the runner is fake, so a claim would leave an empty draft pull request on a ticket and a job marked `done`. The token comes from `gh auth token --user`, is read again for each claim and goes only to GitHub.
 
+## Calls for the real runner
+
+Two more calls are built for the real runner, which does not use them yet:
+
+- `claimHolds` reads the repository and says whether the ticket is still this job's, with an open draft pull request. It writes nothing. The runner asks before it pushes.
+- `noteSubagentFailure` adds one comment when a helper agent failed but the work was kept: `A sub-agent failed during this run. Check the work with care.` It has its own hidden comment, so it never hides or replaces the failure comment.
+
 ## Text on GitHub
 
 | Where                 | What it says                                                                                             |

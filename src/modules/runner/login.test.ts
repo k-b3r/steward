@@ -1,8 +1,18 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
-import { fetchLogins } from './login'
+import { fetchLogins, ownerLoginProblem } from './login'
 
 // A shell script stands in for `pi`. The fake login is the dir of `--agent-dir`: one shell file per `auth`
 // command, which does what that command would.
@@ -148,5 +158,52 @@ describe('fetchLogins', () => {
 
   it.each(['', 'pi-dir', '~/.pi/agent'])('refuses the Pi dir %j, which is not an absolute path', async (piDir) => {
     await expect(fetchLogins({ PATH, piDir })).rejects.toThrow('absolute path')
+  })
+})
+
+describe('ownerLoginProblem', () => {
+  // A made-up owner home: no test looks at a real login.
+  const home = mkdtempSync(join(BIN, 'home-'))
+  const owner = join(home, '.pi', 'agent')
+  mkdirSync(owner, { recursive: true })
+  writeFileSync(join(owner, 'auth.json'), 'fake')
+  const own = (name: string) => {
+    const dir = join(home, name)
+    mkdirSync(dir)
+    return dir
+  }
+  const REFUSED = 'STEWARD_PI_DIR is your own Pi login: give steward its own (docs/book/working-on-steward.md)'
+
+  it('takes a folder of its own, also one inside the owner Pi dir', () => {
+    expect(ownerLoginProblem(own('steward'), [owner, ''])).toBeNull()
+    expect(ownerLoginProblem(own('steward-2'), [join(home, 'no-such-dir')])).toBeNull()
+    mkdirSync(join(owner, 'steward'))
+    expect(ownerLoginProblem(join(owner, 'steward'), [owner])).toBeNull()
+  })
+
+  it('refuses the owner Pi dir itself, however it is written', () => {
+    expect(ownerLoginProblem(owner, [owner])).toBe(REFUSED)
+    expect(ownerLoginProblem(`${home}/.pi/../.pi/agent/`, [owner])).toBe(REFUSED)
+  })
+
+  it('refuses a symlink to the owner Pi dir, and one that shares only its auth.json', () => {
+    symlinkSync(owner, join(home, 'link'))
+    expect(ownerLoginProblem(join(home, 'link'), [owner])).toBe(REFUSED)
+    const shared = own('shared')
+    symlinkSync(join(owner, 'auth.json'), join(shared, 'auth.json'))
+    expect(ownerLoginProblem(shared, [owner])).toBe(REFUSED)
+    const hard = own('hard')
+    linkSync(join(owner, 'auth.json'), join(hard, 'auth.json'))
+    expect(ownerLoginProblem(hard, [owner])).toBe(REFUSED)
+  })
+
+  it('refuses any of several owner dirs, such as the one PI_CODING_AGENT_DIR names', () => {
+    const elsewhere = own('elsewhere')
+    expect(ownerLoginProblem(elsewhere, [owner, elsewhere])).toBe(REFUSED)
+  })
+
+  it('refuses a folder that is not there, or is a file', () => {
+    expect(ownerLoginProblem(join(home, 'nope'), [owner])).toBe('STEWARD_PI_DIR is not a folder')
+    expect(ownerLoginProblem(join(owner, 'auth.json'), [owner])).toBe('STEWARD_PI_DIR is not a folder')
   })
 })
