@@ -95,7 +95,7 @@ export async function releaseLeftRuns(deps: RecoveryDeps, stop: AbortSignal): Pr
  * worker. Safe to run again: a handled job is no longer `running`. A job whose kill or write fails
  * stays `running`; the others are still handled, then it throws. Stops taking jobs once `stop`
  * aborts, logs the ones it leaves, then throws any failures collected so far. An already aborted
- * `stop` lists and does nothing.
+ * `stop` does nothing; nothing is listed.
  */
 export async function recover(deps: RecoveryDeps, stop: AbortSignal): Promise<void> {
   if (stop.aborted) return
