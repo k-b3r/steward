@@ -126,6 +126,7 @@ flowchart TD
   file_modules_runner_find_dot_git_ts["find-dot-git.ts"]
   file_modules_runner_host_git_ts["host-git.ts"]
   file_modules_runner_index_ts["index.ts"]
+  file_modules_runner_podman_cli_ts["podman-cli.ts"]
   file_modules_runner_push_rules_ts["push-rules.ts"]
   file_modules_runner_types_ts["types.ts"]
   file_modules_runner_fake_ts --> file_modules_runner_types_ts
