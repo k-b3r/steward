@@ -78,9 +78,9 @@ mounted, and nothing reaches a later run. Command:
 `pi --mode json -p --no-approve --model anthropic/claude-sonnet-5-6 -e <extension>`.
 
 **Logins** (test b). Steward has its own Claude login in a folder only the host reads, meant to be revocable alone.
-At the start of a run the host gets a token that outlasts it (`pi auth print-bearer-token --provider anthropic
---min-expiry 70m`). The agent container gets that token and the OpenCode Go key, as `ANTHROPIC_OAUTH_TOKEN` and
-`OPENCODE_API_KEY`. The long-lived refresh token never enters a container.
+At the start of a run the host gets a token that outlasts it (`pi --agent-dir "$STEWARD_PI_DIR" auth
+print-bearer-token --provider anthropic --min-expiry 70m`). The agent container gets that token and the OpenCode Go
+key, as `ANTHROPIC_OAUTH_TOKEN` and `OPENCODE_API_KEY`. The long-lived refresh token never enters a container.
 
 **Dependencies** (**Decided**). Steward installs first, in a container with no logins
 (`pnpm install --frozen-lockfile`, build scripts only where the repo allows, no shared cache at first; 12 seconds
