@@ -13,6 +13,11 @@ runs containers around host git is not built yet.
 - A job carries the id of its run (`job.runId`). A runner labels what it starts with it.
 - `AgentKiller` kills what is left of the run `job.runId` names, and no other. `fakeKiller` has nothing to kill.
 - `container-args.ts` (pure) builds the `podman run` arguments of one run's agent container: joins the guard's network and user namespace, copy writable, git dir read-only, HOME outside the copy, the two logins by name only and no host variable or proxy, limits and the time left, labels for instance, job and run, and the Pi command with the prompt after `--`.
+- `guardRunArgs` (same file) builds the arguments of a run's network guard: a detached container that only sleeps,
+  on an IPv4-only pasta network. `deploy/guard.nft` is the rules to load into it: they close this machine, the
+  router, the local network and Tailscale, and leave the public internet open. Nothing starts a guard yet.
+- `podman-cli.ts` runs `podman` with only `PATH`, `HOME`, `XDG_RUNTIME_DIR` and the call's own variables, with a
+  time limit; it kills the client's process group.
 - The image the arguments name is built from `deploy/pi-image/` by hand, once: Node 22 slim pinned by digest, `git`, `ripgrep`, pnpm 10.33.3, Pi 1.12.0, `PI_OFFLINE=1` and the sub-agent extension at `/opt/pi/subagent`.
 - `findDotGit` is the check after every container that could write the copy and before the next host git command: any `.git` in the folder, at any depth, of any kind or letter case, fails the run, and a folder it cannot list throws (ADR 0015 rule 3). Names are read as bytes.
 - Host git (`host-git.ts`) follows [ADR 0015](../../../docs/adr/0015-untrusted-agent-folder.md): fresh copy
@@ -25,4 +30,4 @@ runs containers around host git is not built yet.
   unmarked tip or a login in any commit of the range (fail closed if too big), and never forces. A GitHub token
   travels only in the env of clone, `ls-remote` and push. `findDotGit` comes from this module.
 - Layers: flat. `types.ts`, pure `commit-message.ts`, `container-args.ts` and `push-rules.ts`, shell `fake.ts`,
-  `find-dot-git.ts` and `host-git.ts`.
+  `find-dot-git.ts`, `host-git.ts` and `podman-cli.ts`.
