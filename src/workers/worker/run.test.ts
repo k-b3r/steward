@@ -11,6 +11,8 @@ import {
   IDLE_MS,
   LOCK_RETRY_INITIAL_MS,
   LOCK_RETRY_MAX_MS,
+  RESULT_WRITE_ATTEMPTS,
+  RESULT_RETRY_INITIAL_MS,
   runOnce,
   runWorker,
   waitForLock,
@@ -83,6 +85,162 @@ describe('runOnce', () => {
   it('runOnce moves a successful job to done', async () => {
     const { all, moves } = deps()
     await expect(runOnce(all, live())).resolves.toBe(true)
+    expect(moves).toEqual([{ to: 'done', attempt: 0, nextRunAt: null, runId: null }])
+  })
+
+  it('runOnce retries writing the result with growing waits until the database takes it', async () => {
+    const waits: number[] = []
+    let calls = 0
+    const { all, moves, lines } = deps({
+      delay: (ms) => {
+        if (ms === CANCEL_CHECK_MS) return never(ms)
+        waits.push(ms)
+        return Promise.resolve()
+      },
+      move: (_id, move) => {
+        if (++calls < 3) return Promise.reject(new Error('connection lost'))
+        moves.push(move)
+        return Promise.resolve(job)
+      },
+    })
+
+    await expect(runOnce(all, live())).resolves.toBe(true)
+
+    expect(moves).toEqual([{ to: 'done', attempt: 0, nextRunAt: null, runId: null }])
+    expect(calls).toBe(3)
+    expect(waits).toEqual([RESULT_RETRY_INITIAL_MS, RESULT_RETRY_INITIAL_MS * 2])
+    expect(lines.join('\n')).toContain('write failed (connection lost), trying again in 1.5s')
+  })
+
+  it('runOnce logs a failed query in a result retry by its code only, without its parameters', async () => {
+    const secret = 'TST-42 hidden ticket text'
+    let calls = 0
+    const { all, moves, lines } = deps({
+      delay: (ms) => (ms === CANCEL_CHECK_MS ? never(ms) : Promise.resolve()),
+      move: (_id, move) => {
+        if (++calls === 1) {
+          return Promise.reject(
+            new DrizzleQueryError(
+              'update jobs set state = $1 where id = $2',
+              [secret],
+              Object.assign(new Error('conn'), { code: '57P01' }),
+            ),
+          )
+        }
+        moves.push(move)
+        return Promise.resolve(job)
+      },
+    })
+
+    await runOnce(all, live())
+
+    const logged = lines.join('\n')
+    expect(logged).toContain('write failed (error 57P01)')
+    expect(logged).not.toContain(secret)
+  })
+
+  it('runOnce gives up a result write after a bounded number of tries and leaves the job running', async () => {
+    const move = vi.fn(() => Promise.reject(new Error('connection lost')))
+    const waits: number[] = []
+    const { all } = deps({
+      move,
+      delay: (ms) => {
+        if (ms === CANCEL_CHECK_MS) return never(ms)
+        waits.push(ms)
+        return Promise.resolve()
+      },
+    })
+
+    await expect(runOnce(all, live())).rejects.toThrow('connection lost')
+
+    expect(move).toHaveBeenCalledTimes(RESULT_WRITE_ATTEMPTS)
+    expect(waits).toEqual([1_500, 3_000, 6_000, 12_000])
+  })
+
+  it('runOnce does not retry a result write once its run is no longer current', async () => {
+    let checks = 0
+    const move = vi.fn(() => Promise.reject(new Error('connection lost')))
+    const { all } = deps({
+      move,
+      delay: (ms) => (ms === CANCEL_CHECK_MS ? never(ms) : Promise.resolve()),
+      // The check after the run is still current; the one after the failed write is not.
+      isCurrentRun: () => Promise.resolve(++checks === 1),
+    })
+
+    await expect(runOnce(all, live())).rejects.toThrow('connection lost')
+
+    expect(move).toHaveBeenCalledTimes(1)
+    expect(checks).toBe(2)
+  })
+
+  it('runOnce writes no result once the job was cancelled while it waited to try again', async () => {
+    let checks = 0
+    const move = vi.fn(() => Promise.reject(new Error('connection lost')))
+    const { all } = deps({
+      move,
+      delay: (ms) => (ms === CANCEL_CHECK_MS ? never(ms) : Promise.resolve()),
+      isCurrentRun: () => Promise.resolve(++checks < 3),
+    })
+
+    await expect(runOnce(all, live())).rejects.toThrow('connection lost')
+
+    expect(move).toHaveBeenCalledTimes(1)
+  })
+
+  it('runOnce does not retry a result write whose error is not transient', async () => {
+    const move = vi.fn(() => Promise.reject(Object.assign(new Error('permission denied'), { code: '42501' })))
+    const waits: number[] = []
+    const { all } = deps({
+      move,
+      delay: (ms) => {
+        if (ms === CANCEL_CHECK_MS) return never(ms)
+        waits.push(ms)
+        return Promise.resolve()
+      },
+    })
+
+    await expect(runOnce(all, live())).rejects.toThrow('permission denied')
+
+    expect(move).toHaveBeenCalledTimes(1)
+    expect(waits).toEqual([])
+  })
+
+  it('a stop ends the wait before a result write is tried again', async () => {
+    const stop = new AbortController()
+    const move = vi.fn(() => Promise.reject(new Error('connection lost')))
+    const waits: number[] = []
+    const { all } = deps({
+      move,
+      delay: (ms) => {
+        if (ms === CANCEL_CHECK_MS) return never(ms)
+        waits.push(ms)
+        stop.abort()
+        return Promise.resolve()
+      },
+    })
+
+    await expect(runOnce(all, stop.signal)).rejects.toThrow('connection lost')
+
+    expect(move).toHaveBeenCalledTimes(1)
+    expect(waits).toEqual([RESULT_RETRY_INITIAL_MS])
+  })
+
+  it('runOnce tries a result write again when the check for its run fails', async () => {
+    let checks = 0
+    let writes = 0
+    const { all, moves } = deps({
+      delay: (ms) => (ms === CANCEL_CHECK_MS ? never(ms) : Promise.resolve()),
+      isCurrentRun: () => (++checks === 1 ? Promise.resolve(true) : Promise.reject(new Error('connection lost'))),
+      move: (_id, move) => {
+        if (++writes === 1) return Promise.reject(new Error('connection lost'))
+        moves.push(move)
+        return Promise.resolve(job)
+      },
+    })
+
+    await runOnce(all, live())
+
+    expect(writes).toBe(2)
     expect(moves).toEqual([{ to: 'done', attempt: 0, nextRunAt: null, runId: null }])
   })
 

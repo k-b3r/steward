@@ -1,5 +1,5 @@
 import { ClaimError, type ClaimResult } from '../../modules/claim'
-import { cancelMove, failureMove, interruptedMove, successMove, type Job } from '../../modules/jobs'
+import { cancelMove, failureMove, interruptedMove, successMove, type Job, type Move } from '../../modules/jobs'
 import type { AgentRunner, RunResult } from '../../modules/runner'
 import { withTimeout, type Delay } from '../../platform/delay'
 import type { TicketClaim } from './claim'
@@ -17,6 +17,10 @@ export const CANCEL_GRACE_MS = 5_000
 export const LOCK_RETRY_INITIAL_MS = 1_000
 /** The longest wait between retries to open the lock connection. */
 export const LOCK_RETRY_MAX_MS = 60_000
+/** How many times the worker tries to write a result before it leaves the job `running` for recovery. */
+export const RESULT_WRITE_ATTEMPTS = 5
+/** How long the worker waits before its first retry to write a result. */
+export const RESULT_RETRY_INITIAL_MS = 1_500
 
 export type WorkerDeps = RecoveryDeps & {
   take: (now: Date) => Promise<Job | null>
@@ -62,19 +66,29 @@ const TRANSIENT_CODES = new Set([
   '57P03',
   '53300',
 ])
-const TRANSIENT_MESSAGES = new Set(['timeout expired', 'Connection terminated unexpectedly'])
+const TRANSIENT_MESSAGES = new Set([
+  'timeout expired',
+  'Connection terminated unexpectedly',
+  'Connection terminated',
+  'Connection terminated due to connection timeout',
+  'timeout exceeded when trying to connect',
+  'Query read timeout',
+  'connection lost',
+])
 
 /**
  * True only for errors that may heal by trying again: connection-level network errors, a connect
  * timeout, Postgres connection exceptions (class 08), shutdown/restart and too many connections.
- * Bad credentials, a missing database, permissions and bad configuration are false.
+ * Bad credentials, a missing database, permissions, a constraint and bad configuration are false.
+ * Looks at the cause chain too, since a failed query wraps the driver's error.
  */
-function isTransientLockError(error: unknown): boolean {
-  if (!(error instanceof Error)) return false
-  if (TRANSIENT_MESSAGES.has(error.message)) return true
-  const code = 'code' in error && typeof error.code === 'string' ? error.code : undefined
-  if (!code) return false
-  return code.startsWith('08') || TRANSIENT_CODES.has(code)
+function isTransientError(error: unknown): boolean {
+  for (let cause: unknown = error; cause instanceof Error; cause = cause.cause) {
+    if (TRANSIENT_MESSAGES.has(cause.message)) return true
+    const code = 'code' in cause && typeof cause.code === 'string' ? cause.code : undefined
+    if (code && (code.startsWith('08') || TRANSIENT_CODES.has(code))) return true
+  }
+  return false
 }
 
 /** What happened while the worker tried to take its lock. */
@@ -107,7 +121,7 @@ export async function waitForLock<T>(
       return stop.aborted ? { status: 'stopped' } : { status: 'held' }
     } catch (error) {
       if (stop.aborted) return { status: 'stopped' }
-      if (!isTransientLockError(error)) return { status: 'fatal', reason: errorText(error) }
+      if (!isTransientError(error)) return { status: 'fatal', reason: errorText(error) }
       log(`cannot take the worker lock, retrying in ${waitMs / 1_000}s: ${errorText(error)}`)
     }
     if (stop.aborted) return { status: 'stopped' }
@@ -161,8 +175,8 @@ async function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<
 }
 
 /** Queues a run cut off by a stop again, at once and without using an attempt. */
-async function requeueStopped(deps: WorkerDeps, job: Job): Promise<void> {
-  await deps.move(job.id, interruptedMove(job), deps.now())
+async function requeueStopped(deps: WorkerDeps, job: Job, stop: AbortSignal): Promise<void> {
+  await writeMove(deps, job, interruptedMove(job), deps.now(), stop)
   deps.log(`${labelOf(job)}: queued again (stopped)`)
 }
 
@@ -170,7 +184,7 @@ async function requeueStopped(deps: WorkerDeps, job: Job): Promise<void> {
  * Ends a run the stop cut off. The job is queued again only when the runner has ended and the kill
  * confirms nothing is left. Otherwise it stays `running`, and startup recovery deals with it.
  */
-async function endStoppedRun(deps: WorkerDeps, job: Job, run: Promise<Outcome>): Promise<void> {
+async function endStoppedRun(deps: WorkerDeps, job: Job, run: Promise<Outcome>, stop: AbortSignal): Promise<void> {
   const ended = await withTimeout(run, ABORT_GRACE_MS, deps.delay).then(
     () => true,
     () => false,
@@ -181,7 +195,7 @@ async function endStoppedRun(deps: WorkerDeps, job: Job, run: Promise<Outcome>):
     deps.log(`${labelOf(job)}: kill failed (${errorText(error)}), left running for recovery`)
     return
   }
-  if (ended) await requeueStopped(deps, job)
+  if (ended) await requeueStopped(deps, job, stop)
   else deps.log(`${labelOf(job)}: the runner ignored the stop, left running for recovery`)
 }
 
@@ -235,6 +249,36 @@ async function stillCurrent(deps: WorkerDeps, job: Job): Promise<boolean> {
   })
 }
 
+/** Like `stillCurrent`, for a write retry: a check that fails says yes and lets the write try again. */
+async function stillOnRun(deps: WorkerDeps, job: Job): Promise<boolean> {
+  return deps.isCurrentRun(job).catch(() => true)
+}
+
+/**
+ * Writes the move for a job the worker still runs, trying again with doubling waits if the write fails.
+ * Throws at once when no retry can help: the worker lock is lost, or the job is no longer running on
+ * this run (a cancel or a newer run). After `RESULT_WRITE_ATTEMPTS` tries it throws the last error and
+ * leaves the job `running`, for the next start to recover. A move that landed before its answer was lost
+ * is refused on the next try as no longer the job's run, and is reported like any refusal.
+ */
+async function writeMove(deps: WorkerDeps, job: Job, move: Move, now: Date, stop: AbortSignal): Promise<void> {
+  let waitMs = RESULT_RETRY_INITIAL_MS
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await deps.move(job.id, move, now)
+      return
+    } catch (error) {
+      if (attempt >= RESULT_WRITE_ATTEMPTS || !isTransientError(error)) throw error
+      if (!(await stillOnRun(deps, job))) throw error
+      deps.log(`${labelOf(job)}: write failed (${errorText(error)}), trying again in ${waitMs / 1_000}s`)
+      await deps.delay(waitMs, stop)
+      if (stop.aborted) throw error
+      waitMs *= 2
+      if (!(await stillOnRun(deps, job))) throw error
+    }
+  }
+}
+
 /** Ends the run of a job a person cancelled as its run ended: nothing of its result is written. */
 async function dropResult(deps: WorkerDeps, job: Job): Promise<void> {
   deps.log(`${labelOf(job)}: cancelled, its result is dropped`)
@@ -251,9 +295,9 @@ async function noteSafely(deps: WorkerDeps, claim: TicketClaim, job: Job, signal
 }
 
 /** Cancels a job whose ticket the owner holds. No agent ran, so its run is released at once. */
-async function cancelForOwner(deps: WorkerDeps, job: Job, reason: string): Promise<void> {
+async function cancelForOwner(deps: WorkerDeps, job: Job, reason: string, stop: AbortSignal): Promise<void> {
   // A taken job is `running`, so there is a move to make. It is refused once a person has changed the job.
-  await deps.move(job.id, cancelMove(job)!, deps.now())
+  await writeMove(deps, job, cancelMove(job)!, deps.now(), stop)
   deps.log(`${labelOf(job)}: cancelled, the owner holds the ticket (${reason})`)
   await endCancelledRun(deps, job)
 }
@@ -276,7 +320,7 @@ export async function runOnce(deps: WorkerDeps, stop: AbortSignal): Promise<bool
   if (!job) return false
   // The stop arrived while the job was being taken: start no run.
   if (stop.aborted) {
-    await requeueStopped(deps, job)
+    await requeueStopped(deps, job, stop)
     return true
   }
   const label = labelOf(job)
@@ -290,7 +334,7 @@ export async function runOnce(deps: WorkerDeps, stop: AbortSignal): Promise<bool
   const result = await unlessAborted(run, signal)
   finished.abort()
   if (!result) {
-    if (stop.aborted) await endStoppedRun(deps, job, run)
+    if (stop.aborted) await endStoppedRun(deps, job, run, stop)
     else await stopCancelledRun(deps, job, run)
     return true
   }
@@ -300,7 +344,7 @@ export async function runOnce(deps: WorkerDeps, stop: AbortSignal): Promise<bool
     return true
   }
   if ('kind' in result) {
-    await cancelForOwner(deps, job, result.reason)
+    await cancelForOwner(deps, job, result.reason, stop)
     return true
   }
   const now = deps.now()
@@ -314,7 +358,7 @@ export async function runOnce(deps: WorkerDeps, stop: AbortSignal): Promise<bool
       return true
     }
   }
-  await deps.move(job.id, move, now)
+  await writeMove(deps, job, move, now, stop)
   deps.log(`${label}: ${move.to}${why}`)
   return true
 }
