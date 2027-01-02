@@ -27,6 +27,7 @@ The real runner that runs containers around host git is not built yet.
   - `kill` (an `AgentKiller`) and `removeLeftovers` (for the worker's start) remove by label, check the labels
     again themselves, and resolve only when a new list shows nothing left. `kill` first stops what this process
     is starting for the run, and starts nothing for it afterwards.
+  - A run that ends normally still needs `kill`: its guard otherwise sleeps until its time limit.
   - Two stewards on one machine need different instance names.
 - `podman-cli.ts` runs `podman` with only `PATH`, `HOME`, `XDG_RUNTIME_DIR` and the call's own variables, with a
   time limit; it kills the client's process group.
