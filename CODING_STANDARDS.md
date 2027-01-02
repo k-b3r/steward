@@ -23,7 +23,7 @@ src/workers/    entry points: wire deps + loop
 
 ## Pure core
 
-- `tool` `pureCorePaths` in `eslint.config.js` lists the pure files (no clock, randomness, `fetch`, `process`): `src/modules/jobs/transitions.ts`, `src/modules/jobs/retry-policy.ts`, `src/modules/jobs/row-mapper.ts`, `src/modules/jobs/move-rules.ts`, `src/modules/jobs/outcome-moves.ts`, `src/modules/claim/match-key.ts`, `src/modules/claim/claim-text.ts`, `src/modules/claim/holder.ts`, `src/modules/runner/container-args.ts`, `src/modules/runner/commit-message.ts`, `src/modules/intake/map-issue.ts`, `src/modules/intake/match-team.ts`, `src/modules/intake/settings.ts`, `src/modules/intake/decide.ts`, `scripts/code-shape.mjs`. A new pure file is added to that list (and `agentConfig.mutationPaths`) in the same commit. Modules move to a `domain/` folder, with a glob, when they pass about 6 files.
+- `tool` `pureCorePaths` in `eslint.config.js` lists the pure files (no clock, randomness, `fetch`, `process`): `src/modules/jobs/transitions.ts`, `src/modules/jobs/retry-policy.ts`, `src/modules/jobs/row-mapper.ts`, `src/modules/jobs/move-rules.ts`, `src/modules/jobs/outcome-moves.ts`, `src/modules/claim/match-key.ts`, `src/modules/claim/claim-text.ts`, `src/modules/claim/holder.ts`, `src/modules/runner/container-args.ts`, `src/modules/runner/commit-message.ts`, `src/modules/runner/push-rules.ts`, `src/modules/intake/map-issue.ts`, `src/modules/intake/match-team.ts`, `src/modules/intake/settings.ts`, `src/modules/intake/decide.ts`, `scripts/code-shape.mjs`. A new pure file is added to that list (and `agentConfig.mutationPaths`) in the same commit. Modules move to a `domain/` folder, with a glob, when they pass about 6 files.
 
 ## Testing exemptions
 

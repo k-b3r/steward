@@ -22,6 +22,7 @@ export default [
       'src/modules/claim/holder.ts',
       'src/modules/runner/container-args.ts',
       'src/modules/runner/commit-message.ts',
+      'src/modules/runner/push-rules.ts',
       'src/modules/intake/map-issue.ts',
       'src/modules/intake/match-team.ts',
       'src/modules/intake/settings.ts',
