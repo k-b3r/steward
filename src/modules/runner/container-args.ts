@@ -43,7 +43,7 @@ const PIDS_LIMIT = 1024
 
 const CONTAINER_KINDS: readonly ContainerKind[] = ['guard', 'install', 'agent', 'check']
 // Same shape as the old runner's instance name: it goes into container names and labels.
-const INSTANCE = /^[a-z][a-z0-9-]{0,30}$/
+export const INSTANCE_NAME = /^[a-z][a-z0-9-]{0,30}$/
 // Ids go into `--name` and `--label`: a leading dash would read as a podman option, and a `=` or a
 // space would split a label. Podman takes letters, digits, `.`, `_` and `-`.
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
@@ -100,15 +100,19 @@ function assertName(field: string, value: string): void {
 }
 
 function assertInstance(field: string, value: string): void {
-  assertPattern(field, value, INSTANCE, 'lower-case letters, digits or hyphens, starting with a letter')
+  assertPattern(field, value, INSTANCE_NAME, 'lower-case letters, digits or hyphens, starting with a letter')
 }
 
 /** An absolute path with no colon (podman's volume separator) and no newline or NUL to split the argument. */
+export function isMountPath(value: string): boolean {
+  return value.startsWith('/') && !/[:\n\r\0]/.test(value)
+}
+
 function assertPath(field: string, value: string): void {
   if (!value.startsWith('/')) {
     throw new RangeError(`${field} must be an absolute path, got ${JSON.stringify(value)}`)
   }
-  if (/[:\n\r\0]/.test(value)) {
+  if (!isMountPath(value)) {
     throw new RangeError(`${field} must not contain a colon, newline or NUL, got ${JSON.stringify(value)}`)
   }
 }
@@ -134,6 +138,14 @@ function assertSeparate(mounts: readonly (readonly [string, string])[]): void {
       }
     }
   }
+}
+
+/** A Pi model pattern or image reference: a letter or digit first, so it never reads as an option. */
+export const isModel = (value: string): boolean => IMAGE_OR_MODEL.test(value)
+
+/** A command run with no shell: it names a program, and no part holds a NUL. */
+export function isCommand(command: readonly string[]): boolean {
+  return Boolean(command[0]) && !command.some((part) => part.includes('\0'))
 }
 
 function assertImage(image: string): void {
@@ -362,7 +374,7 @@ export function projectRunArgs(kind: 'install' | 'check', input: ProjectRunInput
     ['homeDir', input.homeDir],
   ])
   assertImage(input.image)
-  if (!input.command[0] || input.command.some((part) => part.includes('\0'))) {
+  if (!isCommand(input.command)) {
     throw new RangeError('command must name a program, with no NUL in any part')
   }
   const network =
