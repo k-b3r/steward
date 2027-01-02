@@ -7,9 +7,11 @@ import {
   containerName,
   GUARD_DNS,
   guardRunArgs,
+  projectRunArgs,
   RUN_LABELS,
   type AgentRunInput,
   type ContainerKind,
+  type ProjectRunInput,
 } from './container-args'
 
 const JOB = '11111111-1111-4111-8111-111111111111'
@@ -138,6 +140,7 @@ describe('agentRunArgs', () => {
       '--env=HOME=/home/pi',
       '--env=GIT_DIR=/gitdir',
       '--env=GIT_WORK_TREE=/workspace',
+      '--env=npm_config_store_dir=/workspace/node_modules/.pnpm-store',
       '--env=ANTHROPIC_OAUTH_TOKEN',
       '--env=OPENCODE_API_KEY',
       'localhost/steward-pi:1.12.0',
@@ -179,6 +182,7 @@ describe('agentRunArgs', () => {
       '--env=HOME=/home/pi',
       '--env=GIT_DIR=/gitdir',
       '--env=GIT_WORK_TREE=/workspace',
+      '--env=npm_config_store_dir=/workspace/node_modules/.pnpm-store',
       '--env=ANTHROPIC_OAUTH_TOKEN',
       '--env=OPENCODE_API_KEY',
     ])
@@ -372,6 +376,98 @@ describe('agentRunArgs guards', () => {
 
   it.each(['', 'has \0 a nul'])('refuses the prompt %j', (prompt) => {
     expect(() => args({ prompt })).toThrow(RangeError)
+  })
+})
+
+describe('projectRunArgs', () => {
+  const project: ProjectRunInput = {
+    instance: 'personal',
+    jobId: JOB,
+    runId: RUN,
+    image: BASE.image,
+    folder: '/r/check/src',
+    homeDir: '/r/check/home',
+    uid: 1000,
+    gid: 1000,
+    timeoutSeconds: 600,
+    command: ['pnpm', 'check'],
+  }
+  const built = (kind: 'install' | 'check', overrides: Partial<ProjectRunInput> = {}) =>
+    projectRunArgs(kind, { ...project, ...overrides })
+  const guard = `steward-personal-guard-${RUN}`
+
+  it('runs a check with no network, no login and no git dir, as the host user, on the folder and its own HOME', () => {
+    expect(built('check')).toEqual([
+      'run',
+      '--rm',
+      '--pull=never',
+      `--name=steward-personal-check-${RUN}`,
+      '--label=steward.instance=personal',
+      `--label=steward.job=${JOB}`,
+      `--label=steward.run=${RUN}`,
+      '--userns=keep-id',
+      '--network=none',
+      '--user=1000:1000',
+      '--cpus=2',
+      '--memory=4096m',
+      '--pids-limit=1024',
+      '--timeout=600',
+      '--cap-drop=ALL',
+      '--security-opt=no-new-privileges',
+      '--http-proxy=false',
+      '--env-host=false',
+      '--volume=/r/check/src:/workspace',
+      '--volume=/r/check/home:/home/pi',
+      '--workdir=/workspace',
+      '--env=HOME=/home/pi',
+      '--env=CI=true',
+      '--env=npm_config_store_dir=/workspace/node_modules/.pnpm-store',
+      '--entrypoint=',
+      BASE.image,
+      'pnpm',
+      'check',
+    ])
+  })
+
+  it('runs an install behind the guard of its run, with the same mounts and no login', () => {
+    const install = built('install', { command: ['pnpm', 'install', '--frozen-lockfile'] })
+
+    expect(install).toContain(`--name=steward-personal-install-${RUN}`)
+    expect(install.filter((arg) => arg.startsWith('--network') || arg.startsWith('--userns'))).toEqual([
+      `--userns=container:${guard}`,
+      `--network=container:${guard}`,
+    ])
+    expect(install.filter((arg) => arg.startsWith('--env=')).sort()).toEqual(
+      built('check')
+        .filter((arg) => arg.startsWith('--env='))
+        .sort(),
+    )
+    expect(install.slice(-3)).toEqual(['pnpm', 'install', '--frozen-lockfile'])
+  })
+
+  it('passes the command after the image as it is, so a part that looks like an option stays with it', () => {
+    const args = built('check', { command: ['sh', '--network=host', '--env=ANTHROPIC_OAUTH_TOKEN'] })
+
+    expect(args.indexOf(BASE.image)).toBeLessThan(args.indexOf('--network=host'))
+    expect(args.slice(args.indexOf(BASE.image) + 1)).toEqual(['sh', '--network=host', '--env=ANTHROPIC_OAUTH_TOKEN'])
+  })
+
+  it.each<[string, Partial<ProjectRunInput>]>([
+    ['no command', { command: [] }],
+    ['an empty program', { command: [''] }],
+    ['a NUL in a part', { command: ['pnpm', 'a\0'] }],
+    ['HOME inside the folder', { homeDir: '/r/check/src/home' }],
+    ['the folder inside HOME', { homeDir: '/r/check' }],
+    ['a relative folder', { folder: 'src' }],
+    ['a HOME with a colon', { homeDir: '/r/a:b' }],
+    ['a bad job id', { jobId: '-x' }],
+    ['a bad run id', { runId: 'A' }],
+    ['a bad instance', { instance: 'A' }],
+    ['no time left', { timeoutSeconds: 0 }],
+    ['a negative uid', { uid: -1 }],
+    ['an image that reads as an option', { image: '--privileged' }],
+  ])('refuses %s', (_what, overrides) => {
+    expect(() => built('check', overrides)).toThrow(RangeError)
   })
 })
 

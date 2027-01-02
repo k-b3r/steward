@@ -1,7 +1,7 @@
 # runner
 
 Does the work of one job. Today it holds a fake runner, which runs no agent and can be made to take time
-(`slowRunner`, set by `FAKE_RUN_SECONDS`), host git for the folder an agent edited, and the containers of a run.
+(`slowRunner`, set by `FAKE_RUN_SECONDS`), host git for the folder an agent edited, the containers of a run, and its installs and checks.
 The real runner that runs containers around host git is not built yet.
 
 - Tables owned: none.
@@ -10,7 +10,9 @@ The real runner that runs containers around host git is not built yet.
   `AgentOutcome`, `AgentPause`, `AgentRunReport`, `SubagentFailure`, `HostGitDeps`,
   `RunCopy`, `CommitAuthor`, `CloneOptions`, `CommitOptions`, `PushOptions`, `CloneResult`, `CommitResult`,
   `PushResult` and `HostGitError`; also `makeContainers`, `podmanCli`, `agentRunArgs`, `containerName` and
-  their types `Containers`, `ContainerDeps`, `ContainerResult`, `RunOptions` and `RunRef`.
+  their types `Containers`, `ContainerDeps`, `ContainerResult`, `RunOptions` and `RunRef`; `installCopy`,
+  `checkHead` with `ProjectCommands`, `ProjectDeps`, `ProjectStep`, `ProjectResult` and `CommandFailure`; and
+  `fetchLogins` with `AgentLogins`, `LoginDeps` and `LoginResult`.
 - `AgentRunner` gets an `AbortSignal`. When it aborts, the runner stops the agent and settles.
 - A job carries the id of its run (`job.runId`). A runner labels what it starts with it.
 - `AgentKiller` kills what is left of the run `job.runId` names, and no other. `fakeKiller` has nothing to kill.
@@ -18,6 +20,11 @@ The real runner that runs containers around host git is not built yet.
 - `guardRunArgs` (same file) builds the arguments of a run's network guard: a detached container that only sleeps,
   on an IPv4-only pasta network. `deploy/guard.nft` is the rules to load into it: they close this machine, the
   router, the local network and Tailscale, and leave the public internet open.
+- `projectRunArgs` (same file) builds an install container (behind the run's guard) or a check container (no
+  network), neither with a login; pnpm's store is inside `node_modules`, for the agent container too.
+- `checks.ts` runs the instance file's commands, never the repository's: `installCopy` (the first install on the
+  agent's copy, then the `.git` check) and `checkHead` (a clean export of HEAD, its install, then each check in a
+  new container; the first failure comes back with the end of its output). Nothing calls them yet.
 - `containers.ts` (one object per worker process) starts a run's guard, runs its containers and removes them.
   Nothing calls it yet.
   - `startGuard` loads the rules into the guard's network namespace (`podman unshare nsenter ... nft`), never into
@@ -32,6 +39,9 @@ The real runner that runs containers around host git is not built yet.
     is starting for the run, and starts nothing for it afterwards.
   - A run that ends normally still needs `kill`: its guard otherwise sleeps until its time limit.
   - Two stewards on one machine need different instance names.
+- `login.ts` (`fetchLogins`) gets the logins of one run from steward's own Pi dir through the host's `pi`: a Claude
+  token good for 70 more minutes and the OpenCode Go key. Any failure is a `pause` for `login`, with fixed words for
+  the log. A stop never kills `pi`, which may be saving a new refresh token. Nothing calls it yet.
 - `podman-cli.ts` runs `podman` with only `PATH`, `HOME`, `XDG_RUNTIME_DIR` and the call's own variables, with a
   time limit; it kills the client's process group.
 - The image the arguments name is built from `deploy/pi-image/` by hand, once: Node 22 slim pinned by digest, `git`, `ripgrep`, pnpm 10.33.3, Pi 1.12.0, `PI_OFFLINE=1` and the sub-agent extension at `/opt/pi/subagent`.
@@ -42,8 +52,11 @@ The real runner that runs containers around host git is not built yet.
   `GIT_CONFIG_NOSYSTEM=1`, no inherited `GIT_*`), has a time limit, and checks `findDotGit` first (any `.git`,
   or an unlistable folder, refuses before git runs). `commitChanges` commits what changed with a message ending
   `steward-job: <job id>` (the claim marker, [ADR 0020](../../../docs/adr/0020-claim-with-a-draft-pr.md)).
-  `pushBranch` compares `ls-remote` with the remote before "nothing to push", refuses a missing branch, an
-  unmarked tip or a login in any commit of the range (fail closed if too big), and never forces. A GitHub token
+  `checkDiff` and `pushBranch` apply the diff rules of `push-rules.ts` (pure): no change (for a branch already at HEAD
+  that is just nothing to push), a path under `.github/` or `node_modules/`, or a login in any commit of the range (fail
+  closed if too big). `pushBranch` compares `ls-remote` with the remote before "nothing to push", refuses a
+  missing branch or an unmarked tip, and never forces. `exportHead` writes a clean checkout of HEAD for the checks
+  (no uncommitted, ignored or `.git` file; `export-ignore` does not apply). A GitHub token
   travels only in the env of clone, `ls-remote` and push. `findDotGit` comes from this module.
 - `agent-result.ts` (pure) turns Pi's headless JSON events, exit code and the two fixed stderr texts into an
   outcome: `done` with fixed sub-agent failure notes, `failed` with a `FailureRecord` for `decideRetry`, or `pause`
@@ -51,4 +64,4 @@ The real runner that runs containers around host git is not built yet.
   usage limit pauses; an unknown error text is `infra`. `deploy/pi-agent/` holds the run's settings and DeepSeek
   `scout` and `worker` agents; a stand-in model server runs real Pi in `tests/integration/`.
 - Layers: flat. `types.ts`, pure `agent-result.ts`, `commit-message.ts`, `container-args.ts` and `push-rules.ts`,
-  shell `containers.ts`, `fake.ts`, `find-dot-git.ts`, `host-git.ts` and `podman-cli.ts`.
+  shell `checks.ts`, `containers.ts`, `fake.ts`, `find-dot-git.ts`, `host-git.ts`, `login.ts` and `podman-cli.ts`.

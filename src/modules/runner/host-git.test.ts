@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -13,7 +14,15 @@ import {
 import { tmpdir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { cloneFresh, commitChanges, pushBranch, type HostGitDeps, type RunCopy } from './host-git'
+import {
+  checkDiff,
+  cloneFresh,
+  commitChanges,
+  exportHead,
+  pushBranch,
+  type HostGitDeps,
+  type RunCopy,
+} from './host-git'
 
 // Real git against local bare repositories only: no test ever talks to a real remote.
 const ROOT = mkdtempSync(join(tmpdir(), 'host-git-'))
@@ -324,6 +333,182 @@ describe('pushBranch', () => {
       error: { code: 'branch-gone' },
     })
     expect(git(['--git-dir', remote, 'for-each-ref', `refs/heads/${TICKET}`]).trim()).toBe('')
+  })
+})
+
+describe('checkDiff', () => {
+  const write = (copy: RunCopy, path: string, text = 'x\n') => {
+    mkdirSync(join(copy.folder, path, '..'), { recursive: true })
+    writeFileSync(join(copy.folder, path), text)
+  }
+
+  it('checkDiff refuses no change, and allows ordinary work', async () => {
+    const copy = await freshCopy('diff-ok')
+    await expect(checkDiff(deps, copy, { logins: [] })).resolves.toEqual({ ok: false, error: { code: 'no-change' } })
+
+    write(copy, 'src/new.ts')
+    await commitWork(copy)
+
+    await expect(checkDiff(deps, copy, { logins: [] })).resolves.toEqual({ ok: true })
+  })
+
+  it('checkDiff and pushBranch refuse a workflow change and a committed node_modules, and push nothing', async () => {
+    const remote = makeRemote()
+    const copy = await freshCopy('diff-github', remote)
+    write(copy, '.github/workflows/x.yml')
+    write(copy, 'node_modules/dep/index.js')
+    await commitWork(copy)
+    const refused = {
+      ok: false,
+      error: { code: 'protected-path', paths: ['.github/workflows/x.yml', 'node_modules/dep/index.js'] },
+    }
+
+    await expect(checkDiff(deps, copy, { logins: [] })).resolves.toEqual(refused)
+    await expect(pushBranch(deps, copy, { jobId: JOB, logins: [] })).resolves.toEqual(refused)
+    expect(tipOf(remote)).toBe(copy.base)
+  })
+
+  it('checkDiff and pushBranch refuse a workflow one commit added and a later one removed', async () => {
+    const remote = makeRemote()
+    const copy = await freshCopy('diff-added-removed', remote)
+    write(copy, '.github/workflows/x.yml')
+    await commitWork(copy)
+    rmSync(join(copy.folder, '.github'), { recursive: true })
+    await commitWork(copy)
+    const refused = { ok: false, error: { code: 'protected-path', paths: ['.github/workflows/x.yml'] } }
+
+    await expect(checkDiff(deps, copy, { logins: [] })).resolves.toEqual(refused)
+    await expect(pushBranch(deps, copy, { jobId: JOB, logins: [] })).resolves.toEqual(refused)
+    expect(tipOf(remote)).toBe(copy.base)
+  })
+
+  it('checkDiff and pushBranch refuse commits that cancel each other out, and push nothing', async () => {
+    const remote = makeRemote()
+    const copy = await freshCopy('diff-cancelled', remote)
+    write(copy, 'src/new.ts')
+    await commitWork(copy)
+    rmSync(join(copy.folder, 'src'), { recursive: true })
+    await commitWork(copy)
+    const refused = { ok: false, error: { code: 'no-change' } }
+
+    await expect(checkDiff(deps, copy, { logins: [] })).resolves.toEqual(refused)
+    await expect(pushBranch(deps, copy, { jobId: JOB, logins: [] })).resolves.toEqual(refused)
+    expect(tipOf(remote)).toBe(copy.base)
+  })
+
+  it('checkDiff refuses a file moved out of .github', async () => {
+    const remote = makeRemote()
+    const earlier = await freshCopy('diff-moved-earlier', remote)
+    write(earlier, '.github/old.yml')
+    await commitWork(earlier)
+    hostGit(earlier, ['push', '--quiet', 'origin', `HEAD:refs/heads/${TICKET}`])
+    const copy = await freshCopy('diff-moved', remote)
+    renameSync(join(copy.folder, '.github/old.yml'), join(copy.folder, 'kept.yml'))
+    await commitWork(copy)
+
+    await expect(checkDiff(deps, copy, { logins: [] })).resolves.toEqual({
+      ok: false,
+      error: { code: 'protected-path', paths: ['.github/old.yml'] },
+    })
+  })
+
+  it('checkDiff refuses a login, and checkDiff and exportHead a .git in the folder before any git command', async () => {
+    const logFile = join(ROOT, 'spy-diff.log')
+    const hostDeps = spyGit(logFile)
+    const copy = await freshCopy('diff-login')
+    write(copy, 'a.txt', 'sk-example-login\n')
+    await commitWork(copy)
+
+    await expect(checkDiff(deps, copy, { logins: ['sk-example-login'] })).resolves.toEqual({
+      ok: false,
+      error: { code: 'login-in-diff' },
+    })
+    mkdirSync(join(copy.folder, '.git'))
+    const refused = { ok: false, error: { code: 'dot-git', paths: ['.git'] } }
+    await expect(checkDiff(hostDeps, copy, { logins: [] })).resolves.toEqual(refused)
+    await expect(exportHead(hostDeps, copy, join(ROOT, 'diff-login', 'out'))).resolves.toEqual(refused)
+    expect(existsSync(logFile)).toBe(false)
+  })
+})
+
+describe('exportHead', () => {
+  it('exportHead writes the committed files only, also ones export-ignore names, and leaves the copy as it was', async () => {
+    const copy = await freshCopy('export')
+    writeFileSync(join(copy.folder, '.gitattributes'), 'hidden.test.ts export-ignore\n')
+    writeFileSync(join(copy.folder, 'hidden.test.ts'), 'test\n')
+    writeFileSync(join(copy.folder, '.gitignore'), 'ignored\n')
+    writeFileSync(join(copy.folder, 'ignored'), 'x\n')
+    const committed = await commitWork(copy)
+    const commit = committed.ok ? committed.commit : null
+    writeFileSync(join(copy.folder, 'app.txt'), 'uncommitted\n')
+    writeFileSync(join(copy.folder, 'untracked.txt'), 'x\n')
+    writeFileSync(join(copy.folder, 'staged.txt'), 'x\n')
+    hostGit(copy, ['add', 'staged.txt'])
+    const target = join(ROOT, 'export', 'out')
+    mkdirSync(join(ROOT, 'export'), { recursive: true })
+    writeFileSync(`${target}.index`, 'not ours\n')
+
+    await expect(exportHead(deps, copy, target)).resolves.toEqual({ ok: true, commit })
+
+    expect(readdirSync(target).sort()).toEqual(['.gitattributes', '.gitignore', 'app.txt', 'hidden.test.ts'])
+    expect(readFileSync(join(target, 'app.txt'), 'utf8')).toBe('one\ntwo\n')
+    expect(readFileSync(`${target}.index`, 'utf8')).toBe('not ours\n')
+    const left = hostGit(copy, ['status', '--porcelain']).trimEnd().split('\n')
+    expect(left).toEqual([' M app.txt', 'A  staged.txt', '?? untracked.txt'])
+    expect(readdirSync(copy.gitDir).filter((name) => name.startsWith('export-'))).toEqual([])
+  })
+
+  it('exportHead writes to a folder whose name leaves no room for a suffix', async () => {
+    const copy = await freshCopy('export-long')
+
+    await expect(exportHead(deps, copy, join(ROOT, 'export-long', 'x'.repeat(250)))).resolves.toMatchObject({
+      ok: true,
+    })
+  })
+
+  it.each(['read-tree', 'checkout-index'])(
+    'exportHead removes the folder it made when %s fails, so it can be tried again',
+    async (failing) => {
+      const copy = await freshCopy(`export-failed-${failing}`)
+      const bin = join(ROOT, `export-failed-${failing}`, 'bin')
+      mkdirSync(bin)
+      const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim()
+      writeFileSync(
+        join(bin, 'git'),
+        `#!/bin/sh\ncase " $* " in *" ${failing} "*) exit 1 ;; esac\nexec ${real} "$@"\n`,
+        {
+          mode: 0o755,
+        },
+      )
+      const target = join(ROOT, `export-failed-${failing}`, 'out', 'src')
+
+      await expect(exportHead({ PATH: `${bin}:${PATH}` }, copy, target)).resolves.toEqual({
+        ok: false,
+        error: { code: 'git-failed', operation: failing, detail: 'exit 1' },
+      })
+      expect(readdirSync(join(target, '..'))).toEqual([])
+      await expect(exportHead(deps, copy, target)).resolves.toMatchObject({ ok: true })
+      expect(readdirSync(join(target, '..'))).toEqual(['src'])
+    },
+  )
+
+  it('exportHead refuses a folder that exists or is inside the copy, and a .git in the copy', async () => {
+    const copy = await freshCopy('export-refused')
+    const taken = join(ROOT, 'export-refused', 'taken')
+    mkdirSync(taken)
+
+    await expect(exportHead(deps, copy, taken)).resolves.toEqual({
+      ok: false,
+      error: { code: 'git-failed', operation: 'export', detail: 'EEXIST' },
+    })
+    await expect(exportHead(deps, copy, join(copy.folder, 'out'))).rejects.toThrow('outside')
+    await expect(exportHead(deps, copy, join(copy.gitDir, 'out'))).rejects.toThrow('outside')
+    mkdirSync(join(copy.folder, '.git'))
+    await expect(exportHead(deps, copy, join(ROOT, 'export-refused', 'out'))).resolves.toEqual({
+      ok: false,
+      error: { code: 'dot-git', paths: ['.git'] },
+    })
+    expect(existsSync(join(ROOT, 'export-refused', 'out'))).toBe(false)
   })
 })
 

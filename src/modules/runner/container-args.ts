@@ -28,6 +28,11 @@ export const AGENT_PATHS = { work: '/workspace', gitDir: '/gitdir', home: '/home
  */
 export const AGENT_LOGIN_ENV = ['ANTHROPIC_OAUTH_TOKEN', 'OPENCODE_API_KEY'] as const
 
+// pnpm's store goes inside `node_modules`, so no `.pnpm-store` lands in the repository and every container of
+// a folder uses the same one. Confirmed live 2027-01-02 (pnpm 10.33.3): by default a separate HOME mount puts
+// the store at the folder's root, and `pnpm add` with another store than the install's is refused.
+const PNPM_STORE_ENV = `--env=npm_config_store_dir=${AGENT_PATHS.work}/node_modules/.pnpm-store`
+
 /** The guard's DNS address: pasta forwards what is sent there. `deploy/guard.nft` accepts port 53 to it only. */
 export const GUARD_DNS = '169.254.1.1'
 
@@ -114,6 +119,21 @@ function isIn(parent: string, child: string): boolean {
   const root = clean(parent)
   const path = clean(child)
   return path === root || path.startsWith(`${root}/`)
+}
+
+/** No mounted folder may be another one or inside it. */
+function assertSeparate(mounts: readonly (readonly [string, string])[]): void {
+  for (let i = 0; i < mounts.length; i++) {
+    for (let j = i + 1; j < mounts.length; j++) {
+      const [field, path] = mounts[i]
+      const [otherField, other] = mounts[j]
+      if (isIn(path, other) || isIn(other, path)) {
+        throw new RangeError(
+          `${field} and ${otherField} must not overlap, got ${JSON.stringify(path)} and ${JSON.stringify(other)}`,
+        )
+      }
+    }
+  }
 }
 
 function assertImage(image: string): void {
@@ -223,7 +243,8 @@ export function guardRunArgs(input: GuardRunInput): string[] {
  * and HOME at `/home/pi` outside both, sets `GIT_DIR` and `GIT_WORK_TREE`, passes the two logins by
  * name only and no other variable, and starts Pi with the prompt last. Checked live 2027-01-02
  * (podman 5.7.0): the container ran as the host user, wrote the copy, read the read-only git dir and
- * saw no host variable but the ones listed.
+ * saw no host variable but the ones listed. pnpm's store is the one of `projectRunArgs`, so the agent can add
+ * packages to what the install put there.
  *
  * Throws `RangeError` when: `instance` or `runId` break the `containerName` rules; `jobId` is not 1
  * to 64 letters, digits, dots, underscores or hyphens starting with a letter or digit; `uid` or
@@ -247,22 +268,11 @@ export function agentRunArgs(input: AgentRunInput): string[] {
   // ADR 0015 rule 2: the three mounts of a run do not overlap, in either direction. A git dir or HOME
   // inside the copy, or a git dir inside HOME, would be writable through the other mount, whatever
   // its own read-only or outside-the-copy mount says.
-  const mounts: readonly (readonly [string, string])[] = [
+  assertSeparate([
     ['copyDir', input.copyDir],
     ['gitDir', input.gitDir],
     ['homeDir', input.homeDir],
-  ]
-  for (let i = 0; i < mounts.length; i++) {
-    for (let j = i + 1; j < mounts.length; j++) {
-      const [field, path] = mounts[i]
-      const [otherField, other] = mounts[j]
-      if (isIn(path, other) || isIn(other, path)) {
-        throw new RangeError(
-          `${field} and ${otherField} must not overlap, got ${JSON.stringify(path)} and ${JSON.stringify(other)}`,
-        )
-      }
-    }
-  }
+  ])
   assertImage(input.image)
   assertPattern(
     'model',
@@ -291,6 +301,7 @@ export function agentRunArgs(input: AgentRunInput): string[] {
     `--env=HOME=${AGENT_PATHS.home}`,
     `--env=GIT_DIR=${AGENT_PATHS.gitDir}`,
     `--env=GIT_WORK_TREE=${AGENT_PATHS.work}`,
+    PNPM_STORE_ENV,
     ...AGENT_LOGIN_ENV.map((login) => `--env=${login}`),
     input.image,
     'pi',
@@ -305,5 +316,75 @@ export function agentRunArgs(input: AgentRunInput): string[] {
     input.extension,
     '--',
     input.prompt,
+  ]
+}
+
+export type ProjectRunInput = RunIds & {
+  /** The image reference. */
+  image: string
+  /** Host path of the folder the command runs in, the copy or a clean export: mounted writable at `/workspace`. */
+  folder: string
+  /**
+   * Host path of HOME, outside `folder`, mounted at `/home/pi`. Never the agent's HOME: a package's script could
+   * plant a file there that Pi loads next to the logins. The install and checks of one folder share it: pnpm
+   * keeps a pinned version of itself there (confirmed live 2027-01-02: a check with no network and a fresh HOME
+   * waited for a download).
+   */
+  homeDir: string
+  uid: number
+  gid: number
+  /** Seconds left of the run. */
+  timeoutSeconds: number
+  /** The command from the instance file, never from the repository: run as it is, with no shell. */
+  command: readonly string[]
+}
+
+/**
+ * The `podman run` arguments for one project command (docs/plans/runner.md, Containment). An `install` joins the
+ * guard of its run, like the agent: open internet, without this machine and its networks. A `check` has no
+ * network. Neither gets a login, a git dir or any variable but HOME, `CI=true` and pnpm's store.
+ *
+ * Throws `RangeError` when `instance`, `runId`, `jobId`, `uid`, `gid`, `timeoutSeconds` or `image` break the
+ * rules of `agentRunArgs`; when `folder` or `homeDir` is not an absolute path, holds a colon, newline or NUL, or
+ * one is inside the other; or when `command` is empty, starts with an empty part or holds a NUL.
+ */
+export function projectRunArgs(kind: 'install' | 'check', input: ProjectRunInput): string[] {
+  const name = containerName(kind, input)
+  const guard = containerName('guard', input)
+  assertId('jobId', input.jobId)
+  assertCount('uid', input.uid)
+  assertCount('gid', input.gid)
+  assertPositiveInteger('timeoutSeconds', input.timeoutSeconds)
+  assertPath('folder', input.folder)
+  assertPath('homeDir', input.homeDir)
+  assertSeparate([
+    ['folder', input.folder],
+    ['homeDir', input.homeDir],
+  ])
+  assertImage(input.image)
+  if (!input.command[0] || input.command.some((part) => part.includes('\0'))) {
+    throw new RangeError('command must name a program, with no NUL in any part')
+  }
+  const network =
+    kind === 'install'
+      ? [`--userns=container:${guard}`, `--network=container:${guard}`]
+      : ['--userns=keep-id', '--network=none']
+
+  return [
+    'run',
+    ...identityFlags(name, input),
+    ...network,
+    `--user=${String(input.uid)}:${String(input.gid)}`,
+    ...limitFlags(input.timeoutSeconds),
+    `--volume=${input.folder}:${AGENT_PATHS.work}`,
+    `--volume=${input.homeDir}:${AGENT_PATHS.home}`,
+    `--workdir=${AGENT_PATHS.work}`,
+    `--env=HOME=${AGENT_PATHS.home}`,
+    '--env=CI=true',
+    PNPM_STORE_ENV,
+    // The command runs as the instance file lists it, whatever entrypoint an image declares.
+    '--entrypoint=',
+    input.image,
+    ...input.command,
   ]
 }
