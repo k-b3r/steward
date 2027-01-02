@@ -44,6 +44,25 @@ describe('containerName', () => {
     expect(() => containerName('agent', { instance: 'personal', runId: 'a b' })).toThrow(RangeError)
     expect(() => containerName('agent', { instance: 'personal', runId: '-x' })).toThrow(RangeError)
   })
+
+  it('refuses a run id that would put anything but lower-case letters, digits or hyphens in the name', () => {
+    for (const runId of ['A.B', 'ABC', 'a_b', 'a.b']) {
+      expect(() => containerName('agent', { instance: 'personal', runId }), runId).toThrow(RangeError)
+      expect(() => containerName('guard', { instance: 'personal', runId }), runId).toThrow(RangeError)
+    }
+  })
+
+  it('makes a name that agentRunArgs accepts as its guard', () => {
+    for (const kind of ['guard', 'install', 'agent', 'check'] as const) {
+      const guard = containerName(kind, { instance: 'personal', runId: RUN })
+      expect(args({ guard })).toContain(`--userns=container:${guard}`)
+    }
+  })
+
+  it('keeps the longest name, a 31-letter instance with an install container, within the limit', () => {
+    const guard = containerName('install', { instance: 'a'.repeat(31), runId: RUN })
+    expect(guard.length).toBeLessThanOrEqual(84)
+  })
 })
 
 describe('agentRunArgs', () => {
@@ -226,9 +245,12 @@ describe('agentRunArgs guards', () => {
     expect(() => args({ homeDir })).toThrow(RangeError)
   })
 
-  it.each(['a b', '-guard', 'guard:x', 'Guard', '', 'g'.repeat(65)])('refuses the guard container name %j', (guard) => {
-    expect(() => args({ guard })).toThrow(RangeError)
-  })
+  it.each(['a b', '-guard', 'guard:x', 'Guard', '', 'g'.repeat(129)])(
+    'refuses the guard container name %j',
+    (guard) => {
+      expect(() => args({ guard })).toThrow(RangeError)
+    },
+  )
 
   it.each(['Personal', '1personal', 'personal_x', '', 'a'.repeat(32)])('refuses the instance %j', (instance) => {
     expect(() => args({ instance })).toThrow(RangeError)

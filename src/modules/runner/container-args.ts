@@ -40,7 +40,8 @@ const INSTANCE = /^[a-z][a-z0-9-]{0,30}$/
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const ID_MAX = 64
 const CONTAINER_NAME = /^[a-z0-9][a-z0-9-]*$/
-const CONTAINER_NAME_MAX = 64
+// Long enough for the longest instance (31) with the longest kind and a uuid run id (84).
+const CONTAINER_NAME_MAX = 128
 // The image and the Pi model share a shape: a letter or digit first, so neither reads as an option.
 const IMAGE_OR_MODEL = /^[A-Za-z0-9][A-Za-z0-9._/:@-]*$/
 // An absolute path inside the container, safe after `-e`.
@@ -129,7 +130,9 @@ export function containerName(kind: ContainerKind, ids: { instance: string; runI
     throw new RangeError(`kind must be one of ${CONTAINER_KINDS.join(', ')}, got ${JSON.stringify(kind)}`)
   }
   assertInstance('instance', ids.instance)
-  assertId('runId', ids.runId)
+  // The run id is part of the name, so it follows the name's rule: the guard check accepts the result.
+  assertName('runId', ids.runId)
+  assertShort('runId', ids.runId, ID_MAX)
   const name = `steward-${ids.instance}-${kind}-${ids.runId}`
   assertShort('container name', name, CONTAINER_NAME_MAX)
   return name
