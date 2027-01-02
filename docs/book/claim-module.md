@@ -62,6 +62,16 @@ When the claim is on, the worker claims the ticket right after it takes a job, a
 
 A stop, a cancel or a lost worker lock cuts the claim off: nothing more is sent to GitHub and no agent starts.
 
+### When the job fails
+
+When a claimed job is about to move to `failed`, the worker first adds one comment to the draft pull request: a fixed sentence and the hidden marker. The pull request stays open.
+
+- An automatic retry adds no comment.
+- A comment with the marker is looked for first, so a rerun adds no second one.
+- Nothing is written if the ticket has become yours: for example you pushed to the branch, marked the pull request ready or closed it.
+- If the comment cannot be posted, the worker logs why and moves the job anyway.
+- A job that the worker fails while recovering at start gets no comment (an [open question](../plans/claim.md#open-questions)).
+
 ### Settings
 
 | Setting              | Needed     | What it is                                                           |

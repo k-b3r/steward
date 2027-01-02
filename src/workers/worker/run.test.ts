@@ -329,7 +329,10 @@ describe('runOnce when a person cancels the running job', () => {
 describe('runOnce with the claim on', () => {
   const ready: ClaimResult = { kind: 'ready' }
   const owner: ClaimResult = { kind: 'owner', reason: 'other-branch' }
-  const claims = (ticket: TicketClaim['ticket']): TicketClaim => ({ ticket })
+  const claims = (ticket: TicketClaim['ticket'], noteFailure = () => Promise.resolve()): TicketClaim => ({
+    ticket,
+    noteFailure,
+  })
   /** The check for a cancel and the grace end at once; every other wait never does. */
   const due: Delay = (ms) => (ms === CANCEL_CHECK_MS || ms === CANCEL_GRACE_MS ? Promise.resolve() : never(ms))
 
@@ -456,6 +459,100 @@ describe('runOnce with the claim on', () => {
 
   it('writeOnlyWhileLocked leaves the claim off when it is off', () => {
     expect(writeOnlyWhileLocked(deps().all, () => true).claim).toBeNull()
+  })
+})
+
+describe('runOnce when a claimed job fails', () => {
+  const broken = fakeRunner(() => ({ ok: false, failure: { kind: 'agent', reason: 'tests fail' } }))
+
+  /** The claim is on and `noteFailure` records its call among the moves and releases. */
+  function noting(over: Partial<WorkerDeps> = {}, noteFailure: TicketClaim['noteFailure'] = () => Promise.resolve()) {
+    const calls: string[] = []
+    const made = deps({
+      runner: broken,
+      claim: {
+        ticket: () => Promise.resolve({ kind: 'ready' }),
+        noteFailure: (running, signal) => {
+          calls.push(`comment ${running.id}`)
+          return noteFailure(running, signal)
+        },
+      },
+      move: (_id, move) => {
+        calls.push(`move ${move.to}`)
+        return Promise.resolve(job)
+      },
+      release: () => {
+        calls.push('release')
+        return Promise.resolve()
+      },
+      ...over,
+    })
+    return { ...made, calls }
+  }
+
+  it('runOnce leaves the failure comment before it moves the job to failed', async () => {
+    const { all, calls } = noting()
+
+    await runOnce(all, live())
+
+    expect(calls).toEqual(['comment job-1', 'move failed'])
+  })
+
+  it.each<[string, AgentRunner, string]>([
+    ['is retried', fakeRunner(() => ({ ok: false, failure: { kind: 'infra', reason: 'down' } })), 'move queued'],
+    ['succeeds', fakeRunner(), 'move done'],
+  ])('runOnce leaves no comment on a job that %s', async (_name, runner, moved) => {
+    const { all, calls } = noting({ runner })
+
+    await runOnce(all, live())
+
+    expect(calls).toEqual([moved])
+  })
+
+  it('runOnce logs a comment that cannot be left and moves the job anyway', async () => {
+    const { all, calls, lines } = noting({}, () => Promise.reject(new ClaimError('infra', 'GitHub request timed out')))
+
+    await runOnce(all, live())
+
+    expect(calls).toEqual(['comment job-1', 'move failed'])
+    expect(lines).toContain('job TST-1 (job-1): cannot leave the failure comment (GitHub request timed out)')
+  })
+
+  it('a stop that arrives while the comment is left ends it through its signal, and the job is still moved', async () => {
+    const stop = new AbortController()
+    let aborted: boolean | undefined
+    const { all, calls } = noting({}, (_job, signal) => {
+      stop.abort()
+      aborted = signal.aborted
+      return Promise.resolve()
+    })
+
+    await runOnce(all, stop.signal)
+
+    expect(aborted).toBe(true)
+    expect(calls).toEqual(['comment job-1', 'move failed'])
+  })
+
+  it('runOnce does not move a job that was cancelled while the comment was left, and releases its run', async () => {
+    let cancelled = false
+    const { all, calls, lines } = noting({ isCurrentRun: () => Promise.resolve(!cancelled), delay: never }, () => {
+      cancelled = true
+      return Promise.resolve()
+    })
+    await runOnce(all, live())
+
+    expect(calls).toEqual(['comment job-1', 'release'])
+    expect(lines).toContain('job TST-1 (job-1): cancelled, its result is dropped')
+  })
+
+  it('writeOnlyWhileLocked leaves no comment once the lock is lost', async () => {
+    const noteFailure = vi.fn(() => Promise.resolve())
+    const { all } = noting({}, noteFailure)
+
+    const claim = writeOnlyWhileLocked(all, () => false).claim
+    await expect(claim?.noteFailure(job, live())).rejects.toThrow(/lock is lost/)
+
+    expect(noteFailure).not.toHaveBeenCalled()
   })
 })
 

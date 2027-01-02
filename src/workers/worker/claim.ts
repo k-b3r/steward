@@ -1,6 +1,7 @@
 import {
   ClaimError,
   claimTicket,
+  noteFailure,
   parseClaimSettings,
   type ClaimDeps,
   type ClaimResult,
@@ -24,6 +25,8 @@ export type ClaimWiring = {
 export type TicketClaim = {
   /** Marks the ticket as taken, or says the owner holds it (`claimTicket`). */
   ticket: (job: Job, signal: AbortSignal) => Promise<ClaimResult>
+  /** Says once on the ticket's pull request that the job's run failed (`noteFailure`). */
+  noteFailure: (job: Job, signal: AbortSignal) => Promise<void>
 }
 
 /**
@@ -63,5 +66,6 @@ async function claimDeps(wiring: ClaimWiring, settings: ClaimSettings, signal: A
 export function ticketClaim(wiring: ClaimWiring, settings: ClaimSettings): TicketClaim {
   return {
     ticket: async (job, signal) => claimTicket(await claimDeps(wiring, settings, signal), job),
+    noteFailure: async (job, signal) => noteFailure(await claimDeps(wiring, settings, signal), job),
   }
 }

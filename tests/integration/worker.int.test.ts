@@ -79,7 +79,10 @@ describe('worker against a real database', () => {
 
   it('a job whose ticket the owner holds is cancelled, its run released, and not taken again', async () => {
     const job = await newJob('TST-8')
-    const claim = { ticket: () => Promise.resolve({ kind: 'owner' as const, reason: 'other-branch' as const }) }
+    const claim = {
+      ticket: () => Promise.resolve({ kind: 'owner' as const, reason: 'other-branch' as const }),
+      noteFailure: () => Promise.resolve(),
+    }
 
     await runOnce({ ...depsAt(NOW, fakeRunner()), claim }, live())
 

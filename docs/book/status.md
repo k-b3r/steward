@@ -17,7 +17,7 @@ Last updated: 2027-01-02.
 - The worker stops the run of a cancelled job, also one cancelled while no worker ran (the kill is a stand-in): done.
 - Commands to list, cancel and retry jobs (`pnpm job:list`, `job:cancel`, `job:retry`): done.
 - Fake runner, delay, and the moves for a finished run: done.
-- The claim in the worker: before a run; a ticket you hold cancels the job. Off by default and refused while the runner is fake: done, never run live.
+- The claim in the worker: before a run; a ticket you hold cancels the job, and a job that fails gets one comment on its pull request. Off by default and refused while the runner is fake: done, never run live.
 - Worker loop with the fake runner: done.
 - One worker per database, held by a Postgres lock: done.
 - Stop cuts off the run and queues the job again; at start, jobs left `running` are recovered (the kill is a stand-in): done.
@@ -27,7 +27,7 @@ Last updated: 2027-01-02.
 
 ## Not built yet
 
-- Claim: one comment on the pull request when a claimed job fails, and a live run on a scratch repository ([plan](../plans/claim.md)).
+- Claim: a live run on a scratch repository ([plan](../plans/claim.md)).
 - Linear writes: write back to Linear. See the gaps below.
 - Failure classifier: turn an error into `infra`, `agent` or `setup`.
 - Real agent runner: a fresh clone and sandboxed containers ([plan](../plans/runner.md)).
