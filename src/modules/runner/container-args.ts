@@ -41,8 +41,6 @@ const INSTANCE = /^[a-z][a-z0-9-]{0,30}$/
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const ID_MAX = 64
 const CONTAINER_NAME = /^[a-z0-9][a-z0-9-]*$/
-// Long enough for the longest instance (31) with the longest kind and a uuid run id (84).
-const CONTAINER_NAME_MAX = 128
 // The image and the Pi model share a shape: a letter or digit first, so neither reads as an option.
 const IMAGE_OR_MODEL = /^[A-Za-z0-9][A-Za-z0-9._/:@-]*$/
 // An absolute path inside the container, safe after `-e`.
@@ -91,7 +89,6 @@ function assertId(field: string, value: string): void {
 
 function assertName(field: string, value: string): void {
   assertPattern(field, value, CONTAINER_NAME, 'lower-case letters, digits or hyphens, starting with a letter or digit')
-  assertShort(field, value, CONTAINER_NAME_MAX)
 }
 
 function assertInstance(field: string, value: string): void {
@@ -134,9 +131,9 @@ function assertCount(field: string, value: number): void {
  * `agentRunArgs` accepts as its guard.
  *
  * Throws `RangeError` when `kind` is not guard, install, agent or check; when `instance` is not 1 to
- * 31 lower-case letters, digits or hyphens starting with a letter; when `runId` is not 1 to 64
- * lower-case letters, digits or hyphens starting with a letter or digit; or when the name would
- * pass 128 characters.
+ * 31 lower-case letters, digits or hyphens starting with a letter; or when `runId` is not 1 to 64
+ * lower-case letters, digits or hyphens starting with a letter or digit. The name is at most 112
+ * characters.
  */
 export function containerName(kind: ContainerKind, ids: { instance: string; runId: string }): string {
   if (!CONTAINER_KINDS.includes(kind)) {
@@ -146,9 +143,8 @@ export function containerName(kind: ContainerKind, ids: { instance: string; runI
   // The run id is part of the name, so it follows the name's rule: the guard check accepts the result.
   assertName('runId', ids.runId)
   assertShort('runId', ids.runId, ID_MAX)
-  const name = `steward-${ids.instance}-${kind}-${ids.runId}`
-  assertShort('container name', name, CONTAINER_NAME_MAX)
-  return name
+  // The parts are already bounded, so the longest name is 8 + 31 + 1 + 7 + 1 + 64 = 112 characters.
+  return `steward-${ids.instance}-${kind}-${ids.runId}`
 }
 
 /**

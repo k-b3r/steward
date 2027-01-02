@@ -6,6 +6,7 @@ import {
   containerName,
   RUN_LABELS,
   type AgentRunInput,
+  type ContainerKind,
 } from './container-args'
 
 const JOB = '11111111-1111-4111-8111-111111111111'
@@ -57,9 +58,14 @@ describe('containerName', () => {
     expect(args()).toContain(`--network=container:${guard}`)
   })
 
-  it('keeps the longest name, a 31-letter instance with an install container, within the limit', () => {
-    const guard = containerName('install', { instance: 'a'.repeat(31), runId: RUN })
-    expect(guard.length).toBeLessThanOrEqual(84)
+  it('keeps the longest name, a 31-letter instance with an install container, within 84 characters', () => {
+    const longest = containerName('install', { instance: 'a'.repeat(31), runId: RUN })
+    expect(longest).toBe(`steward-${'a'.repeat(31)}-install-${RUN}`)
+    expect(longest.length).toBe(84)
+  })
+
+  it('refuses a kind it does not know', () => {
+    expect(() => containerName('spy' as ContainerKind, { instance: 'personal', runId: RUN })).toThrow(RangeError)
   })
 })
 
