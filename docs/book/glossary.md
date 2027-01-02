@@ -8,7 +8,7 @@
 
 **Cancel.** A person stopping a job that is queued or running. It stays cancelled until someone retries it.
 
-**Claim.** Two meanings. Taking the next due job and moving it to `running`, safely, so no other worker takes it (`claimNextJob`). And marking a ticket as taken on GitHub, the work of the [claim module](claim-module.md) (its rules and GitHub calls are built; `claimTicket` and the worker wiring are not).
+**Claim.** Two meanings. Taking the next due job and moving it to `running`, safely, so no other worker takes it (`claimNextJob`). And marking a ticket as taken on GitHub, the work of the [claim module](claim-module.md) (built, not yet called by the worker).
 
 **Marker.** The last line of the claim commit, `steward-job: <job id>`. It is how steward knows a branch is its own.
 

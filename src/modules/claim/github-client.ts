@@ -27,13 +27,13 @@ export type GitHubDeps = {
 }
 
 /** `infra`: the GitHub call may work on a later try. `setup`: retrying cannot help. */
-type GitHubFailure = 'infra' | 'setup'
+export type GitHubFailure = 'infra' | 'setup'
 
 /** Every branch name and every pull request of the repository, or why they could not all be read. */
 type RepoRead = { ok: true; branches: string[]; pulls: PullRequest[] } | { ok: false; error: string }
 
 /** The lists and repository facts the claim starts from; the tip message of the key branch comes on top. */
-type ClaimRepo = {
+export type ClaimRepo = {
   branches: Branch[]
   pulls: ClaimPull[]
   defaultBranch: string
@@ -47,7 +47,8 @@ export type CommitRead =
   { ok: true; message: string; tree: string } | { ok: false; failure: GitHubFailure; error: string }
 
 /** A write GitHub answered 422 to (the state says why, so it is read again), or one that failed. */
-type Refusal = { ok: false; refused: true } | { ok: false; refused: false; failure: GitHubFailure; error: string }
+export type Refusal =
+  { ok: false; refused: true } | { ok: false; refused: false; failure: GitHubFailure; error: string }
 /** A write's outcome. */
 export type WriteResult = { ok: true } | Refusal
 /** A new commit's id, or why there is none. */

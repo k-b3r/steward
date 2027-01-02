@@ -4,7 +4,7 @@ The claim module answers one question: who holds a ticket on GitHub?
 
 To **claim** a ticket is to mark it as taken before the agent runs: a branch named exactly the ticket key (`TST-12`), one empty commit and a draft pull request. The module lives in `src/modules/claim/`. It owns no tables.
 
-The GitHub calls a claim needs are built. `claimTicket`, which puts them together, and the worker wiring are not. See the [plan](../plans/claim.md) and [ADR 0020](../adr/0020-claim-with-a-draft-pr.md).
+The claim itself is built (`claimTicket`), but the worker does not call it yet and it has not been run against a real repository. See the [plan](../plans/claim.md) and [ADR 0020](../adr/0020-claim-with-a-draft-pr.md).
 
 ## The parts
 
@@ -13,7 +13,8 @@ The GitHub calls a claim needs are built. `claimTicket`, which puts them togethe
 | `holder.ts`        | pure  | `holderOf` says who holds a ticket, from what the repository shows.                                                    |
 | `match-key.ts`     | pure  | `namesKey` says whether a branch name or pull request text names a ticket key ([how](intake-module.md#the-key-match)). |
 | `claim-text.ts`    | pure  | The text that goes to GitHub: title, commit message, pull request body and failure comment.                            |
-| `github-client.ts` | shell | The GitHub calls: the reads (branches and pull requests, the repository, one commit) and the three writes of a claim.  |
+| `github-client.ts` | shell | The GitHub calls: the reads (lists, repository, one commit) and the three writes of a claim.                           |
+| `claim-ticket.ts`  | shell | `claimTicket`: read the repository, ask who holds the ticket, make what is missing.                                    |
 | `types.ts`         | types | The shapes shared inside the module.                                                                                   |
 
 ## Who holds a ticket
@@ -35,15 +36,20 @@ A ticket is held by **the owner**, by **this job** or by **nobody**. Steward loo
 - A pull request from a fork that someone else opened does not count while it is unmerged, so a stranger cannot stall a ticket. Merged, it counts: only a person with write access can merge.
 - A closed, unmerged pull request counts only when it is on the branch `TST-12` as it stands now. One left from an earlier branch is ignored. To start over after closing steward's pull request, delete the branch.
 
-Nothing calls this rule yet.
+## Making the claim
 
-## The GitHub calls
+`claimTicket` reads the repository every time and asks who holds the ticket. Then it makes only what is missing:
 
-`readClaimRepo` reads the repository (its default branch and whether it is private, or null when GitHub does not say, which counts as public), every branch with its tip sha and every pull request with its head sha, draft flag, fork and author. `readCommit` reads one commit's message and tree.
+1. A merged pull request, another branch or pull request naming the key, or the key branch without this job's marker: the ticket is the owner's and nothing is written.
+2. The key branch is this job's with an open draft pull request: nothing is written.
+3. The key branch is this job's but has no pull request: the draft pull request is opened.
+4. Nobody holds the ticket: one empty commit on the default branch tip, the branch named the key pointing at it in one call, then the draft pull request.
 
-The three writes are `createClaimCommit` (one empty commit on the default branch tip, with the author from config), `createClaimBranch` (the branch named the ticket key pointing at that commit, in one call) and `openDraftPull` (a draft pull request). Nothing is forced and nothing existing is edited. A 422 comes back as `refused` so the caller can read the repository again and decide.
+Nothing is stored between steps, so a rerun after a crash at any point finishes the work: it reads what is there and writes only the rest. It never forces and never changes a branch or pull request. Each call has a 15 s limit; 429, a 5xx and a rate-limit 403 are retried up to 4 tries with bounded waits; a timeout or network error fails at once.
 
-Each call has a 15 s limit; a 429, a 5xx and a rate-limit 403 are retried up to 4 tries with bounded waits; a timeout or network error fails at once. A 401, a plain 403 or a 404 is a `setup` failure, never retried; anything else that outlasts the retries is `infra`. A bad repository name or sha is a `setup` failure, sent nowhere. Any failed read or unexpected shape fails: never a partial list. Errors carry a status and a short fixed text, never the token.
+A write GitHub refuses with 422 (the branch or pull request was made in between, or the name is blocked) makes the claim read the repository and decide again. The same write refused twice is a `setup` failure, so a later try cannot help. A 401, a plain 403 or a 404 is `setup` too; anything else that outlasts the retries is `infra`, which the job retries. Any doubt fails closed: nothing is taken, and a bad repository name or sha is a `setup` failure, sent nowhere. Every error carries a status and a short fixed text, never the token.
+
+The worker does not call it yet. Nothing calls `claimTicket` outside its tests.
 
 ## Text on GitHub
 

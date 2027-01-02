@@ -6,3 +6,7 @@ export { readRepo, REPO_PATTERN } from './github-client'
 /** @public */
 export { holderOf } from './holder'
 export { namesKey } from './match-key'
+/** @public The claim itself, for the worker that calls it (step 4 of the claim plan). */
+export { ClaimError, claimTicket } from './claim-ticket'
+/** @public */
+export type { ClaimDeps, ClaimJob, ClaimResult } from './claim-ticket'
