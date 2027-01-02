@@ -22,6 +22,15 @@ export type RepoView = {
   tipMessage: string | null
 }
 
+/** What the claim needs to be told when it is on. `ghAccount` is the login steward uses, which is the owner's. */
+export type ClaimSettings = {
+  ghAccount: string
+  /** `owner/name`. */
+  githubRepo: string
+  /** The author of the claim commit. */
+  author: { name: string; email: string }
+}
+
 /** One job's claim on one ticket. `account` is the GitHub login steward uses, which is the owner's. */
 export type Claim = { key: string; jobId: string; account: string }
 

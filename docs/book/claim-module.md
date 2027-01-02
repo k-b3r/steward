@@ -4,7 +4,7 @@ The claim module answers one question: who holds a ticket on GitHub?
 
 To **claim** a ticket is to mark it as taken before the agent runs: a branch named exactly the ticket key (`TST-12`), one empty commit and a draft pull request. The module lives in `src/modules/claim/`. It owns no tables.
 
-The claim itself is built (`claimTicket`), but the worker does not call it yet and it has not been run against a real repository. See the [plan](../plans/claim.md) and [ADR 0020](../adr/0020-claim-with-a-draft-pr.md).
+The claim (`claimTicket`) is built and the worker can call it before a run. It is **off**, cannot be turned on while the runner is fake, and has not been run against a real repository. See [In the worker](#in-the-worker), the [plan](../plans/claim.md) and [ADR 0020](../adr/0020-claim-with-a-draft-pr.md).
 
 ## The parts
 
@@ -13,6 +13,7 @@ The claim itself is built (`claimTicket`), but the worker does not call it yet a
 | `holder.ts`        | pure  | `holderOf` says who holds a ticket, from what the repository shows.                                                    |
 | `match-key.ts`     | pure  | `namesKey` says whether a branch name or pull request text names a ticket key ([how](intake-module.md#the-key-match)). |
 | `claim-text.ts`    | pure  | The text that goes to GitHub: title, commit message, pull request body and failure comment.                            |
+| `settings.ts`      | pure  | `parseClaimSettings`: the claim is off unless `CLAIM_ENABLED` is `true`, and refused while the runner is fake.         |
 | `github-client.ts` | shell | The GitHub calls: the reads (lists, repository, one commit) and the three writes of a claim.                           |
 | `claim-ticket.ts`  | shell | `claimTicket`: read the repository, ask who holds the ticket, make what is missing.                                    |
 | `types.ts`         | types | The shapes shared inside the module.                                                                                   |
@@ -49,7 +50,30 @@ Nothing is stored between steps, so a rerun after a crash at any point finishes 
 
 A write GitHub refuses with 422 (the branch or pull request was made in between, or the name is blocked) makes the claim read the repository and decide again. The same write refused twice is a `setup` failure, so a later try cannot help. A 401, a plain 403 or a 404 is `setup` too; anything else that outlasts the retries is `infra`, which the job retries. Any doubt fails closed: nothing is taken, and a bad repository name or sha is a `setup` failure, sent nowhere. Every error carries a short fixed text, never the token: an answer from GitHub that was not a 2xx adds its status.
 
-The worker does not call it yet. Nothing calls `claimTicket` outside its tests.
+## In the worker
+
+When the claim is on, the worker claims the ticket right after it takes a job, and before the agent runs:
+
+| The claim says                   | The worker then                                                   |
+| -------------------------------- | ----------------------------------------------------------------- |
+| the ticket is this job's         | runs the agent                                                    |
+| the owner holds the ticket       | cancels the job; no agent runs                                    |
+| it failed, and a later try may   | records a failed run (`infra`), which is retried while tries last |
+| it failed, and no try would help | records a failed run (`setup`): the job is `failed`               |
+
+A stop, a cancel or a lost worker lock cuts the claim off: nothing more is sent to GitHub and no agent starts.
+
+### Settings
+
+| Setting              | Needed     | What it is                                                           |
+| -------------------- | ---------- | -------------------------------------------------------------------- |
+| `CLAIM_ENABLED`      | to turn on | Exactly `true` turns the claim on.                                   |
+| `GH_ACCOUNT`         | when on    | The GitHub account whose `gh` login is used. It is also the owner's. |
+| `GITHUB_REPO`        | when on    | The repository, as `owner/name`. Intake reads the same setting.      |
+| `CLAIM_AUTHOR_NAME`  | when on    | The name on the claim commit.                                        |
+| `CLAIM_AUTHOR_EMAIL` | when on    | The email on the claim commit.                                       |
+
+A missing or bad setting stops the worker at start, as does an account `gh` has no login for. Today `CLAIM_ENABLED=true` also stops it: the runner is fake, so a claim would leave an empty draft pull request on a ticket and a job marked `done`. The token comes from `gh auth token --user`, is read again for each claim and goes only to GitHub.
 
 ## Text on GitHub
 

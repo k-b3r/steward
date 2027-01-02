@@ -56,7 +56,7 @@ export async function releaseLeftRuns(deps: RecoveryDeps, stop: AbortSignal): Pr
  * records an `infra` failure, which queues it again or fails it when no attempt is left. Then ends the
  * runs of cancelled jobs (`releaseLeftRuns`).
  *
- * Call it only while holding the worker lock and before the first claim, so no listed job has a live
+ * Call it only while holding the worker lock and before the first take, so no listed job has a live
  * worker. Safe to run again: a handled job is no longer `running`. A job whose kill or write fails
  * stays `running`; the others are still handled, then it throws. Stops taking jobs once `stop`
  * aborts, logs the ones it leaves, then throws any failures collected so far.
