@@ -24,6 +24,7 @@ Last updated: 2027-01-02.
 - One worker per database, held by a Postgres lock: done.
 - Stop cuts off the run and queues the job again; at start, jobs left `running` are recovered (the kill is a stand-in): done.
 - A failed query is logged by its code only: done.
+- A result write is retried before the job is left for recovery: done.
 - `intake` rules: ticket mapping, team matches, create/skip/defer, open-job and per-poll limits; known-ticket lookup and open-job count in `jobs`; Linear client: pages, retries, bounded waits, incomplete fetch fails: built.
 - GitHub check: branches and pull requests once per poll, read-only GET, fail closed: built.
 - Intake in the worker: one team, known tickets skipped, per-ticket log, job creation, off by default and dry run only until a real runner exists ([ADR 0018](../adr/0018-intake-in-the-worker.md)): done, not yet run live.
@@ -44,8 +45,6 @@ Last updated: 2027-01-02.
 - No test proves the rollback when a failure happens after the update inside `moveJob`.
 - A work item that already exists is reused as stored. Refreshing work items from the tracker is a separate feature.
 - The open job limit counts then creates, not atomically. The worker lock allows one intake process; a manual retry can still exceed the limit.
-- A result that cannot be written leaves the job `running` until the worker restarts ([issue #100](https://github.com/k-b3r/steward/issues/100)).
-
 - The old steward had a pull request (#55) for writing to Linear. It was closed, not merged. [Issue #77](https://github.com/k-b3r/steward/issues/77) records two Linear-write gaps that the rebuild must cover. Nothing of this is built here.
 - The worker runs only the fake runner, so intake refuses `INTAKE_DRY_RUN=false` and real job creation stays blocked until the real runner exists ([plan](../plans/runner.md)).
 - The Linear filter for your own In Progress tickets has not been checked against the real service. The first dry run does that.
