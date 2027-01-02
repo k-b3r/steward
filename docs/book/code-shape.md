@@ -180,6 +180,7 @@ flowchart TD
   file_workers_worker_index_ts --> file_workers_worker_intake_ts
   file_workers_worker_index_ts --> file_workers_worker_run_ts
   file_workers_worker_intake_ts --> file_workers_worker_run_ts
+  file_workers_worker_recover_ts --> file_workers_worker_claim_ts
   file_workers_worker_run_ts --> file_workers_worker_claim_ts
   file_workers_worker_run_ts --> file_workers_worker_recover_ts
 ```

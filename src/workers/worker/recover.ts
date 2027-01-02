@@ -1,6 +1,7 @@
 import { failureMove, type Job, type Move } from '../../modules/jobs'
 import type { AgentKiller } from '../../modules/runner'
 import { withTimeout, type Delay } from '../../platform/delay'
+import type { TicketClaim } from './claim'
 
 /** How long a kill may take before it counts as failed. */
 export const KILL_TIMEOUT_MS = 20_000
@@ -17,6 +18,8 @@ export type RecoveryDeps = {
   now: () => Date
   delay: Delay
   log: (line: string) => void
+  /** The ticket claim, null or absent while the claim is off. */
+  claim?: TicketClaim | null
 }
 
 export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -84,8 +87,9 @@ export async function releaseLeftRuns(deps: RecoveryDeps, stop: AbortSignal): Pr
 
 /**
  * Deals with every job left `running` by a worker that is gone: kills what is left of its run, then
- * records an `infra` failure, which queues it again or fails it when no attempt is left. Then ends the
- * runs of cancelled jobs (`releaseLeftRuns`).
+ * records an `infra` failure, which queues it again or fails it when no attempt is left. A job failed
+ * this way gets its failure comment first when the claim is on. Then ends the runs of cancelled jobs
+ * (`releaseLeftRuns`).
  *
  * Call it only while holding the worker lock and before the first take, so no listed job has a live
  * worker. Safe to run again: a handled job is no longer `running`. A job whose kill or write fails
@@ -105,6 +109,13 @@ export async function recover(deps: RecoveryDeps, stop: AbortSignal): Promise<vo
       const now = deps.now()
       // `from`: a job cancelled since it was listed must not be moved.
       const move = { ...failureMove(job, LEFT_RUNNING, now), from: 'running' as const }
+      if (move.to === 'failed' && deps.claim) {
+        try {
+          await deps.claim.noteFailure(job, stop)
+        } catch (error) {
+          deps.log(`${labelOf(job)}: cannot leave the failure comment (${errorText(error)})`)
+        }
+      }
       await deps.move(job.id, move, now)
       deps.log(`${labelOf(job)}: was left running, now ${move.to}`)
     } catch (error) {

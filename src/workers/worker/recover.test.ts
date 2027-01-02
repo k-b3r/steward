@@ -1,5 +1,5 @@
 import { DrizzleQueryError } from 'drizzle-orm/errors'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Job, Move } from '../../modules/jobs'
 import type { Delay } from '../../platform/delay'
 import { errorText, KILL_TIMEOUT_MS, recover, releaseLeftRuns, type RecoveryDeps } from './recover'
@@ -84,6 +84,59 @@ describe('recover', () => {
     await recover(all, live())
 
     expect(moves).toEqual([{ from: 'running', to: 'failed', attempt: 3, nextRunAt: null, failure: LEFT, runId: null }])
+  })
+
+  it('recover leaves a failure comment before it fails a job with no attempt left, when the claim is on', async () => {
+    const calls: string[] = []
+    const { all } = deps([running('a', 'TST-1', 2)], {
+      claim: {
+        ticket: () => Promise.resolve({ kind: 'ready' }),
+        noteFailure: (job) => {
+          calls.push(`comment ${job.id}`)
+          return Promise.resolve()
+        },
+      },
+      move: (_id, move) => {
+        calls.push(`move ${move.to}`)
+        return Promise.resolve(two[0]!)
+      },
+    })
+
+    await recover(all, live())
+
+    expect(calls).toEqual(['comment a', 'move failed'])
+  })
+
+  it('recover leaves no comment on a job that still has an attempt left', async () => {
+    const noteFailure = vi.fn(() => Promise.resolve())
+    const { all } = deps([running('a', 'TST-1', 0)], {
+      claim: { ticket: () => Promise.resolve({ kind: 'ready' }), noteFailure },
+    })
+
+    await recover(all, live())
+
+    expect(noteFailure).not.toHaveBeenCalled()
+  })
+
+  it('recover logs a failure comment that cannot be left and fails the job anyway', async () => {
+    const lines: string[] = []
+    const calls: string[] = []
+    const { all } = deps([running('a', 'TST-1', 2)], {
+      claim: {
+        ticket: () => Promise.resolve({ kind: 'ready' }),
+        noteFailure: () => Promise.reject(new Error('GitHub request timed out')),
+      },
+      move: (_id, move) => {
+        calls.push(`move ${move.to}`)
+        return Promise.resolve(two[0]!)
+      },
+      log: (line) => lines.push(line),
+    })
+
+    await recover(all, live())
+
+    expect(calls).toEqual(['move failed'])
+    expect(lines).toContain('job TST-1 (a): cannot leave the failure comment (GitHub request timed out)')
   })
 
   it('recover leaves a job running when its kill fails, handles the others and then throws', async () => {
