@@ -13,6 +13,7 @@ Last updated: 2027-01-02.
 - Rules for the folder an agent edited, with a container test ([ADR 0015](../adr/0015-untrusted-agent-folder.md)): check in the runner module.
 - Agent container arguments and the Pi image (runner plan step 2): built; image built by hand.
 - Containers of a run (runner plan step 3): network guard, time limit, removal by run and at start, tested with real rootless podman: built; the worker does not call them yet.
+- Install and check containers (runner plan step 6): the first install and the checks of a clean export, with real rootless podman; the worker does not call them yet.
 - Pi run outcome from headless events, DeepSeek sub-agent files for the container and a stand-in model server that runs real Pi in tests (runner plan step 7): done.
 - The logins of one run (runner plan step 5): a short-lived Claude token and the OpenCode Go key from steward's own Pi login, tested with a stand-in `pi`; nothing calls it yet. The [login and its refresh test](working-on-steward.md#give-steward-its-own-login) are the owner's to do.
 - Host git for the agent's folder: fresh copy, git dir outside it, commit with the claim marker, push never forced; diff rules refuse no change, `.github/`, `node_modules/` and a login ([ADR 0020](../adr/0020-claim-with-a-draft-pr.md)): done.
@@ -34,7 +35,7 @@ Last updated: 2027-01-02.
 - Linear writes: write back to Linear. See the gaps below.
 - Failure classifier: turn an error into `infra`, `agent` or `setup`.
 - Real agent runner: a fresh clone, sandboxed containers and the job wiring that uses the run outcome ([plan](../plans/runner.md)).
-- Check and push: run tests and lint on the agent's work, push it.
+- Check and push in a run: the real runner wiring the checks and the push.
 - Pull request states: open pull request, in review, merged.
 - API and dashboard: read and act on jobs.
 - Review helper: answer questions about a pull request, then recommend fixes.

@@ -149,7 +149,7 @@ function failed(operation: string, detail: string) {
 }
 
 /** Is the resolved `child` the folder `parent`, or inside it? */
-function isWithin(parent: string, child: string): boolean {
+export function isWithin(parent: string, child: string): boolean {
   const rel = relative(parent, child)
   return !(rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel))
 }
@@ -163,7 +163,7 @@ function openCopy(copy: Pick<RunCopy, 'folder' | 'gitDir'>): { folder: string; g
 }
 
 /** ADR 0015 rule 3: any `.git` in the folder fails the run before the next host git command. An unlistable folder fails too. */
-function dotGitError(folder: string): HostGitError | null {
+export function dotGitError(folder: string): HostGitError | null {
   try {
     const paths = findDotGit(folder)
     return paths.length > 0 ? { code: 'dot-git', paths } : null
