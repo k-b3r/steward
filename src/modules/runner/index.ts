@@ -15,7 +15,7 @@ export type { ContainerDeps, ContainerResult, Containers, RunOptions, RunRef } f
 export type { AgentKiller, AgentRunner, RunResult } from './types'
 
 /** @public No caller outside the module yet: `run-job.ts` wires host git with the real runner. */
-export { cloneFresh, commitChanges, pushBranch } from './host-git'
+export { checkDiff, cloneFresh, commitChanges, pushBranch } from './host-git'
 /**
  * @public No caller outside the module yet: `run-job.ts` wires host git with the real runner.
  */

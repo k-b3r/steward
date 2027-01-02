@@ -4,7 +4,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { agentCommitMessage, hasJobMarker } from './commit-message'
 import { findDotGit } from './find-dot-git'
-import { diffHoldsLogin } from './push-rules'
+import { refuseDiff, type DiffRefusal } from './push-rules'
 
 // ADR 0015: every call names `--git-dir` and `--work-tree`, builds its own env (no inherited GIT_*, no global or
 // system config), runs outside the agent's folder, and has a time limit.
@@ -14,7 +14,7 @@ const run = promisify(execFile)
 /** Time limits for one git call in ms: local ones, and ones to the remote (clone, ls-remote, push). */
 const LOCAL_TIMEOUT_MS = 60_000
 const REMOTE_TIMEOUT_MS = 300_000
-/** The most patch text the login scan holds. A bigger scan fails the push rather than skip it. */
+/** The most text the diff rules read. A bigger diff is refused rather than skipped. */
 const MAX_DIFF_BYTES = 64 * 1024 * 1024
 const SHA_PATTERN = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
 /** A branch name safe as one refspec. A ticket key is external data, so it is checked. */
@@ -31,10 +31,10 @@ export type RunCopy = { folder: string; gitDir: string; branch: string; base: st
 /** @public Who the commits steward makes are from. */
 export type CommitAuthor = { name: string; email: string }
 
-/** @public Why host git stopped. `dot-git`, `login-in-diff`, `no-marker`, `branch-gone` and `bad-branch` are refusals; `git-failed` is a failed command (`detail` is fixed words, never git's output). */
+/** @public Why host git stopped. `dot-git`, the diff refusals, `no-marker`, `branch-gone` and `bad-branch` are refusals; `git-failed` is a failed command (`detail` is fixed words, never git's output). */
 export type HostGitError =
   | { code: 'dot-git'; paths: string[] }
-  | { code: 'login-in-diff' }
+  | DiffRefusal
   | { code: 'no-marker' }
   | { code: 'branch-gone' }
   | { code: 'bad-branch' }
@@ -66,12 +66,21 @@ export type CommitResult = { ok: true; commit: string | null } | { ok: false; er
 /** `logins`: values never pushed, empty ones ignored; `token`: for github.com, on the command only. */
 export type PushOptions = { jobId: string; logins: readonly string[]; token?: string; signal?: AbortSignal }
 
+/** `logins`: values that must not appear in the diff. */
+export type DiffOptions = { logins: readonly string[]; signal?: AbortSignal }
+
 /** `pushed` is false when the remote branch is already at HEAD (compared with the remote, not a local ref). */
 export type PushResult = { ok: true; pushed: boolean; commit: string } | { ok: false; error: HostGitError }
 
 type GitRun = { ok: true; stdout: string } | { ok: false; detail: string }
 
-type ExecOptions = { timeout: number; signal?: AbortSignal; token?: string; author?: CommitAuthor; maxBuffer?: number }
+type ExecOptions = {
+  timeout: number
+  signal?: AbortSignal
+  token?: string
+  author?: CommitAuthor
+  maxBuffer?: number
+}
 
 function authEnv(token: string | undefined): Record<string, string> {
   if (!token) return {}
@@ -226,7 +235,35 @@ export async function commitChanges(deps: HostGitDeps, copy: RunCopy, options: C
   return { ok: true, commit }
 }
 
-/** Steps 3 and 4 of `pushBranch`: the tip carries this job's marker, and no commit in the range holds a login. */
+/** The diff rules (`refuseDiff`) on `base..head`: the files it changes and the patch of every commit in it. */
+async function diffRefusal(
+  deps: HostGitDeps,
+  copy: Pick<RunCopy, 'folder' | 'gitDir' | 'base'>,
+  head: string,
+  options: DiffOptions,
+): Promise<HostGitError | null> {
+  const common = { timeout: deps.localTimeoutMs ?? LOCAL_TIMEOUT_MS, signal: options.signal, maxBuffer: MAX_DIFF_BYTES }
+  // A rename is listed as both its paths, and a `.gitmodules` file cannot hide a submodule change.
+  const names = await hostGit(
+    deps,
+    copy,
+    ['diff', '--name-only', '--no-renames', '--ignore-submodules=none', '-z', copy.base, head, '--'],
+    common,
+  )
+  if (!names.ok) return { code: 'git-failed', operation: 'diff', detail: names.detail }
+  // Every commit in the range, not just the net tree diff: a login added in one commit and removed in a later
+  // one is still pushed inside the earlier commit.
+  const patch = await hostGit(
+    deps,
+    copy,
+    ['log', '-p', '--no-ext-diff', '--no-textconv', '--no-color', '--text', `${copy.base}..${head}`],
+    common,
+  )
+  if (!patch.ok) return { code: 'git-failed', operation: 'log', detail: patch.detail }
+  return refuseDiff(names.stdout.split('\0').filter(Boolean), patch.stdout, options.logins)
+}
+
+/** Steps 3 and 4 of `pushBranch`: the tip carries this job's marker, and the range passes the diff rules. */
 async function refusalFor(
   deps: HostGitDeps,
   copy: Pick<RunCopy, 'folder' | 'gitDir' | 'base'>,
@@ -234,27 +271,49 @@ async function refusalFor(
   options: PushOptions,
 ): Promise<HostGitError | null> {
   const timeout = deps.localTimeoutMs ?? LOCAL_TIMEOUT_MS
-  const signal = options.signal
-  const tip = await hostGit(deps, copy, ['log', '-1', '--format=%B', head], { timeout, signal })
+  const tip = await hostGit(deps, copy, ['log', '-1', '--format=%B', head], { timeout, signal: options.signal })
   if (!tip.ok) return { code: 'git-failed', operation: 'log', detail: tip.detail }
   if (!hasJobMarker(tip.stdout, options.jobId)) return { code: 'no-marker' }
-  // Every commit in the range, not just the net tree diff: a login added in one commit and removed in a later
-  // one is still pushed inside the earlier commit.
-  const scan = await hostGit(
-    deps,
-    copy,
-    ['log', '-p', '--no-ext-diff', '--no-textconv', '--no-color', '--text', `${copy.base}..${head}`],
-    { timeout, signal, maxBuffer: MAX_DIFF_BYTES },
-  )
-  if (!scan.ok) return { code: 'git-failed', operation: 'log', detail: scan.detail }
-  return diffHoldsLogin(scan.stdout, options.logins) ? { code: 'login-in-diff' } : null
+  const refused = await diffRefusal(deps, copy, head, options)
+  // No change pushes nothing, which `pushBranch` answers as `pushed: false`.
+  return refused?.code === 'no-change' ? null : refused
+}
+
+/** The sha of HEAD of a copy. */
+async function headOf(deps: HostGitDeps, dirs: Pick<RunCopy, 'folder' | 'gitDir'>, signal?: AbortSignal) {
+  const timeout = deps.localTimeoutMs ?? LOCAL_TIMEOUT_MS
+  const result = await hostGit(deps, dirs, ['rev-parse', 'HEAD'], { timeout, signal })
+  if (!result.ok) return failed('rev-parse', result.detail)
+  const commit = result.stdout.trim()
+  return SHA_PATTERN.test(commit) ? { ok: true as const, commit } : failed('rev-parse', 'unexpected output')
+}
+
+/**
+ * The diff rules of the plan for what a push would send (`copy.base..HEAD`): refuses no change, a path under
+ * `.github/` or `node_modules/`, or a login. Run it after each commit, before the checks. A `.git` in the folder
+ * refuses before git runs.
+ */
+export async function checkDiff(
+  deps: HostGitDeps,
+  copy: RunCopy,
+  options: DiffOptions,
+): Promise<{ ok: true } | { ok: false; error: HostGitError }> {
+  const dirs = openCopy(copy)
+  if (!SHA_PATTERN.test(copy.base)) return failed('diff', 'invalid base')
+  const blocked = dotGitError(dirs.folder)
+  if (blocked) return { ok: false, error: blocked }
+  const head = await headOf(deps, dirs, options.signal)
+  if (!head.ok) return head
+  const refused = await diffRefusal(deps, { ...dirs, base: copy.base }, head.commit, options)
+  return refused ? { ok: false, error: refused } : { ok: true }
 }
 
 /**
  * Pushes HEAD to the claim branch on `origin`, never forced. A `.git` in the folder refuses before git runs.
  * `ls-remote` reads the remote tip: a missing branch is `branch-gone`, an equal tip is `pushed: false` (compared
- * with the remote, not a stale local ref). The tip must end with this job's marker (`no-marker`), and every
- * commit in `copy.base..HEAD` must hold no login (`login-in-diff`, failing closed if the scan is too large).
+ * with the remote, not a stale local ref). The tip must end with this job's marker (`no-marker`), and
+ * `copy.base..HEAD` must pass the diff rules: no login in any commit (`login-in-diff`) and no path under
+ * `.github/` or `node_modules/` (`protected-path`), failing closed if the diff is too large.
  */
 export async function pushBranch(deps: HostGitDeps, copy: RunCopy, options: PushOptions): Promise<PushResult> {
   const dirs = openCopy(copy)

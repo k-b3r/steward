@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { diffHoldsLogin } from './push-rules'
+import { diffHoldsLogin, refuseDiff } from './push-rules'
 
 const LOGIN = 'sk-ant-OAT01-Example-Token-Value'
 
@@ -20,5 +20,44 @@ describe('diffHoldsLogin', () => {
       false,
       false,
     ])
+  })
+})
+
+describe('refuseDiff', () => {
+  const refuse = (paths: string[], patch = '', logins: string[] = [LOGIN]) => refuseDiff(paths, patch, logins)
+
+  it('refuseDiff allows ordinary files, also ones whose names only look protected', () => {
+    const paths = ['src/app.ts', 'docs/.github/x.md', '.githubx/y', 'my_node_modules.md', 'node_modules.ts']
+
+    expect(refuse(paths)).toBeNull()
+  })
+
+  it('refuseDiff refuses a diff that changes no file', () => {
+    expect(refuse([])).toEqual({ code: 'no-change' })
+  })
+
+  it.each([
+    '.github/workflows/ci.yml',
+    '.GitHub/workflows/ci.yml',
+    '.github',
+    'node_modules/a/index.js',
+    'packages/app/node_modules/b',
+    'Node_Modules',
+  ])('refuseDiff refuses %s', (path) => {
+    expect(refuse(['src/app.ts', path])).toEqual({ code: 'protected-path', paths: [path] })
+  })
+
+  it('refuseDiff reports only the first refused paths, so a committed node_modules stays readable', () => {
+    const paths = Array.from({ length: 30 }, (_, index) => `node_modules/p${index}`)
+
+    expect(refuse(paths)).toEqual({ code: 'protected-path', paths: paths.slice(0, 20) })
+  })
+
+  it('refuseDiff refuses a login in the patch or a path name, first and without repeating it', () => {
+    expect(refuse(['a.ts'], `+key=${LOGIN}`)).toEqual({ code: 'login-in-diff' })
+    expect(refuse([], `+key=${LOGIN}`)).toEqual({ code: 'login-in-diff' })
+    const named = refuse([`node_modules/${LOGIN}`])
+    expect(named).toEqual({ code: 'login-in-diff' })
+    expect(JSON.stringify(named)).not.toContain(LOGIN)
   })
 })

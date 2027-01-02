@@ -14,7 +14,7 @@ Last updated: 2027-01-02.
 - Agent container arguments and the Pi image (runner plan step 2): built; image built by hand.
 - Containers of a run (runner plan step 3): network guard, time limit, removal by run and at start, tested with real rootless podman: built; the worker does not call them yet.
 - Pi run outcome from headless events, DeepSeek sub-agent files for the container and a stand-in model server that runs real Pi in tests (runner plan step 7): done.
-- Host git for the agent's folder: fresh copy, git dir outside it, commit with the claim marker, push never forced, refuses a login in the diff ([ADR 0020](../adr/0020-claim-with-a-draft-pr.md)): done.
+- Host git for the agent's folder: fresh copy, git dir outside it, commit with the claim marker, push never forced; diff rules refuse no change, `.github/`, `node_modules/` and a login ([ADR 0020](../adr/0020-claim-with-a-draft-pr.md)): done.
 - A run id on each claim, refusing a write made for an earlier run ([ADR 0021](../adr/0021-run-ids-cancel-and-retry.md)): done.
 - The worker stops the run of a cancelled job, also one cancelled while no worker ran (the kill is a stand-in): done.
 - Commands to list, cancel and retry jobs (`pnpm job:list`, `job:cancel`, `job:retry`): done.

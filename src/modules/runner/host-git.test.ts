@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -13,7 +14,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { cloneFresh, commitChanges, pushBranch, type HostGitDeps, type RunCopy } from './host-git'
+import { checkDiff, cloneFresh, commitChanges, pushBranch, type HostGitDeps, type RunCopy } from './host-git'
 
 // Real git against local bare repositories only: no test ever talks to a real remote.
 const ROOT = mkdtempSync(join(tmpdir(), 'host-git-'))
@@ -324,6 +325,71 @@ describe('pushBranch', () => {
       error: { code: 'branch-gone' },
     })
     expect(git(['--git-dir', remote, 'for-each-ref', `refs/heads/${TICKET}`]).trim()).toBe('')
+  })
+})
+
+describe('checkDiff', () => {
+  const write = (copy: RunCopy, path: string, text = 'x\n') => {
+    mkdirSync(join(copy.folder, path, '..'), { recursive: true })
+    writeFileSync(join(copy.folder, path), text)
+  }
+
+  it('checkDiff refuses no change, and allows ordinary work', async () => {
+    const copy = await freshCopy('diff-ok')
+    await expect(checkDiff(deps, copy, { logins: [] })).resolves.toEqual({ ok: false, error: { code: 'no-change' } })
+
+    write(copy, 'src/new.ts')
+    await commitWork(copy)
+
+    await expect(checkDiff(deps, copy, { logins: [] })).resolves.toEqual({ ok: true })
+  })
+
+  it('checkDiff and pushBranch refuse a workflow change and a committed node_modules, and push nothing', async () => {
+    const remote = makeRemote()
+    const copy = await freshCopy('diff-github', remote)
+    write(copy, '.github/workflows/x.yml')
+    write(copy, 'node_modules/dep/index.js')
+    await commitWork(copy)
+    const refused = {
+      ok: false,
+      error: { code: 'protected-path', paths: ['.github/workflows/x.yml', 'node_modules/dep/index.js'] },
+    }
+
+    await expect(checkDiff(deps, copy, { logins: [] })).resolves.toEqual(refused)
+    await expect(pushBranch(deps, copy, { jobId: JOB, logins: [] })).resolves.toEqual(refused)
+    expect(tipOf(remote)).toBe(copy.base)
+  })
+
+  it('checkDiff refuses a file moved out of .github', async () => {
+    const remote = makeRemote()
+    const earlier = await freshCopy('diff-moved-earlier', remote)
+    write(earlier, '.github/old.yml')
+    await commitWork(earlier)
+    hostGit(earlier, ['push', '--quiet', 'origin', `HEAD:refs/heads/${TICKET}`])
+    const copy = await freshCopy('diff-moved', remote)
+    renameSync(join(copy.folder, '.github/old.yml'), join(copy.folder, 'kept.yml'))
+    await commitWork(copy)
+
+    await expect(checkDiff(deps, copy, { logins: [] })).resolves.toEqual({
+      ok: false,
+      error: { code: 'protected-path', paths: ['.github/old.yml'] },
+    })
+  })
+
+  it('checkDiff refuses a login, and a .git in the folder before any git command', async () => {
+    const copy = await freshCopy('diff-login')
+    write(copy, 'a.txt', 'sk-example-login\n')
+    await commitWork(copy)
+
+    await expect(checkDiff(deps, copy, { logins: ['sk-example-login'] })).resolves.toEqual({
+      ok: false,
+      error: { code: 'login-in-diff' },
+    })
+    mkdirSync(join(copy.folder, '.git'))
+    await expect(checkDiff(deps, copy, { logins: [] })).resolves.toEqual({
+      ok: false,
+      error: { code: 'dot-git', paths: ['.git'] },
+    })
   })
 })
 
