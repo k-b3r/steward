@@ -280,6 +280,26 @@ describe('agentRunArgs guards', () => {
     expect(args({ uid: 0, gid: 0 })).toContain('--user=0:0')
   })
 
+  it.each<[string, (copy: string) => Partial<AgentRunInput>]>([
+    ['the git dir is the copy', (copy) => ({ gitDir: copy })],
+    ['the git dir is inside the copy', (copy) => ({ gitDir: `${copy}/git` })],
+    ['the git dir is inside the copy by a .. step', (copy) => ({ gitDir: `${copy}/work/../git` })],
+    ['the home is the copy', (copy) => ({ homeDir: copy })],
+    ['the home is inside the copy', (copy) => ({ homeDir: `${copy}/home` })],
+    ['the home is inside the copy by a .. step', (copy) => ({ homeDir: `${copy}/work/../home` })],
+  ])('refuses a git dir or home inside the copy: %s', (_what, overrides) => {
+    expect(() => args(overrides(BASE.copyDir))).toThrow(RangeError)
+  })
+
+  it('refuses a git dir that is the copy written with a trailing slash', () => {
+    expect(() => args({ gitDir: `${BASE.copyDir}/` })).toThrow(RangeError)
+  })
+
+  it('accepts a sibling folder whose name only starts with the copy path', () => {
+    const gitDir = `${BASE.copyDir}2/git`
+    expect(args({ gitDir })).toContain(`--volume=${gitDir}:/gitdir:ro`)
+  })
+
   it.each(['extensions/index.ts', '/ext with space/index.ts', '/ext\nindex.ts', '/ext/index.ts\n', ''])(
     'refuses the extension path %j',
     (extension) => {

@@ -1,6 +1,7 @@
 // Pure podman arguments for the runner's containers (docs/plans/runner.md, Containment). No I/O, no
 // environment reads, no clock: the caller passes what it read, and gets the arguments that follow
 // `podman` (never the binary itself).
+import { posix } from 'node:path'
 
 /** A run is named by its own id (`jobs.run_id`), its job and its instance (ADR 0021). */
 type RunIds = {
@@ -109,6 +110,14 @@ function assertPath(field: string, value: string): void {
   }
 }
 
+/** `child` is `parent` itself or inside it, after resolving `.` and `..` steps and trailing slashes. */
+function isIn(parent: string, child: string): boolean {
+  const clean = (path: string) => posix.normalize(path).replace(/\/+$/, '')
+  const root = clean(parent)
+  const path = clean(child)
+  return path === root || path.startsWith(`${root}/`)
+}
+
 function assertPositiveInteger(field: string, value: number): void {
   if (!Number.isInteger(value) || value < 1) {
     throw new RangeError(`${field} must be a positive whole number, got ${String(value)}`)
@@ -155,6 +164,18 @@ export function agentRunArgs(input: AgentRunInput): string[] {
   assertPath('copyDir', input.copyDir)
   assertPath('gitDir', input.gitDir)
   assertPath('homeDir', input.homeDir)
+  // ADR 0015 rule 2: the copy is the only folder the agent can write, and HOME stays outside it. A git
+  // dir or HOME inside the copy would be writable through /workspace, whatever its own mount says.
+  for (const [field, path] of [
+    ['gitDir', input.gitDir],
+    ['homeDir', input.homeDir],
+  ] as const) {
+    if (isIn(input.copyDir, path)) {
+      throw new RangeError(
+        `${field} must be outside copyDir, got ${JSON.stringify(path)} inside ${JSON.stringify(input.copyDir)}`,
+      )
+    }
+  }
   assertPattern(
     'image',
     input.image,
