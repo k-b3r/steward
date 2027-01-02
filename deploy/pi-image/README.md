@@ -10,7 +10,7 @@ It holds Debian bookworm-slim with Node 22.24.0 (`docker.io/library/node:22-book
 
 `PI_OFFLINE=1` is set, so Pi makes no calls of its own at start, such as its update check.
 
-Pi's own sub-agent example is copied to `/opt/pi/subagent`. A run passes `-e /opt/pi/subagent/index.ts`. Each sub-agent is its own `pi` process, and agent definitions come from `$HOME/.pi/agent/agents`, which the run builds fresh. Pi also loads everything in `$HOME/.pi/agent/extensions/`, so do not put a second copy of an extension there: Pi then stops with a tool name conflict.
+Pi's own sub-agent example is copied to `/opt/pi/subagent`. A run passes `-e /opt/pi/subagent/index.ts`. Each sub-agent is its own `pi` process, and agent definitions come from `$HOME/.pi/agent/agents`, which the run builds fresh from `deploy/pi-agent/` (settings and the DeepSeek `scout` and `worker` agents). Pi also loads everything in `$HOME/.pi/agent/extensions/`, so do not put a second copy of an extension there: Pi then stops with a tool name conflict.
 
 There is no `ENTRYPOINT` and no `USER`: the run arguments name the program and the user (`container-args.ts`).
 
