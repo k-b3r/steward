@@ -37,7 +37,7 @@ export function interruptedMove(job: Job): Move {
  */
 export function cancelMove(job: Job): Move | null {
   if (job.state !== 'queued' && job.state !== 'running') return null
-  return { from: job.state, to: 'cancelled', attempt: job.attempt, nextRunAt: null }
+  return { from: job.state, to: 'cancelled', attempt: job.attempt, nextRunAt: null, runId: job.runId }
 }
 
 /**
@@ -46,5 +46,5 @@ export function cancelMove(job: Job): Move | null {
  */
 export function manualRetryMove(job: Job): Move | null {
   if (job.state !== 'failed' && job.state !== 'cancelled') return null
-  return { from: job.state, to: 'queued', attempt: 0, nextRunAt: null }
+  return { from: job.state, to: 'queued', attempt: 0, nextRunAt: null, runId: job.runId }
 }
