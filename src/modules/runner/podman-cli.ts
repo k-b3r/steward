@@ -17,7 +17,10 @@ export type PodmanCall = {
   signal?: AbortSignal
 }
 
-/** @public `code` is null when the client was killed or did not start. `timedOut`: killed at `timeoutMs`. */
+/**
+ * @public `code` is null when the client was killed or did not start. `timedOut`: killed at `timeoutMs`.
+ * `stdout` and `stderr` hold only the end of a longer output (`maxChars` of `podmanCli`).
+ */
 export type PodmanResult = { code: number | null; stdout: string; stderr: string; timedOut: boolean }
 
 /** Runs `podman` with these arguments. It never rejects. */
