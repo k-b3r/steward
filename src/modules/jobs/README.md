@@ -11,6 +11,8 @@ The record of a ticket we are working on, and the rules for how it moves through
 - List the jobs in `running` (`listRunningJobs`).
 - Move a job to a new state, with its event, in one transaction (`moveJob`).
 - Give each run a new id, and refuse a move made for an earlier run.
+- Keep a job from being claimed while its earlier run may be alive, and record when it is gone (`releaseRun`).
+- List the jobs whose cancelled run is not confirmed stopped (`listLeftoverRuns`), and say whether a run is still the job's (`isRunCurrent`).
 - Take the next due job and move it to `running` in one step, safe with several workers (`claimNextJob`).
 - Decide whether a failed attempt is retried, and when (`decideRetry`).
 - Queue a run cut off by a stop again, without using an attempt (`interruptedMove`).
@@ -24,7 +26,7 @@ The record of a ticket we are working on, and the rules for how it moves through
 
 ## Public API (`index.ts`)
 
-- Functions: `createJob`, `getJob`, `findKnownTrackerIds`, `countOpenJobs`, `listRunningJobs`, `moveJob`, `claimNextJob`, `successMove`, `failureMove`, `interruptedMove`, `decideRetry`, `canTransition`.
+- Functions: `createJob`, `getJob`, `findKnownTrackerIds`, `countOpenJobs`, `listRunningJobs`, `listLeftoverRuns`, `isRunCurrent`, `releaseRun`, `moveJob`, `claimNextJob`, `successMove`, `failureMove`, `interruptedMove`, `decideRetry`, `canTransition`.
 - Types: `Job`, `WorkItem`, `JobState`, `Source`, `FailureKind`, `FailureRecord`, `JobEvent`, `Move`, `RetryDecision`.
 
 ## Layers

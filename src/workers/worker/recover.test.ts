@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Job, Move } from '../../modules/jobs'
 import type { Delay } from '../../platform/delay'
-import { KILL_TIMEOUT_MS, recover, type RecoveryDeps } from './recover'
+import { KILL_TIMEOUT_MS, recover, releaseLeftRuns, type RecoveryDeps } from './recover'
 
 const NOW = new Date('2026-11-21T09:00:00Z')
 const LEFT = { kind: 'infra', reason: 'the worker ended while the job was running' }
@@ -9,12 +9,20 @@ const never: Delay = () => new Promise(() => {})
 const running = (id: string, ticketKey: string, attempt = 0) =>
   ({ id, state: 'running', attempt, maxAttempts: 3, workItem: { ticketKey } }) as Job
 const two = [running('a', 'TST-1'), running('b', 'TST-2')]
+const cancelled = (id: string, ticketKey: string) =>
+  ({ id, state: 'cancelled', runId: `run-${id}`, workItem: { ticketKey } }) as Job
+const leftTwo = [cancelled('c', 'TST-3'), cancelled('d', 'TST-4')]
 
 function deps(jobs: Job[], over: Partial<RecoveryDeps> = {}) {
   const calls: string[] = []
   const moves: Move[] = []
   const all: RecoveryDeps = {
     listRunning: () => Promise.resolve(jobs),
+    listLeftRuns: () => Promise.resolve([]),
+    release: (job) => {
+      calls.push(`release ${job.id}`)
+      return Promise.resolve()
+    },
     kill: (job) => {
       calls.push(`kill ${job.id}`)
       return Promise.resolve()
@@ -139,5 +147,62 @@ describe('recover', () => {
     await recover(all, stop.signal)
 
     expect(lines).toContain('stopping, left running for the next start: job TST-2 (b), job TST-3 (c)')
+  })
+})
+
+describe('releaseLeftRuns', () => {
+  it('releaseLeftRuns kills each run a cancel left behind, and only then releases it', async () => {
+    const lines: string[] = []
+    const { all, calls, moves } = deps([], {
+      listLeftRuns: () => Promise.resolve(leftTwo),
+      log: (line) => lines.push(line),
+    })
+
+    await releaseLeftRuns(all, live())
+
+    expect(calls).toEqual(['kill c', 'release c', 'kill d', 'release d'])
+    expect(moves).toEqual([])
+    expect(lines).toContain('job TST-3 (c): its run is stopped')
+  })
+
+  it('releaseLeftRuns keeps a run whose kill fails, releases the others and then throws', async () => {
+    const kill = (job: Job) => (job.id === 'c' ? Promise.reject(new Error('no runtime')) : Promise.resolve())
+    const { all, calls } = deps([], { listLeftRuns: () => Promise.resolve(leftTwo), kill })
+
+    await expect(releaseLeftRuns(all, live())).rejects.toThrow('TST-3 (c): no runtime')
+
+    expect(calls).toEqual(['release d'])
+  })
+
+  it('releaseLeftRuns takes no further run once the worker is stopping', async () => {
+    const stop = new AbortController()
+    const kill = () => {
+      stop.abort()
+      return Promise.resolve()
+    }
+    const { all, calls } = deps([], { listLeftRuns: () => Promise.resolve(leftTwo), kill })
+
+    await releaseLeftRuns(all, stop.signal)
+
+    expect(calls).toEqual(['release c'])
+  })
+})
+
+describe('recover with runs left by a cancel', () => {
+  it('recover also stops the run of a job cancelled while no worker ran (#101)', async () => {
+    const { all, calls } = deps([two[0]!], { listLeftRuns: () => Promise.resolve([leftTwo[0]!]) })
+
+    await recover(all, live())
+
+    expect(calls).toEqual(['kill a', 'move a', 'kill c', 'release c'])
+  })
+
+  it('recover still stops a cancelled run when a running job cannot be handled', async () => {
+    const kill = (job: Job) => (job.id === 'a' ? Promise.reject(new Error('busy')) : Promise.resolve())
+    const { all, calls } = deps([two[0]!], { listLeftRuns: () => Promise.resolve([leftTwo[0]!]), kill })
+
+    await expect(recover(all, live())).rejects.toThrow('busy')
+
+    expect(calls).toEqual(['release c'])
   })
 })

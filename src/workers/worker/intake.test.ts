@@ -244,6 +244,9 @@ describe('runWorkerAndIntake', () => {
         return Promise.resolve(job)
       },
       listRunning: () => Promise.resolve([]),
+      listLeftRuns: () => Promise.resolve([]),
+      release: () => Promise.resolve(),
+      isCurrentRun: () => Promise.resolve(true),
       kill: () => Promise.resolve(),
       move: () => Promise.resolve(job),
       runner: longJob,

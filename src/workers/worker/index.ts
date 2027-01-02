@@ -3,8 +3,11 @@ import {
   countOpenJobs,
   createJob,
   findKnownTrackerIds,
+  isRunCurrent,
+  listLeftoverRuns,
   listRunningJobs,
   moveJob,
+  releaseRun,
 } from '../../modules/jobs'
 import { fakeKiller, fakeRunner } from '../../modules/runner'
 import { createDb, takeLock } from '../../platform/db'
@@ -66,7 +69,10 @@ if (waited.status === 'fatal') {
     writeOnlyWhileLocked(
       {
         claim: (now) => claimNextJob(db, now),
+        isCurrentRun: (job) => isRunCurrent(db, job),
         listRunning: () => listRunningJobs(db),
+        listLeftRuns: () => listLeftoverRuns(db),
+        release: (job) => releaseRun(db, job),
         move: (id, move, now) => moveJob(db, id, move, now),
         runner: fakeRunner(),
         kill: fakeKiller,

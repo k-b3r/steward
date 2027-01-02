@@ -29,9 +29,9 @@ The agent can write anything into its copy of the repository, and some files tel
 
 ```mermaid
 flowchart LR
-    lock[Take the worker lock] --> recover[Recover jobs left running] --> take[Take the next due job]
-    take -->|got one| run[Run it] --> record[Record the result] --> take
-    take -->|nothing due| pause[Pause 5 seconds] --> take
+    lock[Take the worker lock] --> recover[Recover jobs left running] --> stopped[Stop runs a cancel left] --> take[Take the next due job]
+    take -->|got one| run[Run it] --> record[Record the result] --> stopped
+    take -->|nothing due| pause[Pause 5 seconds] --> stopped
 ```
 
 When intake is on, a second loop in the same worker polls Linear every 300 seconds, whatever the job loop is doing. A stop ends both loops.
@@ -39,6 +39,8 @@ When intake is on, a second loop in the same worker polls Linear every 300 secon
 Only one worker runs on a database: it holds a lock there for as long as it runs ([ADR 0016](../adr/0016-stop-and-recover.md)). If the runner crashes, the worker records an `infra` failure, so the job is not left `running`. If the database gives a transient error at start (a failed connection, a restart or too many connections), the worker logs each failure and retries with a longer wait each time, up to a minute, until it connects or is stopped; a stop ends a wait or a connect attempt at once. Any other startup error is fatal and exits with code 1. While it runs, a failed query is logged and retried, but losing the lock connection stops the worker.
 
 **Start.** A job still `running` at this point was left there by a worker that ended. The worker kills what is left of its run, then records an `infra` failure, so the job is queued again (using one attempt) or `failed`. It takes no job until this has worked.
+
+**Cancel.** While a run goes on, the worker checks every 2 seconds that the job is still `running`. A job that was cancelled has its run stopped: the worker aborts the runner, kills what is left and records that the run is gone. Nothing of its result is written. A runner that does not end within 5 seconds has what is left of it killed, and the job is released once that kill is confirmed, so a stuck runner cannot hang the worker. A run left by a cancel made while no worker ran is stopped at the next start, and a kill that fails is tried again before any job is taken. The job is not claimed again until then ([ADR 0021](../adr/0021-run-ids-cancel-and-retry.md)).
 
 **Stop.** Ctrl-C or `SIGTERM` cuts off the run in hand. The worker kills what is left of it and queues the job again without using an attempt. If the run cannot be confirmed dead, the job stays `running` and the next start recovers it. A worker that loses its lock stops too with exit code 1, but writes and kills nothing: another worker may own the job by then, and the next start recovers it.
 

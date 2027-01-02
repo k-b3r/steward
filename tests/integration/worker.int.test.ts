@@ -1,6 +1,16 @@
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { claimNextJob, createJob, getJob, listRunningJobs, moveJob, successMove } from '../../src/modules/jobs'
+import {
+  claimNextJob,
+  createJob,
+  getJob,
+  isRunCurrent,
+  listLeftoverRuns,
+  listRunningJobs,
+  moveJob,
+  releaseRun,
+  successMove,
+} from '../../src/modules/jobs'
 import { jobEvents, jobs, workItems } from '../../src/modules/jobs/schema'
 import { fakeKiller, fakeRunner, type AgentRunner } from '../../src/modules/runner'
 import type { Db } from '../../src/platform/db'
@@ -36,7 +46,10 @@ const newJob = async (ticket: string) => {
 const depsAt = (now: Date, runner: AgentRunner): WorkerDeps => ({
   claim: (at) => claimNextJob(db, at),
   listRunning: () => listRunningJobs(db),
+  listLeftRuns: () => listLeftoverRuns(db),
+  release: (job) => releaseRun(db, job),
   kill: fakeKiller,
+  isCurrentRun: (job) => isRunCurrent(db, job),
   move: (id, move, at) => moveJob(db, id, move, at),
   runner,
   now: () => now,
@@ -84,6 +97,7 @@ describe('worker against a real database', () => {
     const first = (await claimNextJob(db, NOW))!
     await moveJob(db, first.id, { to: 'cancelled', attempt: 0, nextRunAt: null }, NOW)
     await moveJob(db, first.id, { to: 'queued', attempt: 0, nextRunAt: null }, NOW)
+    await releaseRun(db, first)
     const second = (await claimNextJob(db, NOW))!
 
     await expect(moveJob(db, first.id, successMove(first), NOW)).rejects.toThrow("no longer the job's")
@@ -105,6 +119,26 @@ describe('worker against a real database', () => {
     expect((await getJob(db, job.id))?.state).toBe('cancelled')
   })
 
+  it('a job cancelled while it runs has its runner aborted and stays cancelled, with no run left', async () => {
+    const job = await newJob('TST-8')
+    let aborted = false
+    const cancelledWhileRunning: AgentRunner = (running, signal) =>
+      new Promise((resolve) => {
+        signal.addEventListener('abort', () => {
+          aborted = true
+          resolve({ ok: true })
+        })
+        void moveJob(db, running.id, { to: 'cancelled', attempt: running.attempt, nextRunAt: null }, NOW)
+      })
+
+    await runOnce(depsAt(NOW, cancelledWhileRunning), live())
+
+    expect(aborted).toBe(true)
+    expect(await getJob(db, job.id)).toMatchObject({ state: 'cancelled', runId: null })
+    const events = await db.select().from(jobEvents).where(eq(jobEvents.jobId, job.id))
+    expect(events).toHaveLength(3)
+  })
+
   it('a job cancelled during its run stays cancelled, whether the run succeeds or fails', async () => {
     for (const [ticket, outcome] of [
       ['TST-3', fakeRunner()],
@@ -115,8 +149,10 @@ describe('worker against a real database', () => {
         await moveJob(db, running.id, { to: 'cancelled', attempt: running.attempt, nextRunAt: null }, NOW)
         return outcome(running, signal)
       }
-      await expect(runOnce(depsAt(NOW, cancelling), live())).rejects.toThrow()
-      expect((await getJob(db, job.id))?.state).toBe('cancelled')
+      await runOnce(depsAt(NOW, cancelling), live())
+      expect(await getJob(db, job.id)).toMatchObject({ state: 'cancelled', runId: null })
+      const events = await db.select().from(jobEvents).where(eq(jobEvents.jobId, job.id))
+      expect(events).toHaveLength(3)
     }
   })
 })

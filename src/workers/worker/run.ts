@@ -1,12 +1,16 @@
 import { failureMove, interruptedMove, successMove, type Job } from '../../modules/jobs'
 import type { AgentRunner, RunResult } from '../../modules/runner'
 import { withTimeout, type Delay } from '../../platform/delay'
-import { killRun, labelOf, message, recover, type RecoveryDeps } from './recover'
+import { endRun, killRun, labelOf, message, recover, releaseLeftRuns, type RecoveryDeps } from './recover'
 
 /** How long the worker waits when no job is due, or after an error. */
 export const IDLE_MS = 5_000
 /** How long a stop waits for the runner to end before it gives the job up. */
 export const ABORT_GRACE_MS = 20_000
+/** How often a running job is checked for a cancel. */
+export const CANCEL_CHECK_MS = 2_000
+/** How long the runner of a cancelled job gets to end before its containers are killed. */
+export const CANCEL_GRACE_MS = 5_000
 /** How long the worker waits before its first retry to open the lock connection. */
 export const LOCK_RETRY_INITIAL_MS = 1_000
 /** The longest wait between retries to open the lock connection. */
@@ -14,11 +18,13 @@ export const LOCK_RETRY_MAX_MS = 60_000
 
 export type WorkerDeps = RecoveryDeps & {
   claim: (now: Date) => Promise<Job | null>
+  /** True while the job is still `running` on the run it was claimed with. */
+  isCurrentRun: (job: Job) => Promise<boolean>
   runner: AgentRunner
 }
 
 /**
- * `deps` with every job write and kill refused once the worker lock is lost, since another worker
+ * `deps` with every job write, release and kill refused once the worker lock is lost, since another worker
  * may own the jobs and their runs by then. The job stays `running`, for that worker or the next
  * start to deal with.
  */
@@ -29,6 +35,7 @@ export function writeOnlyWhileLocked(deps: WorkerDeps, holdsLock: () => boolean)
     ...deps,
     claim: (now) => guard(() => deps.claim(now)),
     move: (id, move, now) => guard(() => deps.move(id, move, now)),
+    release: (job) => guard(() => deps.release(job)),
     kill: (job) => guard(() => deps.kill(job)),
   }
 }
@@ -156,8 +163,50 @@ async function endStoppedRun(deps: WorkerDeps, job: Job, run: Promise<RunResult>
 }
 
 /**
+ * Aborts `cancelled` once `job` is no longer running on its own run: a person cancelled it. A check
+ * that fails is logged once and tried again. Ends when `until` aborts.
+ */
+async function watchForCancel(deps: WorkerDeps, job: Job, cancelled: AbortController, until: AbortSignal) {
+  let failing = false
+  while (!until.aborted) {
+    await deps.delay(CANCEL_CHECK_MS, until)
+    if (until.aborted) return
+    try {
+      if (!(await deps.isCurrentRun(job))) return cancelled.abort()
+      failing = false
+    } catch (error) {
+      if (!failing) deps.log(`${labelOf(job)}: cannot check for a cancel (${safeMessage(error)}), trying again`)
+      failing = true
+    }
+  }
+}
+
+/** Kills what is left of a cancelled run and releases its job. A failed kill is left to `releaseLeftRuns`. */
+async function endCancelledRun(deps: WorkerDeps, job: Job): Promise<void> {
+  try {
+    await endRun(deps, job)
+  } catch (error) {
+    deps.log(`${labelOf(job)}: its run is not confirmed stopped (${message(error)}), trying again before the next job`)
+  }
+}
+
+/**
+ * Stops the run of a job a person cancelled; nothing of its result is written. The runner gets
+ * `CANCEL_GRACE_MS` to end, then whatever is left is killed. The job is released once the kill is
+ * confirmed, whether or not the runner has settled, so one that ignores the cancel cannot hang the worker.
+ */
+async function stopCancelledRun(deps: WorkerDeps, job: Job, run: Promise<RunResult>): Promise<void> {
+  deps.log(`${labelOf(job)}: cancelled, stopping its run`)
+  // `run` never rejects, so only the grace running out can: either way the kill comes next.
+  await withTimeout(run, CANCEL_GRACE_MS, deps.delay).catch(() => {})
+  await endCancelledRun(deps, job)
+}
+
+/**
  * Claims one due job, runs it and records the result. Returns false when no job was due.
  * A runner that throws counts as an `infra` failure, so the job does not stay `running`.
+ * While the run goes on, the job is checked every `CANCEL_CHECK_MS`: once cancelled, the run is stopped
+ * (`stopCancelledRun`) and no result is written, as when the cancel comes in just as the run ends.
  * When `stop` aborts before the result is in hand, the run is cut off (`endStoppedRun`): the job is
  * queued again only if the runner ends within `ABORT_GRACE_MS` and the kill confirms nothing is
  * left, else it stays `running` for startup recovery. A result already being written is written.
@@ -174,10 +223,27 @@ export async function runOnce(deps: WorkerDeps, stop: AbortSignal): Promise<bool
   const label = labelOf(job)
   deps.log(`${label}: running`)
 
-  const run = runSafely(deps.runner, job, stop)
-  const result = await unlessAborted(run, stop)
+  const cancelled = new AbortController()
+  const finished = new AbortController()
+  const signal = AbortSignal.any([stop, cancelled.signal])
+  const run = runSafely(deps.runner, job, signal)
+  void watchForCancel(deps, job, cancelled, AbortSignal.any([finished.signal, stop]))
+  const result = await unlessAborted(run, signal)
+  finished.abort()
   if (!result) {
-    await endStoppedRun(deps, job, run)
+    if (stop.aborted) await endStoppedRun(deps, job, run)
+    else await stopCancelledRun(deps, job, run)
+    return true
+  }
+  // A cancel can come in after the last check: its result is dropped. A check that fails leaves the move to
+  // decide, which is refused once the job is no longer running on this run.
+  const current = await deps.isCurrentRun(job).catch((error: unknown) => {
+    deps.log(`${label}: cannot check for a cancel (${safeMessage(error)}), writing the result`)
+    return true
+  })
+  if (!current) {
+    deps.log(`${label}: cancelled, its result is dropped`)
+    await endCancelledRun(deps, job)
     return true
   }
   const now = deps.now()
@@ -190,7 +256,8 @@ export async function runOnce(deps: WorkerDeps, stop: AbortSignal): Promise<bool
 
 /**
  * Recovers the jobs left `running` by an earlier worker, then runs jobs one after another until
- * `stop` aborts, which also cuts off the run in hand. Nothing is claimed before recovery succeeds.
+ * `stop` aborts, which also cuts off the run in hand. Nothing is claimed before recovery succeeds, or
+ * while a run a cancel left behind cannot be confirmed stopped (`releaseLeftRuns`, before each claim).
  * Waits `IDLE_MS` when nothing is due. An error is logged and waited out, never fatal.
  */
 export async function runWorker(deps: WorkerDeps, stop: AbortSignal): Promise<void> {
@@ -206,7 +273,8 @@ export async function runWorker(deps: WorkerDeps, stop: AbortSignal): Promise<vo
   }
   while (!stop.aborted) {
     try {
-      if (await runOnce(deps, stop)) continue
+      await releaseLeftRuns(deps, stop)
+      if (!stop.aborted && (await runOnce(deps, stop))) continue
     } catch (error) {
       deps.log(`worker error: ${message(error)}`)
     }

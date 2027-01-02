@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm'
+import { and, asc, count, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm'
 import type { Db } from '../../platform/db'
 import { checkMove, runEffect } from './move-rules'
 import { toJob } from './row-mapper'
@@ -74,6 +74,40 @@ export async function getJob(db: Db, id: string): Promise<Job | null> {
 export async function listRunningJobs(db: Db): Promise<Job[]> {
   const rows = await selectJobRows(db).where(eq(jobs.state, 'running')).orderBy(asc(jobs.createdAt), asc(jobs.id))
   return rows.map(toJob)
+}
+
+/**
+ * Returns every job that is not `running` and still carries a run id: a run that was cancelled and is
+ * not confirmed stopped. Oldest `created_at` first.
+ */
+export async function listLeftoverRuns(db: Db): Promise<Job[]> {
+  const rows = await selectJobRows(db)
+    .where(and(ne(jobs.state, 'running'), isNotNull(jobs.runId)))
+    .orderBy(asc(jobs.createdAt), asc(jobs.id))
+  return rows.map(toJob)
+}
+
+/** True while the job is still `running` on the run `job` was read with. */
+export async function isRunCurrent(db: Db, job: Job): Promise<boolean> {
+  const sameRun = job.runId ? eq(jobs.runId, job.runId) : isNull(jobs.runId)
+  const rows = await db
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(and(eq(jobs.id, job.id), eq(jobs.state, 'running'), sameRun))
+  return rows.length > 0
+}
+
+/**
+ * Records that the run `job.runId` names is gone, so the job may be claimed again. Call it only once
+ * nothing of that run is left. Does nothing when the job is on another run, is `running`, or `job`
+ * names no run. Not a state change, so it writes no event, and it is safe to repeat.
+ */
+export async function releaseRun(db: Db, job: Job): Promise<void> {
+  if (!job.runId) return
+  await db
+    .update(jobs)
+    .set({ runId: null })
+    .where(and(eq(jobs.id, job.id), eq(jobs.runId, job.runId), ne(jobs.state, 'running')))
 }
 
 /**
@@ -160,8 +194,8 @@ async function applyMove(tx: Tx, job: Job, move: Move, now: Date): Promise<Job> 
  * Picks the next job to run and moves it to `running`, in one transaction, so a worker never
  * sees a job another worker already took.
  *
- * Due means `state` is `queued` and `nextRunAt` is null or not after `now`. Among due jobs, the
- * one with the oldest `created_at` wins, so a retried job keeps its original place once its
+ * Due means `state` is `queued`, `nextRunAt` is null or not after `now`, and no earlier run is left to
+ * stop (`runId` is null). Among due jobs, the one with the oldest `created_at` wins, so a retried job keeps its original place once its
  * backoff has passed. The row is locked with `FOR UPDATE SKIP LOCKED`: two concurrent calls
  * never wait on each other and never return the same job, and one of them gets the next due job
  * or null.
@@ -174,7 +208,7 @@ async function applyMove(tx: Tx, job: Job, move: Move, now: Date): Promise<Job> 
 export function claimNextJob(db: Db, now: Date): Promise<Job | null> {
   return db.transaction(async (tx) => {
     const [row] = await selectJobRows(tx)
-      .where(and(eq(jobs.state, 'queued'), or(isNull(jobs.nextRunAt), lte(jobs.nextRunAt, now))))
+      .where(and(eq(jobs.state, 'queued'), isNull(jobs.runId), or(isNull(jobs.nextRunAt), lte(jobs.nextRunAt, now))))
       .orderBy(asc(jobs.createdAt), asc(jobs.id))
       .limit(1)
       .for('update', { of: jobs, skipLocked: true })
