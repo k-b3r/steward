@@ -6,6 +6,7 @@ import {
   agentRunArgs,
   containerName,
   GUARD_DNS,
+  guardRunArgs,
   RUN_LABELS,
   type AgentRunInput,
   type ContainerKind,
@@ -69,6 +70,44 @@ describe('containerName', () => {
   it('refuses a kind it does not know', () => {
     expect(() => containerName('spy' as ContainerKind, { instance: 'personal', runId: RUN })).toThrow(RangeError)
   })
+})
+
+describe('guardRunArgs', () => {
+  const guard = { instance: 'personal', jobId: JOB, runId: RUN, image: BASE.image, timeoutSeconds: 3300 }
+
+  it('builds a detached, IPv4-only guard that only sleeps, with the labels, limits and no extra rights', () => {
+    expect(guardRunArgs(guard)).toEqual([
+      'run',
+      '--detach',
+      '--rm',
+      '--pull=never',
+      `--name=steward-personal-guard-${RUN}`,
+      '--label=steward.instance=personal',
+      `--label=steward.job=${JOB}`,
+      `--label=steward.run=${RUN}`,
+      '--userns=keep-id',
+      `--network=pasta:-4,--dns-forward,${GUARD_DNS}`,
+      `--dns=${GUARD_DNS}`,
+      '--cpus=2',
+      '--memory=4096m',
+      '--pids-limit=1024',
+      '--timeout=3300',
+      '--cap-drop=ALL',
+      '--security-opt=no-new-privileges',
+      '--http-proxy=false',
+      '--env-host=false',
+      '--entrypoint=sleep',
+      BASE.image,
+      'inf',
+    ])
+  })
+
+  it.each([{ instance: 'A' }, { jobId: '-x' }, { runId: 'A' }, { timeoutSeconds: 0 }, { image: '--privileged' }])(
+    'refuses a guard input that would break a podman flag or label: %j',
+    (bad) => {
+      expect(() => guardRunArgs({ ...guard, ...bad })).toThrow(RangeError)
+    },
+  )
 })
 
 describe('agentRunArgs', () => {

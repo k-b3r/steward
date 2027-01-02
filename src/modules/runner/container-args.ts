@@ -182,6 +182,40 @@ function limitFlags(timeoutSeconds: number): string[] {
   ]
 }
 
+export type GuardRunInput = RunIds & {
+  /** The image reference; it must have `sleep`. */
+  image: string
+  /** Seconds left of the run: the guard stops by itself then, also if steward is gone. */
+  timeoutSeconds: number
+}
+
+/**
+ * The `podman run` arguments for one run's network guard: detached, it only sleeps and holds the IPv4-only
+ * pasta network that the run's other containers join. The runner loads `deploy/guard.nft` into it before
+ * anything joins.
+ *
+ * Throws `RangeError` when `instance`, `runId`, `jobId`, `timeoutSeconds` or `image` break the rules of
+ * `agentRunArgs`.
+ */
+export function guardRunArgs(input: GuardRunInput): string[] {
+  const name = containerName('guard', input)
+  assertId('jobId', input.jobId)
+  assertPositiveInteger('timeoutSeconds', input.timeoutSeconds)
+  assertImage(input.image)
+  return [
+    'run',
+    '--detach',
+    ...identityFlags(name, input),
+    '--userns=keep-id',
+    `--network=pasta:-4,--dns-forward,${GUARD_DNS}`,
+    `--dns=${GUARD_DNS}`,
+    ...limitFlags(input.timeoutSeconds),
+    '--entrypoint=sleep',
+    input.image,
+    'inf',
+  ]
+}
+
 /**
  * The `podman run` arguments for one run's agent container (docs/plans/runner.md, Containment): joins
  * the guard of this run (`containerName('guard', input)`) for its network and user namespace, runs as
