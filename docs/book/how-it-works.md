@@ -17,7 +17,7 @@ This chapter follows one ticket, for example `TST-12`, from start to end. Parts 
 
 ## The folder the agent edited
 
-The agent can write anything into its copy of the repository, and some files tell git to run a program. So the host does not trust the folder. These rules are decided ([ADR 0015](../adr/0015-untrusted-agent-folder.md)), and a test with a real container proves the git ones. Host git that follows them is built (`host-git.ts`) and tested against local bare repos: a fresh copy, a commit that keeps the claim's marker, and a push that never forces and refuses a diff holding a login. The container runner around it is **not built yet**.
+The agent can write anything into its copy of the repository, and some files tell git to run a program. So the host does not trust the folder. These rules are decided ([ADR 0015](../adr/0015-untrusted-agent-folder.md)), and a test with a real container proves the git ones. Host git that follows them is built (`host-git.ts`) and tested against local bare repos: a fresh copy, a commit that keeps the claim's marker, and a push that never forces and refuses a diff holding a login. The containers and their network guard are built (`containers.ts`) and tested with real rootless podman: this machine, the router, the local network and Tailscale are closed, public HTTPS is open. The runner that puts these together is **not built yet**.
 
 - Each run gets its own copy.
 - Git keeps its history and settings in a folder called the **git dir**. It sits outside the agent's folder. The agent can read it but not change it.

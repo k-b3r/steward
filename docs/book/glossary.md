@@ -36,13 +36,15 @@
 
 **Move.** A requested state change for a job, with its new `attempt`, `nextRunAt`, failure and the run it was made for.
 
+**Network guard.** A small container that holds the network of one run, with firewall rules that close this machine, the router, the local network and Tailscale, and leave the public internet open. The run's other containers join it and cannot change the rules.
+
 **Open job.** A job in `queued` or `running`. Jobs in `done`, `failed` or `cancelled` are not open. Intake limits how many open jobs exist.
 
 **Poll.** One round of intake: read Linear, check GitHub, decide, and create jobs or log what it would create.
 
 **Pure function.** A function that takes data and returns data, with no clock, network or database.
 
-**Runner.** The module that does the work of one job and reports success or a failure kind. Today it holds a fake, the agent container's arguments, the `.git` check and the host git step of the real one.
+**Runner.** The module that does the work of one job and reports success or a failure kind. Today it holds a fake, the containers of a run, the `.git` check and the host git step of the real one.
 
 **Recovery.** What a worker does at start with jobs still `running`: it kills what is left of each run, then queues or fails the job.
 
