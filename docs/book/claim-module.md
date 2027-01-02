@@ -63,6 +63,8 @@ When the claim is on, the worker claims the ticket right after it takes a job, a
 
 A stop, a cancel or a lost worker lock cuts the claim off: nothing more is sent to GitHub and no agent starts.
 
+When a sub-agent failed and the work was kept, the worker adds the sub-agent note before it moves the job (see [Calls for the real runner](#calls-for-the-real-runner)).
+
 ### When the job fails
 
 When a claimed job is about to move to `failed`, the worker first adds one comment to the draft pull request: a fixed sentence and the hidden marker. The pull request stays open.
@@ -87,7 +89,7 @@ A missing or bad setting stops the worker at start, as does an account `gh` has 
 
 ## Calls for the real runner
 
-Two more calls are built for the real runner, which does not use them yet:
+Two more calls are built for the real runner. The worker already passes them on:
 
 - `claimHolds` reads the repository and says whether the ticket is still this job's, with an open draft pull request. It writes nothing. The runner asks before it pushes.
 - `noteSubagentFailure` adds one comment when a helper agent failed but the work was kept: `A sub-agent failed during this run. Check the work with care.` It has its own hidden comment, so it never hides or replaces the failure comment.
