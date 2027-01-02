@@ -22,8 +22,10 @@ The real runner that runs containers around host git is not built yet.
   - `startGuard` loads the rules into the guard's network namespace (`podman unshare nsenter ... nft`), never into
     the host's. If that fails, the guard is removed.
   - `run` refuses a container without the instance's and run's labels, without a time limit, or with any network
-    but `none` or its run's loaded guard. The logins reach only that call's client. An abort, or a client that had
-    to be killed, removes the run's containers.
+    but `none` or its run's loaded guard. Only podman's own options count, not the command arguments after the
+    image; a duplicate or conflicting label or time limit is refused. The logins reach only that call's client.
+    An abort, or a client that had to be killed, removes the run's containers. An exit is `timedOut` only with
+    podman's time-out exit code (255) at or after the limit minus a second, or a client that outlived the limit.
   - `kill` (an `AgentKiller`) and `removeLeftovers` (for the worker's start) remove by label, check the labels
     again themselves, and resolve only when a new list shows nothing left. `kill` first stops what this process
     is starting for the run, and starts nothing for it afterwards.
