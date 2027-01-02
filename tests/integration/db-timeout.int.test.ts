@@ -18,8 +18,8 @@ describe('createDb with a timeout', () => {
     const { db, close } = createDb(`postgres://user@127.0.0.1:${port}/steward_test`, { timeoutMs: TIMEOUT_MS })
     try {
       await expect(db.execute(sql`select 1`)).rejects.toThrow()
-      await close()
     } finally {
+      await close()
       for (const socket of sockets) socket.destroy()
       await new Promise<void>((resolve) => server.close(() => resolve()))
     }
