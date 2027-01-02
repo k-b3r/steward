@@ -42,13 +42,45 @@ TEST_DATABASE_URL=postgres://$USER@127.0.0.1:55432/steward_test pnpm test:integr
 DATABASE_URL=postgres://... pnpm worker
 ```
 
-It needs a database that already has the migrations, on PostgreSQL 14 or newer. Only one worker runs on a database: a second one exits at once. It runs the **fake** runner, which marks every job `done` without doing work. Ctrl-C cuts off the job in hand and queues it again.
+It needs a database that already has the migrations, on PostgreSQL 14 or newer. Only one worker runs on a database: a second one exits at once. It runs the **fake** runner, which marks every job `done` without doing work. Ctrl-C cuts off the job in hand and queues it again. To stop one job for good, [cancel it](#cancel-retry-and-list-jobs).
 
 Jobs come from intake, which the same command runs when `INTAKE_ENABLED` is `true`. It is off by default, and there is no other command to add a job. It refuses `INTAKE_DRY_RUN=false` until a real runner exists. Its settings and the first dry run are on [The intake module](intake-module.md#the-first-dry-run).
 
 The worker runs its TypeScript source through `tsx`, with no build step ([ADR 0017](../adr/0017-run-tsx-no-build-step.md)). `tsx` is a runtime dependency, so a production-only install (`pnpm install --prod`) still has it.
 
 `pnpm worker` is for local use. A service unit should start `tsx` directly (`node_modules/.bin/tsx src/workers/worker/index.ts`), not `pnpm run worker`: when only the main process gets `SIGTERM`, `pnpm run` exits and the worker never receives the signal. The stop handling needs the worker to get it.
+
+## Cancel, retry and list jobs
+
+These commands read and write the database, so they work with or without a running worker. They need the same `DATABASE_URL` as the worker.
+
+```sh
+export DATABASE_URL=postgres://...
+pnpm job:list             # every job: ticket key, state, attempts, next run, job id
+pnpm job:cancel TST-12    # stop a queued or running job
+pnpm job:retry TST-12     # run a failed or cancelled job again
+```
+
+You name a job by its ticket key, in any letter case, or by its job id. If two jobs share a ticket key, the command changes nothing and lists their ids.
+
+**Cancel** takes a job that is `queued` or `running`. A running job's agent is stopped by the worker within a few seconds, and its result is thrown away. With no worker running, the next start stops what was left. Until then `job:list` shows `old run not stopped yet`.
+
+**Retry** takes a job that is `failed` or `cancelled` and queues it again with its attempt count back at 0 ([ADR 0006](../adr/0006-manual-retry-resets-attempt.md)). If the earlier run is not stopped yet, the job waits for that before it starts. A running job is refused: cancel it first.
+
+Running a command twice is safe. Cancelling a cancelled job, or retrying a queued one, changes nothing and succeeds.
+
+The exit code is 0 when the job is as you asked, 1 when the command was refused or failed, and 2 for a wrong command line. If the database does not answer in 10 seconds, the command gives up. When it says it cannot confirm a change, run `job:list` to see what happened. No ticket text is ever printed.
+
+### Try a cancel by hand
+
+The fake runner finishes at once, so there is nothing to cancel. Make each run take a while with `FAKE_RUN_SECONDS`, then cancel from a second terminal:
+
+```sh
+FAKE_RUN_SECONDS=60 pnpm worker
+pnpm job:cancel TST-12
+```
+
+The worker logs `cancelled, stopping its run` and `its run is stopped`.
 
 ## Change the database
 

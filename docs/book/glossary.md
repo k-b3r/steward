@@ -6,6 +6,8 @@
 
 **Attempt.** One failed try, counted on the job. It resets on a manual retry.
 
+**Cancel.** A person stopping a job that is queued or running. It stays cancelled until someone retries it.
+
 **Claim.** Two meanings. Taking the next due job and moving it to `running`, safely, so no other worker takes it (`claimNextJob`). And marking a ticket as taken on GitHub, the work of the [claim module](claim-module.md) (its rules are built, its writes are not).
 
 **Marker.** The last line of the claim commit, `steward-job: <job id>`. It is how steward knows a branch is its own.
@@ -29,6 +31,8 @@
 **Job.** Our effort on one work item. It has a state and an attempt count.
 
 **Module.** One feature folder under `src/modules/`, with a public entry point.
+
+**Manual retry.** A person queueing a failed or cancelled job again, with its attempt count back at 0.
 
 **Move.** A requested state change for a job, with its new `attempt`, `nextRunAt`, failure and the run it was made for.
 

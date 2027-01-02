@@ -18,7 +18,10 @@
     "check": "pnpm format:check && pnpm lint && pnpm depcruise && pnpm knip && pnpm typecheck && pnpm test",
     "docs:dev": "node scripts/docs-shape.mjs && vitepress dev docs",
     "docs:build": "node scripts/docs-shape.mjs && vitepress build docs",
-    "worker": "tsx src/workers/worker/index.ts"
+    "worker": "tsx src/workers/worker/index.ts",
+    "job:list": "tsx src/workers/job/index.ts list",
+    "job:cancel": "tsx src/workers/job/index.ts cancel",
+    "job:retry": "tsx src/workers/job/index.ts retry"
   },
   "agentConfig": {
     "sourceDirs": [

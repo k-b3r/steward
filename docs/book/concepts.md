@@ -4,12 +4,12 @@
 
 A **work item** is a ticket, as the tracker reports it. It holds the title, the body, the link, and three ids.
 
-| Field                  | Meaning                                                                                         | Example             |
-| ---------------------- | ----------------------------------------------------------------------------------------------- | ------------------- |
-| `source`               | Which tracker it came from. Today only `linear`.                                                | `linear`            |
-| `trackerId`            | The tracker's own id for the ticket. It never changes.                                          | `b1f3a8d2-77c4-...` |
-| `ticketKey`            | The label people say out loud. It can change if the ticket moves team, so never identify by it. | `TST-12`            |
-| `title`, `body`, `url` | The ticket text and its link.                                                                   |                     |
+| Field                  | Meaning                                                                                    | Example             |
+| ---------------------- | ------------------------------------------------------------------------------------------ | ------------------- |
+| `source`               | Which tracker it came from. Today only `linear`.                                           | `linear`            |
+| `trackerId`            | The tracker's own id for the ticket. It never changes.                                     | `b1f3a8d2-77c4-...` |
+| `ticketKey`            | The label people say out loud. A person can name a job by it. It can change with the team. | `TST-12`            |
+| `title`, `body`, `url` | The ticket text and its link.                                                              |                     |
 
 A work item also has an `id`: our own row key, made by the database. `source` plus `trackerId` is unique, so one ticket is one work item.
 
@@ -49,6 +49,7 @@ stateDiagram-v2
 
 - `done` is final.
 - A move to the same state is never allowed.
+- A person cancels a `queued` or `running` job, and retries a `failed` or `cancelled` one, with `pnpm job:cancel` and `pnpm job:retry`.
 - Later features add states, such as one for an open pull request ([ADR 0004](../adr/0004-five-job-states.md)).
 
 ## Event
