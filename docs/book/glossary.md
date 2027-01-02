@@ -44,7 +44,7 @@
 
 **Pure function.** A function that takes data and returns data, with no clock, network or database.
 
-**Runner.** The module that does the work of one job and reports success or a failure kind. Today it holds a fake, the containers of a run, the agent container's arguments, the `.git` check, the host git step of the real one, the rules that read Pi's events into an outcome and the DeepSeek sub-agent files.
+**Runner.** The module that does the work of one job and reports success or a failure kind. Today it holds a fake, the containers of a run, the agent container's arguments, the install and check containers, the `.git` check, the host git step of the real one, the rules that read Pi's events into an outcome and the DeepSeek sub-agent files.
 
 **Recovery.** What a worker does at start with jobs still `running`: it kills what is left of each run, then queues or fails the job.
 

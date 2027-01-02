@@ -1,7 +1,7 @@
 # runner
 
 Does the work of one job. Today it holds a fake runner, which runs no agent and can be made to take time
-(`slowRunner`, set by `FAKE_RUN_SECONDS`), host git for the folder an agent edited, and the containers of a run.
+(`slowRunner`, set by `FAKE_RUN_SECONDS`), host git for the folder an agent edited, the containers of a run, and its installs and checks.
 The real runner that runs containers around host git is not built yet.
 
 - Tables owned: none.
@@ -10,7 +10,8 @@ The real runner that runs containers around host git is not built yet.
   `AgentOutcome`, `AgentPause`, `AgentRunReport`, `SubagentFailure`, `HostGitDeps`,
   `RunCopy`, `CommitAuthor`, `CloneOptions`, `CommitOptions`, `PushOptions`, `CloneResult`, `CommitResult`,
   `PushResult` and `HostGitError`; also `makeContainers`, `podmanCli`, `agentRunArgs`, `containerName` and
-  their types `Containers`, `ContainerDeps`, `ContainerResult`, `RunOptions` and `RunRef`.
+  their types `Containers`, `ContainerDeps`, `ContainerResult`, `RunOptions` and `RunRef`; and `installCopy`,
+  `checkHead` with `ProjectCommands`, `ProjectDeps`, `ProjectStep`, `ProjectResult` and `CommandFailure`.
 - `AgentRunner` gets an `AbortSignal`. When it aborts, the runner stops the agent and settles.
 - A job carries the id of its run (`job.runId`). A runner labels what it starts with it.
 - `AgentKiller` kills what is left of the run `job.runId` names, and no other. `fakeKiller` has nothing to kill.
@@ -18,6 +19,11 @@ The real runner that runs containers around host git is not built yet.
 - `guardRunArgs` (same file) builds the arguments of a run's network guard: a detached container that only sleeps,
   on an IPv4-only pasta network. `deploy/guard.nft` is the rules to load into it: they close this machine, the
   router, the local network and Tailscale, and leave the public internet open.
+- `projectRunArgs` (same file) builds an install container (behind the run's guard) or a check container (no
+  network), neither with a login; pnpm's store is inside `node_modules`, for the agent container too.
+- `checks.ts` runs the instance file's commands, never the repository's: `installCopy` (the first install on the
+  agent's copy, then the `.git` check) and `checkHead` (a clean export of HEAD, its install, then each check in a
+  new container; the first failure comes back with the end of its output). Nothing calls them yet.
 - `containers.ts` (one object per worker process) starts a run's guard, runs its containers and removes them.
   Nothing calls it yet.
   - `startGuard` loads the rules into the guard's network namespace (`podman unshare nsenter ... nft`), never into
@@ -54,4 +60,4 @@ The real runner that runs containers around host git is not built yet.
   usage limit pauses; an unknown error text is `infra`. `deploy/pi-agent/` holds the run's settings and DeepSeek
   `scout` and `worker` agents; a stand-in model server runs real Pi in `tests/integration/`.
 - Layers: flat. `types.ts`, pure `agent-result.ts`, `commit-message.ts`, `container-args.ts` and `push-rules.ts`,
-  shell `containers.ts`, `fake.ts`, `find-dot-git.ts`, `host-git.ts` and `podman-cli.ts`.
+  shell `checks.ts`, `containers.ts`, `fake.ts`, `find-dot-git.ts`, `host-git.ts` and `podman-cli.ts`.

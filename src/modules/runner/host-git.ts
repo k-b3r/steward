@@ -163,7 +163,7 @@ function openCopy(copy: Pick<RunCopy, 'folder' | 'gitDir'>): { folder: string; g
 }
 
 /** ADR 0015 rule 3: any `.git` in the folder fails the run before the next host git command. An unlistable folder fails too. */
-function dotGitError(folder: string): HostGitError | null {
+export function dotGitError(folder: string): HostGitError | null {
   try {
     const paths = findDotGit(folder)
     return paths.length > 0 ? { code: 'dot-git', paths } : null

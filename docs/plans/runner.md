@@ -1,6 +1,6 @@
 # Plan: the real agent runner
 
-Status: 2027-01-02. Steps 1 to 4 and 7 are built: `jobs.run_id` and the writes that carry it, `src/modules/runner/container-args.ts` (podman arguments of the guard and agent containers, still flat beside the module), the image in `deploy/pi-image/`, `findDotGit` in the runner module, `containers.ts` with the rules in `deploy/guard.nft`, `host-git.ts`, `agent-result.ts` (pure), the DeepSeek sub-agent files in `deploy/pi-agent/`, and a stand-in model server that runs real Pi in tests. The rest is not built. **Decided**: your choices (2026-12-31 to 2027-01-02). "Checked": tried here.
+Status: 2027-01-02. Steps 1 to 4 and 7 are built: `jobs.run_id` and the writes that carry it, `src/modules/runner/container-args.ts` (podman arguments of the guard and agent containers, still flat beside the module), the image in `deploy/pi-image/`, `findDotGit` in the runner module, `containers.ts` with the rules in `deploy/guard.nft`, `host-git.ts`, `agent-result.ts` (pure), the DeepSeek sub-agent files in `deploy/pi-agent/`, and a stand-in model server that runs real Pi in tests. Step 6 is built too: `checks.ts` and the diff rules (`push-rules.ts`). The rest is not built. **Decided**: your choices (2026-12-31 to 2027-01-02). "Checked": tried here.
 
 It replaces the fake runner: fresh clone of the claim branch, install, the Pi coding agent in a container, commit,
 checks again in clean containers, push. The pull request (PR) stays a draft. A person reviews it.

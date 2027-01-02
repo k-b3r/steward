@@ -121,6 +121,7 @@ Uses from outside: `platform`.
 ```mermaid
 flowchart TD
   file_modules_runner_agent_result_ts["agent-result.ts"]
+  file_modules_runner_checks_ts["checks.ts"]
   file_modules_runner_commit_message_ts["commit-message.ts"]
   file_modules_runner_container_args_ts["container-args.ts"]
   file_modules_runner_containers_ts["containers.ts"]
@@ -131,6 +132,9 @@ flowchart TD
   file_modules_runner_podman_cli_ts["podman-cli.ts"]
   file_modules_runner_push_rules_ts["push-rules.ts"]
   file_modules_runner_types_ts["types.ts"]
+  file_modules_runner_checks_ts --> file_modules_runner_container_args_ts
+  file_modules_runner_checks_ts --> file_modules_runner_containers_ts
+  file_modules_runner_checks_ts --> file_modules_runner_host_git_ts
   file_modules_runner_containers_ts --> file_modules_runner_container_args_ts
   file_modules_runner_containers_ts --> file_modules_runner_podman_cli_ts
   file_modules_runner_containers_ts --> file_modules_runner_types_ts

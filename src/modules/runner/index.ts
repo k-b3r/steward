@@ -31,3 +31,8 @@ export type {
   PushResult,
   RunCopy,
 } from './host-git'
+
+/** @public No caller outside the module yet: `run-job.ts` wires the install and checks with the real runner. */
+export { checkHead, installCopy } from './checks'
+/** @public */
+export type { CommandFailure, ProjectCommands, ProjectDeps, ProjectResult, ProjectStep } from './checks'
