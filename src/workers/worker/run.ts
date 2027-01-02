@@ -3,7 +3,7 @@ import { cancelMove, failureMove, interruptedMove, successMove, type Job } from 
 import type { AgentRunner, RunResult } from '../../modules/runner'
 import { withTimeout, type Delay } from '../../platform/delay'
 import type { TicketClaim } from './claim'
-import { endRun, killRun, labelOf, message, recover, releaseLeftRuns, type RecoveryDeps } from './recover'
+import { endRun, errorText, killRun, labelOf, message, recover, releaseLeftRuns, type RecoveryDeps } from './recover'
 
 /** How long the worker waits when no job is due, or after an error. */
 export const IDLE_MS = 5_000
@@ -48,11 +48,6 @@ export function writeOnlyWhileLocked(deps: WorkerDeps, holdsLock: () => boolean)
     kill: (job) => guard(() => deps.kill(job)),
   }
 }
-
-const URL_PATTERN = /\b[a-z][a-z0-9+.-]*:\/\/\S+/gi
-
-/** Error text for a log line, with any URL (which may hold a password) hidden. */
-const safeMessage = (error: unknown) => message(error).replace(URL_PATTERN, '<url>')
 
 const TRANSIENT_CODES = new Set([
   'ECONNREFUSED',
@@ -112,8 +107,8 @@ export async function waitForLock<T>(
       return stop.aborted ? { status: 'stopped' } : { status: 'held' }
     } catch (error) {
       if (stop.aborted) return { status: 'stopped' }
-      if (!isTransientLockError(error)) return { status: 'fatal', reason: safeMessage(error) }
-      log(`cannot take the worker lock, retrying in ${waitMs / 1_000}s: ${safeMessage(error)}`)
+      if (!isTransientLockError(error)) return { status: 'fatal', reason: errorText(error) }
+      log(`cannot take the worker lock, retrying in ${waitMs / 1_000}s: ${errorText(error)}`)
     }
     if (stop.aborted) return { status: 'stopped' }
     await delay(waitMs, stop)
@@ -183,7 +178,7 @@ async function endStoppedRun(deps: WorkerDeps, job: Job, run: Promise<Outcome>):
   try {
     await killRun(deps, job)
   } catch (error) {
-    deps.log(`${labelOf(job)}: kill failed (${message(error)}), left running for recovery`)
+    deps.log(`${labelOf(job)}: kill failed (${errorText(error)}), left running for recovery`)
     return
   }
   if (ended) await requeueStopped(deps, job)
@@ -203,7 +198,7 @@ async function watchForCancel(deps: WorkerDeps, job: Job, cancelled: AbortContro
       if (!(await deps.isCurrentRun(job))) return cancelled.abort()
       failing = false
     } catch (error) {
-      if (!failing) deps.log(`${labelOf(job)}: cannot check for a cancel (${safeMessage(error)}), trying again`)
+      if (!failing) deps.log(`${labelOf(job)}: cannot check for a cancel (${errorText(error)}), trying again`)
       failing = true
     }
   }
@@ -214,7 +209,9 @@ async function endCancelledRun(deps: WorkerDeps, job: Job): Promise<void> {
   try {
     await endRun(deps, job)
   } catch (error) {
-    deps.log(`${labelOf(job)}: its run is not confirmed stopped (${message(error)}), trying again before the next job`)
+    deps.log(
+      `${labelOf(job)}: its run is not confirmed stopped (${errorText(error)}), trying again before the next job`,
+    )
   }
 }
 
@@ -233,7 +230,7 @@ async function stopCancelledRun(deps: WorkerDeps, job: Job, run: Promise<Outcome
 /** True while the job is still on this run. A check that fails says yes: the move is refused if it is not. */
 async function stillCurrent(deps: WorkerDeps, job: Job): Promise<boolean> {
   return deps.isCurrentRun(job).catch((error: unknown) => {
-    deps.log(`${labelOf(job)}: cannot check for a cancel (${safeMessage(error)}), writing the result`)
+    deps.log(`${labelOf(job)}: cannot check for a cancel (${errorText(error)}), writing the result`)
     return true
   })
 }
@@ -249,7 +246,7 @@ async function noteSafely(deps: WorkerDeps, claim: TicketClaim, job: Job, signal
   try {
     await claim.noteFailure(job, signal)
   } catch (error) {
-    deps.log(`${labelOf(job)}: cannot leave the failure comment (${safeMessage(error)})`)
+    deps.log(`${labelOf(job)}: cannot leave the failure comment (${errorText(error)})`)
   }
 }
 
@@ -335,7 +332,7 @@ export async function runWorker(deps: WorkerDeps, stop: AbortSignal): Promise<vo
       await recover(deps, stop)
       break
     } catch (error) {
-      deps.log(`recovery failed: ${message(error)}`)
+      deps.log(`recovery failed: ${errorText(error)}`)
     }
     if (!stop.aborted) await pause()
   }
@@ -344,7 +341,7 @@ export async function runWorker(deps: WorkerDeps, stop: AbortSignal): Promise<vo
       await releaseLeftRuns(deps, stop)
       if (!stop.aborted && (await runOnce(deps, stop))) continue
     } catch (error) {
-      deps.log(`worker error: ${message(error)}`)
+      deps.log(`worker error: ${errorText(error)}`)
     }
     if (!stop.aborted) await pause()
   }

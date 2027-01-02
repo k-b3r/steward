@@ -1,3 +1,4 @@
+import { DrizzleQueryError } from 'drizzle-orm/errors'
 import { describe, expect, it, vi } from 'vitest'
 import { ClaimError, type ClaimResult } from '../../modules/claim'
 import type { Job, Move } from '../../modules/jobs'
@@ -664,6 +665,46 @@ describe('runWorker', () => {
 
       await expect(runWorker(all, stop.signal)).resolves.toBeUndefined()
     }
+  })
+
+  it('runWorker logs a failed query by its code only, without its parameters', async () => {
+    const secret = 'TST-42 hidden ticket text'
+    const failedQuery = () =>
+      new DrizzleQueryError(
+        'select * from jobs where id = $1',
+        [secret],
+        Object.assign(new Error('conn'), { code: '57P01' }),
+      )
+
+    const recoveryStop = new AbortController()
+    const recovery = deps({
+      listRunning: () => {
+        recoveryStop.abort()
+        return Promise.reject(failedQuery())
+      },
+    })
+    await runWorker(recovery.all, recoveryStop.signal)
+    const recoveryLog = recovery.lines.join('\n')
+    expect(recoveryLog).toContain('recovery failed')
+    expect(recoveryLog).toContain('error 57P01')
+    expect(recoveryLog).not.toContain(secret)
+    expect(recoveryLog).not.toContain('Failed query')
+
+    const workStop = new AbortController()
+    let takes = 0
+    const work = deps({
+      take: () => {
+        if (++takes === 1) return Promise.reject(failedQuery())
+        workStop.abort()
+        return Promise.resolve(null)
+      },
+    })
+    await runWorker(work.all, workStop.signal)
+    const workLog = work.lines.join('\n')
+    expect(workLog).toContain('worker error')
+    expect(workLog).toContain('error 57P01')
+    expect(workLog).not.toContain(secret)
+    expect(workLog).not.toContain('Failed query')
   })
 
   it('runWorker logs an error, waits and carries on', async () => {
