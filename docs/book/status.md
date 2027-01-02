@@ -53,7 +53,7 @@ Last updated: 2027-01-02.
 ## Next
 
 1. **The owner's first dry run** of intake on the personal workspace ([how](intake-module.md#the-first-dry-run)).
-2. The claim ([plan](../plans/claim.md)) and the real runner ([plan](../plans/runner.md)).
+2. The claim in the worker ([plan](../plans/claim.md)) and the real runner ([plan](../plans/runner.md)).
 
 ## Open decisions
 

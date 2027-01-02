@@ -45,9 +45,9 @@ A ticket is held by **the owner**, by **this job** or by **nobody**. Steward loo
 3. The key branch is this job's but has no pull request: the draft pull request is opened.
 4. Nobody holds the ticket: one empty commit on the default branch tip, the branch named the key pointing at it in one call, then the draft pull request.
 
-Nothing is stored between steps, so a rerun after a crash at any point finishes the work: it reads what is there and writes only the rest. It never forces and never changes a branch or pull request. Each call has a 15 s limit; 429, a 5xx and a rate-limit 403 are retried up to 4 tries with bounded waits; a timeout or network error fails at once.
+Nothing is stored between steps, so a rerun after a crash at any point finishes the work: it reads what is there and writes only the rest, never a second branch or pull request (a commit left unreferenced by an earlier try may stay unused). It never forces and never changes a branch or pull request. Each call has a 15 s limit; 429, a 5xx and a rate-limit 403 are retried up to 4 tries with bounded waits; a timeout or network error fails at once.
 
-A write GitHub refuses with 422 (the branch or pull request was made in between, or the name is blocked) makes the claim read the repository and decide again. The same write refused twice is a `setup` failure, so a later try cannot help. A 401, a plain 403 or a 404 is `setup` too; anything else that outlasts the retries is `infra`, which the job retries. Any doubt fails closed: nothing is taken, and a bad repository name or sha is a `setup` failure, sent nowhere. Every error carries a status and a short fixed text, never the token.
+A write GitHub refuses with 422 (the branch or pull request was made in between, or the name is blocked) makes the claim read the repository and decide again. The same write refused twice is a `setup` failure, so a later try cannot help. A 401, a plain 403 or a 404 is `setup` too; anything else that outlasts the retries is `infra`, which the job retries. Any doubt fails closed: nothing is taken, and a bad repository name or sha is a `setup` failure, sent nowhere. Every error carries a short fixed text, never the token: an answer from GitHub that was not a 2xx adds its status.
 
 The worker does not call it yet. Nothing calls `claimTicket` outside its tests.
 

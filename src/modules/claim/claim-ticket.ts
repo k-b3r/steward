@@ -108,8 +108,9 @@ async function act(ctx: Ctx, repo: ClaimRepo, view: RepoView, holder: Holder): P
  * ticket key, one empty commit on the default branch tip whose message ends with `steward-job: <job id>`,
  * and a draft pull request.
  *
- * Reads the repository every time, so a rerun after a crash at any point finishes the claim and never
- * writes twice: who holds the ticket (`holderOf`) decides what is still missing. Nothing is ever forced
+ * Reads the repository every time, so a rerun after a crash at any point finishes the claim without
+ * creating a second branch or pull request: who holds the ticket (`holderOf`) decides what is still
+ * missing; a commit an earlier try made and left unreferenced may be left unused. Nothing is ever forced
  * and an existing branch or pull request is never edited. A write GitHub answers 422 to makes the
  * state read again and the decision made again; the same write refused twice is a `setup` failure.
  *
