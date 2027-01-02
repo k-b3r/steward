@@ -159,6 +159,9 @@ describe('run', () => {
 
   const without = (flag: string) => agentArgs().filter((arg) => !arg.startsWith(flag))
   const withNetwork = (network: string) => agentArgs().map((arg) => (arg.startsWith('--network=') ? network : arg))
+  const inCommand = (flag: string, args = agentArgs()) => args.flatMap((arg) => (arg === 'img' ? [arg, flag] : [arg]))
+  const beforeImage = (tokens: string[], args = agentArgs()) =>
+    args.flatMap((arg) => (arg === 'img' ? [...tokens, arg] : [arg]))
 
   it.each([
     ['no network flag, which is the default network', without('--network')],
@@ -169,6 +172,15 @@ describe('run', () => {
     ['no label of this instance', without('--label=steward.instance')],
     ['no time limit', without('--timeout')],
     ['a command that is not run', ['create', ...agentArgs().slice(1)]],
+    ['a network flag only in the command', inCommand('--network=none', without('--network'))],
+    ['a run label only in the command', inCommand(`--label=steward.run=${RUN}`, without('--label=steward.run'))],
+    ['a time limit only in the command', inCommand('--timeout=60', without('--timeout'))],
+    ['a conflicting run label', ['run', `--label=steward.run=${OTHER_RUN}`, ...agentArgs().slice(1)]],
+    ['two time limits', ['run', '--timeout=999', ...agentArgs().slice(1)]],
+    ['a short label option', beforeImage(['-l', `steward.run=${OTHER_RUN}`])],
+    ['a space-form label option', beforeImage(['--label', `steward.run=${OTHER_RUN}`])],
+    ['a space-form time limit', beforeImage(['--timeout', '999'])],
+    ['a decoy option value', beforeImage(['--entrypoint', 'sleep'])],
   ])('starts nothing with %s', async (_what, args) => {
     const { containers, calls } = setup()
     await guard(containers)

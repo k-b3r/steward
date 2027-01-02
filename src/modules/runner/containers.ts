@@ -20,6 +20,29 @@ const EARLY_TIMEOUT_MS = 1_000
 const TIMEOUT_EXIT_CODE = 255
 /** Rounds of removal before it counts as failed. A guard is only removed after the containers that joined it. */
 const REMOVE_ROUNDS = 3
+/** Podman options a container may carry before its image, which take no value. */
+const BOOLEAN_RUN_OPTIONS = new Set(['--rm'])
+/** Podman options a container may carry before its image, in `--name=value` form. */
+const VALUE_RUN_OPTIONS = new Set([
+  '--pull',
+  '--name',
+  '--label',
+  '--userns',
+  '--network',
+  '--user',
+  '--cpus',
+  '--memory',
+  '--pids-limit',
+  '--timeout',
+  '--cap-drop',
+  '--security-opt',
+  '--http-proxy',
+  '--env-host',
+  '--volume',
+  '--workdir',
+  '--env',
+  '--entrypoint',
+])
 
 export type ContainerDeps = {
   podman: Podman
@@ -133,10 +156,22 @@ export function makeContainers(deps: ContainerDeps): Containers {
 
   /** Refuses a container a kill cannot find or that can reach the host's networks. Returns its time limit in seconds. */
   function checkRunArgs(runId: string, args: string[]): number {
-    const end = args.indexOf('--')
+    if (args[0] !== 'run') throw new Error('a container must be a `run` with the labels of this instance and run')
+    // Podman's own options end at the image, the first token that is not a flag: a container's command
+    // arguments must not stand in for an option, and every option must have a form this code knows.
+    const end = args.findIndex((arg, at) => at > 0 && !arg.startsWith('-'))
     const flags = end === -1 ? args : args.slice(0, end)
-    const labels = [`--label=${RUN_LABELS.instance}=${deps.instance}`, `--label=${RUN_LABELS.run}=${runId}`]
-    if (args[0] !== 'run' || !labels.every((label) => flags.includes(label))) {
+    for (const flag of flags.slice(1)) {
+      const option = /^(--[a-z][a-z0-9-]*)=/.exec(flag)?.[1]
+      if (!BOOLEAN_RUN_OPTIONS.has(flag) && (option === undefined || !VALUE_RUN_OPTIONS.has(option))) {
+        throw new Error('a container may only carry known podman options')
+      }
+    }
+    const onlyLabel = (key: string, value: string) => {
+      const given = flags.filter((flag) => flag.startsWith(`--label=${key}=`))
+      return given.length === 1 && given[0] === `--label=${key}=${value}`
+    }
+    if (!onlyLabel(RUN_LABELS.instance, deps.instance) || !onlyLabel(RUN_LABELS.run, runId)) {
       throw new Error('a container must be a `run` with the labels of this instance and run')
     }
     const networks = flags.filter((flag) => /^--net(work)?(=|$)/.test(flag))
@@ -144,7 +179,8 @@ export function makeContainers(deps: ContainerDeps): Containers {
     if (networks.length !== 1 || !(joined || networks[0] === '--network=none')) {
       throw new Error('a container needs no network, or the guard of its run with its rules loaded')
     }
-    const timeout = flags.map((flag) => /^--timeout=([1-9]\d*)$/.exec(flag)?.[1]).find(Boolean)
+    const limits = flags.filter((flag) => flag.startsWith('--timeout='))
+    const timeout = limits.length === 1 ? /^--timeout=([1-9]\d*)$/.exec(limits[0])?.[1] : undefined
     if (timeout === undefined) throw new Error('a container needs a time limit')
     return Number(timeout)
   }
