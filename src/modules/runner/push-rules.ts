@@ -22,15 +22,18 @@ function isProtected(path: string): boolean {
   return parts[0] === PROTECTED_ROOT || parts.includes(PROTECTED_ANYWHERE)
 }
 
+/** `paths`: every file a commit of the diff changes, `/`-separated from the repository root, both sides of a
+ * rename. `changed`: does the diff as a whole change any file? `patch`: the text of every commit. */
+export type Diff = { paths: readonly string[]; changed: boolean; patch: string }
+
 /**
- * The diff rules. `paths` are the files the diff changes (both sides of a rename, `/`-separated from the
- * repository root) and `patch` is its text. In this order it refuses: a login value in the patch or a path (so
- * no reported path holds one), no changed path, and a path under a root `.github/` or under any `node_modules/`
- * (any letter case, also a file or link of that name). Null when the diff is allowed.
+ * The diff rules. In this order it refuses: a login value in the patch or a path (so no reported path holds
+ * one); a path under a root `.github/` or under any `node_modules/` (any letter case, also a file or link of that
+ * name), even one a later commit removes; and a diff that changes nothing. Null when the diff is allowed.
  */
-export function refuseDiff(paths: readonly string[], patch: string, logins: readonly string[]): DiffRefusal | null {
+export function refuseDiff({ paths, changed, patch }: Diff, logins: readonly string[]): DiffRefusal | null {
   if (diffHoldsLogin([...paths, patch].join('\n'), logins)) return { code: 'login-in-diff' }
-  if (paths.length === 0) return { code: 'no-change' }
   const refused = paths.filter(isProtected)
-  return refused.length > 0 ? { code: 'protected-path', paths: refused.slice(0, MAX_REPORTED_PATHS) } : null
+  if (refused.length > 0) return { code: 'protected-path', paths: refused.slice(0, MAX_REPORTED_PATHS) }
+  return changed ? null : { code: 'no-change' }
 }

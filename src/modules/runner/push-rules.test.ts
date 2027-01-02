@@ -24,7 +24,8 @@ describe('diffHoldsLogin', () => {
 })
 
 describe('refuseDiff', () => {
-  const refuse = (paths: string[], patch = '', logins: string[] = [LOGIN]) => refuseDiff(paths, patch, logins)
+  const refuse = (paths: string[], patch = '', changed = paths.length > 0) =>
+    refuseDiff({ paths, changed, patch }, [LOGIN])
 
   it('refuseDiff allows ordinary files, also ones whose names only look protected', () => {
     const paths = ['src/app.ts', 'docs/.github/x.md', '.githubx/y', 'my_node_modules.md', 'node_modules.ts']
@@ -34,6 +35,11 @@ describe('refuseDiff', () => {
 
   it('refuseDiff refuses a diff that changes no file', () => {
     expect(refuse([])).toEqual({ code: 'no-change' })
+    expect(refuse(['a.ts'], '', false)).toEqual({ code: 'no-change' })
+  })
+
+  it('refuseDiff refuses a protected path a later commit removed, before it says nothing changed', () => {
+    expect(refuse(['.github/x.yml'], '', false)).toEqual({ code: 'protected-path', paths: ['.github/x.yml'] })
   })
 
   it.each([

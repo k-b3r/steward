@@ -244,7 +244,8 @@ export async function commitChanges(deps: HostGitDeps, copy: RunCopy, options: C
   return { ok: true, commit }
 }
 
-/** The diff rules (`refuseDiff`) on `base..head`: the files it changes and the patch of every commit in it. */
+/** The diff rules (`refuseDiff`) on `base..head`: the files and patch of every commit in it, and whether the net
+ * diff changes anything. */
 async function diffRefusal(
   deps: HostGitDeps,
   copy: Pick<RunCopy, 'folder' | 'gitDir' | 'base'>,
@@ -253,15 +254,13 @@ async function diffRefusal(
 ): Promise<HostGitError | null> {
   const common = { timeout: deps.localTimeoutMs ?? LOCAL_TIMEOUT_MS, signal: options.signal, maxBuffer: MAX_DIFF_BYTES }
   // A rename is listed as both its paths, and a `.gitmodules` file cannot hide a submodule change.
-  const names = await hostGit(
-    deps,
-    copy,
-    ['diff', '--name-only', '--no-renames', '--ignore-submodules=none', '-z', copy.base, head, '--'],
-    common,
-  )
-  if (!names.ok) return { code: 'git-failed', operation: 'diff', detail: names.detail }
-  // Every commit in the range, not just the net tree diff: a login added in one commit and removed in a later
-  // one is still pushed inside the earlier commit.
+  const listing = ['--name-only', '--no-renames', '--ignore-submodules=none', '-z']
+  const net = await hostGit(deps, copy, ['diff', ...listing, copy.base, head, '--'], common)
+  if (!net.ok) return { code: 'git-failed', operation: 'diff', detail: net.detail }
+  // Every commit in the range, not just the net tree diff: a login or a workflow added in one commit and removed
+  // in a later one is still pushed inside the earlier commit.
+  const names = await hostGit(deps, copy, ['log', '--format=', ...listing, `${copy.base}..${head}`], common)
+  if (!names.ok) return { code: 'git-failed', operation: 'log', detail: names.detail }
   const patch = await hostGit(
     deps,
     copy,
@@ -269,7 +268,8 @@ async function diffRefusal(
     common,
   )
   if (!patch.ok) return { code: 'git-failed', operation: 'log', detail: patch.detail }
-  return refuseDiff(names.stdout.split('\0').filter(Boolean), patch.stdout, options.logins)
+  const paths = [...new Set(names.stdout.split('\0').filter(Boolean))]
+  return refuseDiff({ paths, changed: net.stdout !== '', patch: patch.stdout }, options.logins)
 }
 
 /** Steps 3 and 4 of `pushBranch`: the tip carries this job's marker, and the range passes the diff rules. */

@@ -368,6 +368,20 @@ describe('checkDiff', () => {
     expect(tipOf(remote)).toBe(copy.base)
   })
 
+  it('checkDiff and pushBranch refuse a workflow one commit added and a later one removed', async () => {
+    const remote = makeRemote()
+    const copy = await freshCopy('diff-added-removed', remote)
+    write(copy, '.github/workflows/x.yml')
+    await commitWork(copy)
+    rmSync(join(copy.folder, '.github'), { recursive: true })
+    await commitWork(copy)
+    const refused = { ok: false, error: { code: 'protected-path', paths: ['.github/workflows/x.yml'] } }
+
+    await expect(checkDiff(deps, copy, { logins: [] })).resolves.toEqual(refused)
+    await expect(pushBranch(deps, copy, { jobId: JOB, logins: [] })).resolves.toEqual(refused)
+    expect(tipOf(remote)).toBe(copy.base)
+  })
+
   it('checkDiff refuses a file moved out of .github', async () => {
     const remote = makeRemote()
     const earlier = await freshCopy('diff-moved-earlier', remote)
