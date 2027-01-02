@@ -19,6 +19,7 @@ function job(state: JobState, attempt = 0, maxAttempts = 3): Job {
     attempt,
     maxAttempts,
     nextRunAt: null,
+    runId: null,
   }
 }
 

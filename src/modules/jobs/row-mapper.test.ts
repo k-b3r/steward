@@ -13,6 +13,7 @@ const ROW: JobRow = {
   attempt: 0,
   maxAttempts: 3,
   nextRunAt: null,
+  runId: null,
 }
 
 describe('toJob edge cases beyond the contract', () => {

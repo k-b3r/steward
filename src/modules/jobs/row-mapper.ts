@@ -25,7 +25,7 @@ export type JobRow = {
   attempt: number
   maxAttempts: number
   nextRunAt: Date | null
-  runId?: string | null
+  runId: string | null
 }
 
 /**

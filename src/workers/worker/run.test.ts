@@ -19,7 +19,14 @@ import {
 import type { TicketClaim } from './claim'
 
 const NOW = new Date('2026-11-21T09:00:00Z')
-const job = { id: 'job-1', state: 'running', attempt: 0, maxAttempts: 3, workItem: { ticketKey: 'TST-1' } } as Job
+const job = {
+  id: 'job-1',
+  state: 'running',
+  attempt: 0,
+  maxAttempts: 3,
+  runId: null,
+  workItem: { ticketKey: 'TST-1' },
+} as Job
 
 function deps(over: Partial<WorkerDeps> = {}) {
   const moves: Move[] = []
@@ -48,7 +55,7 @@ function deps(over: Partial<WorkerDeps> = {}) {
 
 const live = () => new AbortController().signal
 const never: Delay = () => new Promise(() => {})
-const REQUEUED: Move = { from: 'running', to: 'queued', attempt: 0, nextRunAt: null }
+const REQUEUED: Move = { from: 'running', to: 'queued', attempt: 0, nextRunAt: null, runId: null }
 
 /** Ends only once its signal aborts, and then reports success, which the worker must not record. */
 const untilAborted: AgentRunner = (_job, signal) =>
@@ -75,7 +82,7 @@ describe('runOnce', () => {
   it('runOnce moves a successful job to done', async () => {
     const { all, moves } = deps()
     await expect(runOnce(all, live())).resolves.toBe(true)
-    expect(moves).toEqual([{ to: 'done', attempt: 0, nextRunAt: null }])
+    expect(moves).toEqual([{ to: 'done', attempt: 0, nextRunAt: null, runId: null }])
   })
 
   it('runOnce requeues an infra failure and logs its reason', async () => {
@@ -148,7 +155,7 @@ describe('runOnce when the worker is stopping', () => {
 
     await runOnce(all, stop.signal)
 
-    expect(moves).toEqual([{ to: 'done', attempt: 0, nextRunAt: null }])
+    expect(moves).toEqual([{ to: 'done', attempt: 0, nextRunAt: null, runId: null }])
     expect(kill).not.toHaveBeenCalled()
   })
 
@@ -307,7 +314,7 @@ describe('runOnce when a person cancels the running job', () => {
 
     await expect(runOnce(all, live())).resolves.toBe(true)
 
-    expect(moves).toEqual([{ to: 'done', attempt: 0, nextRunAt: null }])
+    expect(moves).toEqual([{ to: 'done', attempt: 0, nextRunAt: null, runId: null }])
     expect(lines.join('\n')).toContain('cannot check for a cancel (connection lost), writing the result')
   })
 
@@ -379,7 +386,7 @@ describe('runOnce with the claim on', () => {
 
     await expect(runOnce(all, live())).resolves.toBe(true)
 
-    expect(moves).toEqual([{ from: 'running', to: 'cancelled', attempt: 0, nextRunAt: null }])
+    expect(moves).toEqual([{ from: 'running', to: 'cancelled', attempt: 0, nextRunAt: null, runId: null }])
     expect(calls).toEqual(['kill', 'release'])
     expect(lines).toContain('job TST-1 (job-1): cancelled, the owner holds the ticket (other-branch)')
   })

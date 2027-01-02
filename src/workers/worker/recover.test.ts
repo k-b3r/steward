@@ -7,7 +7,7 @@ const NOW = new Date('2026-11-21T09:00:00Z')
 const LEFT = { kind: 'infra', reason: 'the worker ended while the job was running' }
 const never: Delay = () => new Promise(() => {})
 const running = (id: string, ticketKey: string, attempt = 0) =>
-  ({ id, state: 'running', attempt, maxAttempts: 3, workItem: { ticketKey } }) as Job
+  ({ id, state: 'running', attempt, maxAttempts: 3, runId: null, workItem: { ticketKey } }) as Job
 const two = [running('a', 'TST-1'), running('b', 'TST-2')]
 const cancelled = (id: string, ticketKey: string) =>
   ({ id, state: 'cancelled', runId: `run-${id}`, workItem: { ticketKey } }) as Job
@@ -50,7 +50,14 @@ describe('recover', () => {
 
     expect(calls).toEqual(['kill a', 'move a', 'kill b', 'move b'])
     const retryAt = new Date(NOW.getTime() + 30_000)
-    expect(moves[0]).toEqual({ from: 'running', to: 'queued', attempt: 1, nextRunAt: retryAt, failure: LEFT })
+    expect(moves[0]).toEqual({
+      from: 'running',
+      to: 'queued',
+      attempt: 1,
+      nextRunAt: retryAt,
+      failure: LEFT,
+      runId: null,
+    })
   })
 
   it('recover names the run it ends in its move, so a move for another run is refused', async () => {
@@ -66,7 +73,7 @@ describe('recover', () => {
 
     await recover(all, live())
 
-    expect(moves).toEqual([{ from: 'running', to: 'failed', attempt: 3, nextRunAt: null, failure: LEFT }])
+    expect(moves).toEqual([{ from: 'running', to: 'failed', attempt: 3, nextRunAt: null, failure: LEFT, runId: null }])
   })
 
   it('recover leaves a job running when its kill fails, handles the others and then throws', async () => {

@@ -19,6 +19,7 @@ function job(attempt: number, maxAttempts: number): Job {
     attempt,
     maxAttempts,
     nextRunAt: null,
+    runId: null,
   }
 }
 

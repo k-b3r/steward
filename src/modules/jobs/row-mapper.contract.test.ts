@@ -14,6 +14,7 @@ const row: JobRow = {
   attempt: 2,
   maxAttempts: 5,
   nextRunAt: new Date('2026-01-01T00:00:00.000Z'),
+  runId: null,
 }
 
 describe('toJob', () => {
@@ -32,6 +33,7 @@ describe('toJob', () => {
       attempt: 2,
       maxAttempts: 5,
       nextRunAt: new Date('2026-01-01T00:00:00.000Z'),
+      runId: null,
     })
   })
 
