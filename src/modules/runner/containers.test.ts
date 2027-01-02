@@ -209,17 +209,17 @@ describe('run', () => {
     await expect(running).rejects.toThrow('podman ps failed')
   })
 
-  it('calls an exit at the time limit a time out, and an earlier one not', async () => {
+  it.each([
+    [60_000, true],
+    [59_000, true],
+    [58_999, false],
+  ])('calls an exit after %i ms of a 60 s limit a time out: %s', async (elapsed, timedOut) => {
     let time = 0
-    const { containers, fake } = setup(() => (time += 60_000))
+    const { containers, fake } = setup(() => (time += elapsed))
     await guard(containers)
     fake.answers.run = failed(255)
-    expect(await containers.run(REF, agentArgs())).toMatchObject({ exitCode: 255, timedOut: true })
 
-    const early = setup()
-    await guard(early.containers)
-    early.fake.answers.run = failed(255)
-    expect(await early.containers.run(REF, agentArgs())).toMatchObject({ timedOut: false })
+    expect(await containers.run(REF, agentArgs())).toMatchObject({ exitCode: 255, timedOut })
   })
 
   it('removes the run when the client outlives the time limit', async () => {
