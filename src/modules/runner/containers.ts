@@ -13,6 +13,11 @@ const CLIENT_GRACE_MS = 30_000
  * 2027-01-02 (podman 4.9.3): a `--timeout=3` container ended under 3 s after its client started.
  */
 const EARLY_TIMEOUT_MS = 1_000
+/**
+ * Podman's own `--timeout` ends the container with this ordinary exit code, not a signal (confirmed live
+ * 2027-01-02, podman 5.7.0).
+ */
+const TIMEOUT_EXIT_CODE = 255
 /** Rounds of removal before it counts as failed. A guard is only removed after the containers that joined it. */
 const REMOVE_ROUNDS = 3
 
@@ -185,9 +190,7 @@ export function makeContainers(deps: ContainerDeps): Containers {
           guarded.delete(run.runId)
           await remove(run.runId)
         }
-        // Podman's own --timeout ends the container with an ordinary exit code (255, confirmed live 2027-01-02,
-        // podman 5.7.0).
-        const overTime = result.code !== 0 && deps.now() - started >= seconds * 1000 - EARLY_TIMEOUT_MS
+        const overTime = result.code === TIMEOUT_EXIT_CODE && deps.now() - started >= seconds * 1000 - EARLY_TIMEOUT_MS
         const { code: exitCode, stdout, stderr } = result
         return { exitCode, stdout, stderr, timedOut: result.timedOut || (!aborted && overTime), aborted }
       }),

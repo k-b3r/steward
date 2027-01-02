@@ -210,16 +210,28 @@ describe('run', () => {
   })
 
   it.each([
-    [60_000, true],
-    [59_000, true],
-    [58_999, false],
-  ])('calls an exit after %i ms of a 60 s limit a time out: %s', async (elapsed, timedOut) => {
+    [255, 60_000, true],
+    [255, 59_000, true],
+    [255, 58_999, false],
+    [1, 59_000, false],
+    [137, 60_000, false],
+  ])('calls exit %i after %i ms of a 60 s limit a time out: %s', async (code, elapsed, timedOut) => {
     let time = 0
     const { containers, fake } = setup(() => (time += elapsed))
     await guard(containers)
-    fake.answers.run = failed(255)
+    fake.answers.run = failed(code)
 
-    expect(await containers.run(REF, agentArgs())).toMatchObject({ exitCode: 255, timedOut })
+    expect(await containers.run(REF, agentArgs())).toMatchObject({ exitCode: code, timedOut })
+  })
+
+  it('removes the run and calls no time out when the client fails to start', async () => {
+    let time = 0
+    const { containers, fake, ids } = setup(() => (time += 60_000))
+    await guard(containers)
+    fake.answers.run = failed(null)
+
+    expect(await containers.run(REF, agentArgs())).toMatchObject({ exitCode: null, timedOut: false, aborted: false })
+    expect(ids()).toEqual([])
   })
 
   it('removes the run when the client outlives the time limit', async () => {
