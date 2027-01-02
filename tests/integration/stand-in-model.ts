@@ -1,9 +1,8 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
-// Local stand-in for the model APIs Pi talks to: Anthropic Messages for the main agent and
-// OpenAI-compatible Chat Completions for OpenCode Go sub-agents. Loopback only, the two fake keys only, and
-// no outbound calls. Tests point Pi's models.json here, so no real model, login or env file is touched.
+// Stand-in for the model APIs Pi talks to (Anthropic Messages, OpenAI Chat Completions): loopback only, the
+// two fake keys only, no outbound calls. Tests point Pi's models.json here, so no real model or login is used.
 
 export const FAKE_ANTHROPIC_TOKEN = 'fake-anthropic-token-for-tests'
 export const FAKE_OPENCODE_KEY = 'fake-opencode-key-for-tests'

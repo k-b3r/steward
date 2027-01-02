@@ -68,7 +68,7 @@ A failure has a **kind** and a **reason**.
 
 ## Runner
 
-The **runner** does the work of one job and answers with success, or a failure kind and reason ([ADR 0010](../adr/0010-runner-reports-failure-kind.md)). It gets a signal that aborts when the worker stops or the job is cancelled, and comes with a way to kill what is left of a run. Today the module holds the agent container's arguments, the `.git` check and the host git step of the real one, and only a fake runner.
+The **runner** does the work of one job and answers with success, or a failure kind and reason ([ADR 0010](../adr/0010-runner-reports-failure-kind.md)). It gets a signal that aborts when the worker stops or the job is cancelled, and comes with a way to kill what is left of a run. Today the module holds the agent container's arguments, the `.git` check, the host git step, the rules that read Pi's headless events into an outcome, the DeepSeek sub-agent files and only a fake runner.
 
 ## Run
 

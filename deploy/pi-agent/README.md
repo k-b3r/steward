@@ -1,6 +1,6 @@
 # Pi run configuration
 
-What each run's fresh Pi home (`$HOME/.pi/agent`, mounted at `/home/pi`) is built from ([runner plan](../../docs/plans/runner.md), test a). `run-job.ts` (step 8) will copy `settings.json` and `agents/` in, never a host `~/.pi/agent`.
+What each run's fresh Pi config folder is built from ([runner plan](../../docs/plans/runner.md), test a). `container-args.ts` mounts `homeDir` at `/home/pi` with `HOME=/home/pi`, so Pi reads `$HOME/.pi/agent` as `/home/pi/.pi/agent`. `run-job.ts` (step 8) will copy `settings.json` and `agents/` from `deploy/pi-agent/` into `homeDir/.pi/agent/`, never a host `~/.pi/agent`.
 
 The sub-agent extension is Pi 1.12.0's own `examples/extensions/subagent`, copied to `/opt/pi/subagent` by `deploy/pi-image/Containerfile`; the run passes `-e /opt/pi/subagent/index.ts`. Each child is its own `pi --mode json -p --no-session` process. This replaces `pi-herdr-subagents`, which outside Herdr gives only a setup hint.
 

@@ -1,5 +1,4 @@
-// Turns Pi's headless run into what steward does next (docs/plans/runner.md, Failure and resume). Pure: no
-// I/O, clock or environment. Error text is the evidence; unknown text is `infra` (a later try may work).
+// Turns Pi's headless run into what steward does next (docs/plans/runner.md): pure, no I/O, clock or env.
 import type { FailureRecord } from '../jobs'
 
 /** Why the worker pauses and takes no job for a while. Queue the job again without using an attempt. */

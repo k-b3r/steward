@@ -23,7 +23,7 @@ src/
   platform/       shared plumbing with no business rules (db.ts, delay.ts, flush.ts, gh-token.ts)
   workers/        entry points that wire things together (worker/, which also runs intake; job/, the commands)
 drizzle/          generated database migrations
-tests/integration tests with a real database or a real container
+tests/integration tests with a real database, a real container, or real Pi against a stand-in model server
 docs/
   book/           this book
   adr/            decision records
