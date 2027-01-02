@@ -81,8 +81,8 @@ hold secrets). If a comment with the marker exists, do not add another.
 The comment is posted before the job is moved. If it cannot be posted, log it
 and move the job anyway. An automatic retry adds no comment. The post is not
 sent again after a 5xx, which may follow a comment GitHub took. Nothing is
-written once the ticket has become the owner's, and recovery at start posts no
-comment (see Open questions).
+written once the ticket has become the owner's. A job that startup recovery
+fails also gets the comment, before the job is moved.
 
 ## Crashes and reruns
 
@@ -193,7 +193,7 @@ check lands.
    existing `claim` dependency to `take` in its own commit, separate from the
    behavior change. Tests: off means no call; owner means cancel with no run;
    error means retry.
-5. Failure comment, including the rerun case.
+5. Failure comment, including the rerun case and a comment that cannot be posted.
 6. One live run on the scratch repo with a `TST-` key: claim, rerun, owner
    branch, forced failure. Record the date. Then clean up.
 
@@ -220,4 +220,3 @@ owner's.
 - There is no manual retry command yet. Where does it come from?
 - A GitHub outage longer than the four tries fails the job. Acceptable?
 - Which author name and email should the claim commit use?
-- Should a startup cleanup that fails a job also post the comment?

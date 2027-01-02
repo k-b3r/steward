@@ -449,7 +449,7 @@ describe('runOnce when a person cancels the running job', () => {
 
     await runOnce(all, live())
 
-    expect(CANCEL_CHECK_MS).toBeLessThanOrEqual(5_000)
+    expect(CANCEL_CHECK_MS).toBe(2_000)
     expect(checks).toBe(3)
     expect(waits.slice(0, 3)).toEqual([CANCEL_CHECK_MS, CANCEL_CHECK_MS, CANCEL_CHECK_MS])
   })

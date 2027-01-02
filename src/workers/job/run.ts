@@ -138,3 +138,19 @@ async function change(deps: JobDeps, action: 'cancel' | 'retry', target: string)
 export function runCommand(deps: JobDeps, command: JobCommand): Promise<0 | 1> {
   return command.name === 'list' ? list(deps) : change(deps, command.name, command.target)
 }
+
+/**
+ * Runs `command` against `deps`, then closes the database even when the command throws, keeping the
+ * command's exit code.
+ */
+export async function runCommandWithClose(
+  deps: JobDeps,
+  command: JobCommand,
+  close: () => Promise<void>,
+): Promise<0 | 1> {
+  try {
+    return await runCommand(deps, command)
+  } finally {
+    await close()
+  }
+}

@@ -62,7 +62,7 @@ There is no random spread, because there is one machine and one instance.
 
 ## Who decides, who writes
 
-`moveJob` decides nothing about retries. The caller (the worker) builds a `Move` with `successMove` or `failureMove` and passes it in. `moveJob` then runs `checkMove`, and writes only if the move passes ([ADR 0005](../adr/0005-caller-decides-the-retry.md)).
+`moveJob` decides nothing about retries. The caller (the worker) builds a `Move` with `successMove` or `failureMove` and passes it in. `moveJob` then runs `checkMove`, and writes only if the move passes ([ADR 0005](../adr/0005-caller-decides-the-retry.md)). `updateJob` instead takes a `decide` function, which the caller uses to pick the move from the job as it is while its row is locked; returning `null` writes nothing.
 
 A `Move` has the new state, the new `attempt`, the new `nextRunAt`, and a failure when there is one. It can also name the state it expects (`from`): the move is then refused if the job is in any other state ([ADR 0016](../adr/0016-stop-and-recover.md)). And it can name the run it was made for (`runId`): the move is then refused if the job is on another run.
 

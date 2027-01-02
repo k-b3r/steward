@@ -71,7 +71,7 @@ When a claimed job is about to move to `failed`, the worker first adds one comme
 - A comment with the marker is looked for first, so a rerun adds no second one.
 - Nothing is written if the ticket has become yours: for example you pushed to the branch, marked the pull request ready or closed it.
 - If the comment cannot be posted, the worker logs why and moves the job anyway.
-- A job that the worker fails while recovering at start gets no comment (an [open question](../plans/claim.md#open-questions)).
+- A job that startup recovery fails gets the comment too, before the job is marked `failed`.
 
 ### Settings
 

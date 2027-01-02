@@ -1,6 +1,6 @@
 import { findJobsByTicketKey, getJob, listJobs, updateJob } from '../../modules/jobs'
 import { createDb } from '../../platform/db'
-import { parseCommand, runCommand, USAGE } from './run'
+import { parseCommand, runCommandWithClose, USAGE } from './run'
 
 /** A command gives up on a database that does not answer after this long. */
 const DB_TIMEOUT_MS = 10_000
@@ -18,7 +18,7 @@ if (!command) {
   process.exitCode = 1
 } else {
   const { db, close } = createDb(url, { timeoutMs: DB_TIMEOUT_MS })
-  process.exitCode = await runCommand(
+  process.exitCode = await runCommandWithClose(
     {
       list: () => listJobs(db),
       findByTicketKey: (ticketKey) => findJobsByTicketKey(db, ticketKey),
@@ -28,6 +28,6 @@ if (!command) {
       printError,
     },
     command,
+    close,
   )
-  await close()
 }
