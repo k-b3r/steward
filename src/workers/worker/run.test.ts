@@ -20,6 +20,7 @@ import {
   type WorkerDeps,
 } from './run'
 import type { TicketClaim } from './claim'
+import { KILL_TIMEOUT_MS } from './recover'
 
 const NOW = new Date('2026-11-21T09:00:00Z')
 const job = {
@@ -47,9 +48,11 @@ function deps(over: Partial<WorkerDeps> = {}) {
     },
     claim: null,
     runner: fakeRunner(),
+    removeLeftovers: () => Promise.resolve(),
+    holdJobs: () => {},
     now: () => NOW,
     // The check for a cancel never comes due unless a test asks for it; every other wait ends at once.
-    delay: (ms) => (ms === CANCEL_CHECK_MS ? never(ms) : Promise.resolve()),
+    delay: (ms) => (guards(ms) ? never(ms) : Promise.resolve()),
     log: (line) => lines.push(line),
     ...over,
   }
@@ -58,6 +61,8 @@ function deps(over: Partial<WorkerDeps> = {}) {
 
 const live = () => new AbortController().signal
 const never: Delay = () => new Promise(() => {})
+/** The waits that only guard a run (the cancel check, the time limit of its last kill): never due here. */
+const guards = (ms: number) => ms === CANCEL_CHECK_MS || ms === KILL_TIMEOUT_MS
 const REQUEUED: Move = { from: 'running', to: 'queued', attempt: 0, nextRunAt: null, runId: null }
 
 /** Ends only once its signal aborts, and then reports success, which the worker must not record. */
@@ -93,7 +98,7 @@ describe('runOnce', () => {
     let calls = 0
     const { all, moves, lines } = deps({
       delay: (ms) => {
-        if (ms === CANCEL_CHECK_MS) return never(ms)
+        if (guards(ms)) return never(ms)
         waits.push(ms)
         return Promise.resolve()
       },
@@ -116,7 +121,7 @@ describe('runOnce', () => {
     const secret = 'TST-42 hidden ticket text'
     let calls = 0
     const { all, moves, lines } = deps({
-      delay: (ms) => (ms === CANCEL_CHECK_MS ? never(ms) : Promise.resolve()),
+      delay: (ms) => (guards(ms) ? never(ms) : Promise.resolve()),
       move: (_id, move) => {
         if (++calls === 1) {
           return Promise.reject(
@@ -145,7 +150,7 @@ describe('runOnce', () => {
     const { all } = deps({
       move,
       delay: (ms) => {
-        if (ms === CANCEL_CHECK_MS) return never(ms)
+        if (guards(ms)) return never(ms)
         waits.push(ms)
         return Promise.resolve()
       },
@@ -162,7 +167,7 @@ describe('runOnce', () => {
     const move = vi.fn(() => Promise.reject(new Error('connection lost')))
     const { all } = deps({
       move,
-      delay: (ms) => (ms === CANCEL_CHECK_MS ? never(ms) : Promise.resolve()),
+      delay: (ms) => (guards(ms) ? never(ms) : Promise.resolve()),
       // The check after the run is still current; the one after the failed write is not.
       isCurrentRun: () => Promise.resolve(++checks === 1),
     })
@@ -178,7 +183,7 @@ describe('runOnce', () => {
     const move = vi.fn(() => Promise.reject(new Error('connection lost')))
     const { all } = deps({
       move,
-      delay: (ms) => (ms === CANCEL_CHECK_MS ? never(ms) : Promise.resolve()),
+      delay: (ms) => (guards(ms) ? never(ms) : Promise.resolve()),
       isCurrentRun: () => Promise.resolve(++checks < 3),
     })
 
@@ -194,7 +199,7 @@ describe('runOnce', () => {
     const { all } = deps({
       move,
       delay: (ms) => {
-        if (ms === CANCEL_CHECK_MS) return never(ms)
+        if (guards(ms)) return never(ms)
         held = false
         waits.push(ms)
         return Promise.resolve()
@@ -218,7 +223,7 @@ describe('runOnce', () => {
     const { all } = deps({
       move,
       delay: (ms) => {
-        if (ms === CANCEL_CHECK_MS) return never(ms)
+        if (guards(ms)) return never(ms)
         waits.push(ms)
         return Promise.resolve()
       },
@@ -237,7 +242,7 @@ describe('runOnce', () => {
     const { all } = deps({
       move,
       delay: (ms) => {
-        if (ms === CANCEL_CHECK_MS) return never(ms)
+        if (guards(ms)) return never(ms)
         waits.push(ms)
         stop.abort()
         return Promise.resolve()
@@ -254,7 +259,7 @@ describe('runOnce', () => {
     let checks = 0
     let writes = 0
     const { all, moves } = deps({
-      delay: (ms) => (ms === CANCEL_CHECK_MS ? never(ms) : Promise.resolve()),
+      delay: (ms) => (guards(ms) ? never(ms) : Promise.resolve()),
       isCurrentRun: () => (++checks === 1 ? Promise.resolve(true) : Promise.reject(new Error('connection lost'))),
       move: (_id, move) => {
         if (++writes === 1) return Promise.reject(new Error('connection lost'))
@@ -338,7 +343,7 @@ describe('runOnce when the worker is stopping', () => {
       move,
       isCurrentRun,
       delay: (ms) => {
-        if (ms === CANCEL_CHECK_MS) return never(ms)
+        if (guards(ms)) return never(ms)
         waits.push(ms)
         return Promise.resolve()
       },
@@ -367,7 +372,8 @@ describe('runOnce when the worker is stopping', () => {
     await runOnce(all, stop.signal)
 
     expect(moves).toEqual([{ to: 'done', attempt: 0, nextRunAt: null, runId: null }])
-    expect(kill).not.toHaveBeenCalled()
+    // Only the kill of the finished run: the stop killed nothing.
+    expect(kill).toHaveBeenCalledOnce()
   })
 
   it('a runner that ignores the stop is killed after ABORT_GRACE_MS and its job stays running', async () => {
@@ -550,6 +556,8 @@ describe('runOnce with the claim on', () => {
   const claims = (ticket: TicketClaim['ticket'], noteFailure = () => Promise.resolve()): TicketClaim => ({
     ticket,
     noteFailure,
+    noteSubagent: () => Promise.resolve(),
+    holds: () => Promise.resolve(true),
   })
   /** The check for a cancel and the grace end at once; every other wait never does. */
   const due: Delay = (ms) => (ms === CANCEL_CHECK_MS || ms === CANCEL_GRACE_MS ? Promise.resolve() : never(ms))
@@ -588,7 +596,7 @@ describe('runOnce with the claim on', () => {
     await runOnce(all, live())
 
     expect(claimed).toEqual([job])
-    expect(calls).toEqual(['claim', 'run'])
+    expect(calls).toEqual(['claim', 'run', 'kill'])
     expect(moves).toMatchObject([{ to: 'done' }])
   })
 
@@ -694,6 +702,11 @@ describe('runOnce when a claimed job fails', () => {
           calls.push(`comment ${running.id}`)
           return noteFailure(running, signal)
         },
+        noteSubagent: (running) => {
+          calls.push(`sub-agent note ${running.id}`)
+          return Promise.resolve()
+        },
+        holds: () => Promise.resolve(true),
       },
       move: (_id, move) => {
         calls.push(`move ${move.to}`)
@@ -765,12 +778,121 @@ describe('runOnce when a claimed job fails', () => {
 
   it('writeOnlyWhileLocked leaves no comment once the lock is lost', async () => {
     const noteFailure = vi.fn(() => Promise.resolve())
-    const { all } = noting({}, noteFailure)
+    const { all, calls } = noting({}, noteFailure)
 
     const claim = writeOnlyWhileLocked(all, () => false).claim
     await expect(claim?.noteFailure(job, live())).rejects.toThrow(/lock is lost/)
+    await expect(claim?.noteSubagent(job, live())).rejects.toThrow(/lock is lost/)
+    await expect(claim?.holds(job, live())).rejects.toThrow(/lock is lost/)
 
     expect(noteFailure).not.toHaveBeenCalled()
+    expect(calls).toEqual([])
+  })
+
+  it.each<[string, AgentRunner, string[]]>([
+    ['kept work', fakeRunner(() => ({ ok: true, subagentFailed: true })), ['sub-agent note job-1', 'move done']],
+    [
+      'work with failed checks',
+      fakeRunner(() => ({ ok: false, failure: { kind: 'agent', reason: 'checks failed' }, subagentFailed: true })),
+      ['sub-agent note job-1', 'comment job-1', 'move failed'],
+    ],
+  ])('runOnce notes a failed sub-agent on %s before it moves the job', async (_name, runner, expected) => {
+    const { all, calls } = noting({ runner })
+
+    await runOnce(all, live())
+
+    expect(calls).toEqual(expected)
+  })
+})
+
+describe('runOnce when a run ends', () => {
+  const order = (over: Partial<WorkerDeps> = {}) => {
+    const calls: string[] = []
+    const made = deps({
+      kill: () => {
+        calls.push('kill')
+        return Promise.resolve()
+      },
+      move: (_id, move) => {
+        calls.push(`move ${move.to}`)
+        made.moves.push(move)
+        return Promise.resolve(job)
+      },
+      holdJobs: (reason) => calls.push(`hold ${reason}`),
+      ...over,
+    })
+    return { ...made, calls }
+  }
+
+  it('runOnce kills what is left of the run before it moves the job', async () => {
+    const { all, calls } = order()
+
+    await runOnce(all, live())
+
+    expect(calls).toEqual(['kill', 'move done'])
+  })
+
+  it('runOnce leaves the job running, for recovery, when that kill is not confirmed', async () => {
+    const { all, calls, lines } = order({ kill: () => Promise.reject(new Error('podman ps failed')) })
+
+    await expect(runOnce(all, live())).resolves.toBe(true)
+
+    expect(calls).toEqual([])
+    expect(lines).toContain('job TST-1 (job-1): kill failed (podman ps failed), left running for recovery')
+  })
+
+  it('a requeue result queues the job again without using an attempt and holds job taking', async () => {
+    const { all, calls, moves, lines } = order({ runner: fakeRunner(() => ({ ok: false, requeue: 'login' })) })
+
+    await runOnce(all, live())
+
+    expect(calls).toEqual(['hold login', 'kill', 'move queued'])
+    expect(moves).toEqual([REQUEUED])
+    expect(lines).toContain('job TST-1 (job-1): queued again (login), no attempt used')
+  })
+
+  it('a kept run that hit a limit moves the job by its result and holds job taking', async () => {
+    const { all, calls } = order({ runner: fakeRunner(() => ({ ok: true, pause: 'usage-limit' })) })
+
+    await runOnce(all, live())
+
+    expect(calls).toEqual(['hold usage-limit', 'kill', 'move done'])
+  })
+
+  it('a requeue of a job that a person cancelled meanwhile writes nothing', async () => {
+    const { all, moves } = order({
+      runner: fakeRunner(() => ({ ok: false, requeue: 'login' })),
+      isCurrentRun: () => Promise.resolve(false),
+    })
+
+    await runOnce(all, live())
+
+    expect(moves).toEqual([])
+  })
+
+  it('runWorker removes what an earlier worker left before it recovers or takes a job, trying until it can', async () => {
+    const stop = new AbortController()
+    const calls: string[] = []
+    let tries = 0
+    const { all } = order({
+      removeLeftovers: () => {
+        calls.push('remove')
+        return ++tries < 2 ? Promise.reject(new Error('podman ps failed')) : Promise.resolve()
+      },
+      listRunning: () => {
+        calls.push('recover')
+        return Promise.resolve([])
+      },
+      take: () => {
+        calls.push('take')
+        stop.abort()
+        return Promise.resolve(null)
+      },
+    })
+
+    await runWorker(all, stop.signal)
+
+    expect(calls).toEqual(['remove', 'remove', 'recover', 'take'])
   })
 })
 
@@ -792,7 +914,7 @@ describe('runWorker', () => {
 
   it('runWorker takes the next job without waiting after a finished one', async () => {
     const stop = new AbortController()
-    const delay = vi.fn<Delay>((ms) => (ms === CANCEL_CHECK_MS ? never(ms) : Promise.resolve()))
+    const delay = vi.fn<Delay>((ms) => (guards(ms) ? never(ms) : Promise.resolve()))
     let takes = 0
     const { all } = deps({
       take: () => {
@@ -804,7 +926,7 @@ describe('runWorker', () => {
     await runWorker(all, stop.signal)
     expect(takes).toBe(2)
     // The only waits are the checks for a cancel: nothing pauses between the two jobs.
-    expect(delay.mock.calls.filter(([ms]) => ms !== CANCEL_CHECK_MS)).toEqual([])
+    expect(delay.mock.calls.filter(([ms]) => !guards(ms))).toEqual([])
   })
 
   it('runWorker takes nothing until recovery has succeeded, retrying after IDLE_MS', async () => {

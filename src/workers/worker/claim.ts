@@ -1,7 +1,9 @@
 import {
   ClaimError,
+  claimHolds,
   claimTicket,
   noteFailure,
+  noteSubagentFailure,
   parseClaimSettings,
   type ClaimDeps,
   type ClaimResult,
@@ -27,6 +29,10 @@ export type TicketClaim = {
   ticket: (job: Job, signal: AbortSignal) => Promise<ClaimResult>
   /** Says once on the ticket's pull request that the job's run failed (`noteFailure`). */
   noteFailure: (job: Job, signal: AbortSignal) => Promise<void>
+  /** Says once on the ticket's pull request that a sub-agent failed (`noteSubagentFailure`). */
+  noteSubagent: (job: Job, signal: AbortSignal) => Promise<void>
+  /** True while the ticket is still the job's, with its open draft pull request (`claimHolds`). */
+  holds: (job: Job, signal: AbortSignal) => Promise<boolean>
 }
 
 /**
@@ -67,5 +73,7 @@ export function ticketClaim(wiring: ClaimWiring, settings: ClaimSettings): Ticke
   return {
     ticket: async (job, signal) => claimTicket(await claimDeps(wiring, settings, signal), job),
     noteFailure: async (job, signal) => noteFailure(await claimDeps(wiring, settings, signal), job),
+    noteSubagent: async (job, signal) => noteSubagentFailure(await claimDeps(wiring, settings, signal), job),
+    holds: async (job, signal) => claimHolds(await claimDeps(wiring, settings, signal), job),
   }
 }

@@ -251,6 +251,8 @@ describe('runWorkerAndIntake', () => {
       move: () => Promise.resolve(job),
       claim: null,
       runner: longJob,
+      removeLeftovers: () => Promise.resolve(),
+      holdJobs: () => {},
       now: () => new Date('2026-11-21T09:00:00Z'),
       delay: () => new Promise(() => {}),
       log: () => {},

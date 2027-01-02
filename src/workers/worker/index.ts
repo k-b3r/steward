@@ -16,6 +16,7 @@ import { flushed } from '../../platform/flush'
 import { readGhToken } from '../../platform/gh-token'
 import { loadClaim, ticketClaim } from './claim'
 import { loadIntake, runWorkerAndIntake } from './intake'
+import { jobPause } from './pause'
 import { waitForLock, writeOnlyWhileLocked } from './run'
 
 /** The advisory lock that makes this the only worker on its database (the ASCII bytes of "stew"). */
@@ -74,10 +75,11 @@ if (waited.status === 'fatal') {
   started = true
   log(`worker started (fake runner${fakeRunSeconds ? `, ${fakeRunSeconds} s a run` : ''})`)
   const holdsLock = () => !lock.lost.aborted
+  const pause = jobPause(() => new Date(), log)
   await runWorkerAndIntake(
     writeOnlyWhileLocked(
       {
-        take: (now) => claimNextJob(db, now),
+        take: pause.take((now) => claimNextJob(db, now)),
         isCurrentRun: (job) => isRunCurrent(db, job),
         listRunning: () => listRunningJobs(db),
         listLeftRuns: () => listLeftoverRuns(db),
@@ -86,6 +88,8 @@ if (waited.status === 'fatal') {
         claim: claim.settings && ticketClaim({ readToken: readGhToken, fetch, delay, log }, claim.settings),
         runner: slowRunner(fakeRunner(), fakeRunSeconds * 1_000, delay),
         kill: fakeKiller,
+        removeLeftovers: () => Promise.resolve(),
+        holdJobs: pause.hold,
         now: () => new Date(),
         delay,
         log,

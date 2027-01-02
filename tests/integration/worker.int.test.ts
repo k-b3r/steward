@@ -53,6 +53,8 @@ const depsAt = (now: Date, runner: AgentRunner): WorkerDeps => ({
   move: (id, move, at) => moveJob(db, id, move, at),
   claim: null,
   runner,
+  removeLeftovers: () => Promise.resolve(),
+  holdJobs: () => {},
   now: () => now,
   delay: () => Promise.resolve(),
   log: () => {},
@@ -82,12 +84,29 @@ describe('worker against a real database', () => {
     const claim = {
       ticket: () => Promise.resolve({ kind: 'owner' as const, reason: 'other-branch' as const }),
       noteFailure: () => Promise.resolve(),
+      noteSubagent: () => Promise.resolve(),
+      holds: () => Promise.resolve(false),
     }
 
     await runOnce({ ...depsAt(NOW, fakeRunner()), claim }, live())
 
     expect(await getJob(db, job.id)).toMatchObject({ state: 'cancelled', attempt: 0, runId: null })
     expect(await claimNextJob(db, NOW)).toBeNull()
+  })
+
+  it('a run that no job caused to end queues the job again, with no attempt used and no failure', async () => {
+    const job = await newJob('TST-9')
+
+    await runOnce(
+      depsAt(
+        NOW,
+        fakeRunner(() => ({ ok: false, requeue: 'usage-limit' })),
+      ),
+      live(),
+    )
+
+    expect(await getJob(db, job.id)).toMatchObject({ state: 'queued', attempt: 0, nextRunAt: null, runId: null })
+    expect((await claimNextJob(db, NOW))?.id).toBe(job.id)
   })
 
   it('a stopped run goes back to queued with no failure and no attempt used, due at once', async () => {

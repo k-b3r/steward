@@ -15,6 +15,9 @@ The real runner that runs containers around host git is not built yet.
   `fetchLogins` with `AgentLogins`, `LoginDeps` and `LoginResult`.
 - `AgentRunner` gets an `AbortSignal`. When it aborts, the runner stops the agent and settles.
 - A job carries the id of its run (`job.runId`). A runner labels what it starts with it.
+- A `RunResult` is the run's outcome (`ok`, or a `failure` record) with notes (`subagentFailed`, `pause`), or
+  `requeue`: a login, usage limit or missing image that no job caused, so the worker queues the job again without
+  using an attempt and takes no job for an hour.
 - `AgentKiller` kills what is left of the run `job.runId` names, and no other. `fakeKiller` has nothing to kill.
 - `container-args.ts` (pure) builds the `podman run` arguments of one run's agent container: joins the guard's network and user namespace, copy writable, git dir read-only, HOME outside the copy, the two logins by name only and no host variable or proxy, limits and the time left, labels for instance, job and run, and the Pi command with the prompt after `--`.
 - `guardRunArgs` (same file) builds the arguments of a run's network guard: a detached container that only sleeps,

@@ -175,6 +175,18 @@ describe('ticketClaim', () => {
     expect(fake.sent.at(-1)).toBe('POST /repos/example/repo/issues/7/comments')
   })
 
+  it('ticketClaim asks whether the ticket is still the job and leaves the sub-agent note, both on GitHub', async () => {
+    const fake = github()
+    const { all } = wiring({ fetch: fake.fetch })
+    const claim = ticketClaim(all, SETTINGS)
+
+    await expect(claim.holds(job, live())).resolves.toBe(false)
+    await claim.noteSubagent(job, live())
+
+    expect(fake.sent.filter((route) => route.startsWith('POST'))).toEqual([])
+    expect(fake.sent).toContain('GET /repos/example/repo/pulls')
+  })
+
   it('ticketClaim ends a retry wait with its signal', async () => {
     const stop = new AbortController()
     const delay = vi.fn<Delay>(() => {
