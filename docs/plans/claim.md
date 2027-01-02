@@ -1,6 +1,6 @@
 # Plan: claim a ticket with a draft pull request
 
-Status: 2027-01-02. Steps 1 and 2 are built; the GitHub calls of step 3 are, and `claimTicket` is next. Decision: [ADR 0020](../adr/0020-claim-with-a-draft-pr.md).
+Status: 2027-01-02. Steps 1 to 3 are built. Decision: [ADR 0020](../adr/0020-claim-with-a-draft-pr.md).
 
 ## What it does
 

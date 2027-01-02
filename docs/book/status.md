@@ -10,9 +10,9 @@ Last updated: 2027-01-02.
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
 | Repository set up with shared lint, dependency and CI rules                                                                                                                                                           | Done                       |
 | `jobs` module: create, read, list, move and claim jobs, lookup by ticket key, known-ticket lookup, open-job count, retry decisions                                                                                    | Done                       |
-| `claim` module: the ticket key match, the GitHub reads and write calls, who holds a ticket and the text for GitHub (`claimTicket` is next)                                                                            | Done                       |
+| `claim` module: the ticket key match, the GitHub read and write calls, who holds a ticket, the text for GitHub and `claimTicket` (the claim itself; the worker does not call it yet)                                  | Done                       |
 | Database tables and four migrations                                                                                                                                                                                   | Done                       |
-| 659 unit tests and 94 integration tests                                                                                                                                                                               | Passing                    |
+| 713 unit tests and 94 integration tests                                                                                                                                                                               | Passing                    |
 | 21 decision records                                                                                                                                                                                                   | Written                    |
 | Rules for the folder an agent edited, with a container test ([ADR 0015](../adr/0015-untrusted-agent-folder.md))                                                                                                       | Check in the runner module |
 | Agent container arguments and the Pi image (runner plan step 2)                                                                                                                                                       | Built; image built by hand |
@@ -31,7 +31,7 @@ Last updated: 2027-01-02.
 
 | Part                | What it will do                                                      |
 | ------------------- | -------------------------------------------------------------------- |
-| Claim               | Mark a ticket taken with a draft PR ([plan](../plans/claim.md)).     |
+| Claim in the worker | Call `claimTicket` after taking a job ([plan](../plans/claim.md)).   |
 | Linear writes       | Write back to Linear. See the gaps below.                            |
 | Failure classifier  | Turn an error into `infra`, `agent` or `setup`.                      |
 | Real agent runner   | A fresh clone and sandboxed containers ([plan](../plans/runner.md)). |
@@ -54,7 +54,7 @@ Last updated: 2027-01-02.
 ## Next
 
 1. **The owner's first dry run** of intake on the personal workspace ([how](intake-module.md#the-first-dry-run)).
-2. The claim ([plan](../plans/claim.md)) and the real runner ([plan](../plans/runner.md)).
+2. The claim in the worker ([plan](../plans/claim.md)) and the real runner ([plan](../plans/runner.md)).
 
 ## Open decisions
 
