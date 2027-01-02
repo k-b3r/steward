@@ -119,6 +119,41 @@ describe('worker against a real database', () => {
     expect(await getJob(db, first.id)).toMatchObject({ state: 'running', runId: second.runId })
   })
 
+  it('runOnce retries a result write that fails once and records the result', async () => {
+    const job = await newJob('TST-9')
+    let failures = 1
+    const base = depsAt(NOW, fakeRunner())
+    const deps = {
+      ...base,
+      move: (id: string, move: Parameters<typeof moveJob>[2], at: Date) =>
+        failures-- > 0 ? Promise.reject(new Error('connection lost')) : moveJob(db, id, move, at),
+    }
+
+    await expect(runOnce(deps, live())).resolves.toBe(true)
+
+    expect(await getJob(db, job.id)).toMatchObject({ state: 'done' })
+  })
+
+  it('a result write does not land after a cancel arrived during a failed write', async () => {
+    const job = await newJob('TST-10')
+    const base = depsAt(NOW, fakeRunner())
+    let calls = 0
+    const deps = {
+      ...base,
+      move: async (id: string, move: Parameters<typeof moveJob>[2], at: Date) => {
+        if (++calls > 1) return moveJob(db, id, move, at)
+        const running = (await getJob(db, id))!
+        await moveJob(db, id, { to: 'cancelled', attempt: running.attempt, nextRunAt: null }, at)
+        throw new Error('connection lost')
+      },
+    }
+
+    await expect(runOnce(deps, live())).rejects.toThrow('connection lost')
+
+    expect(calls).toBe(1)
+    expect(await getJob(db, job.id)).toMatchObject({ state: 'cancelled' })
+  })
+
   it('a job cancelled during its run stays cancelled when the worker then stops', async () => {
     const job = await newJob('TST-6')
     const stop = new AbortController()

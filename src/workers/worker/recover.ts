@@ -22,6 +22,37 @@ export type RecoveryDeps = {
 export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 export const labelOf = (job: Job) => `job ${job.workItem.ticketKey} (${job.id})`
 
+const URL_PATTERN = /\b[a-z][a-z0-9+.-]*:\/\/\S+/gi
+const ERROR_CODE = /^[A-Z0-9_]+$/
+const FAILED_QUERY = /^Failed query:/
+
+/** True for Drizzle's query error, whose message holds the query and its parameters. */
+function isQueryError(error: Error): boolean {
+  return FAILED_QUERY.test(error.message) || ('query' in error && 'params' in error)
+}
+
+function errorCode(error: unknown): string | undefined {
+  for (let cause: unknown = error; cause instanceof Error; cause = cause.cause) {
+    if ('code' in cause && typeof cause.code === 'string' && ERROR_CODE.test(cause.code)) return cause.code
+  }
+  return undefined
+}
+
+/**
+ * Error text for a log line or a thrown report. A failed query hides its message and shows only
+ * the error code, since its parameters can hold ticket text; any URL (which may hold a password) is
+ * hidden too. Same rule as `describeError` in the intake poll.
+ */
+export function errorText(error: unknown): string {
+  for (let cause: unknown = error; cause instanceof Error; cause = cause.cause) {
+    if (isQueryError(cause)) {
+      const code = errorCode(error)
+      return code ? `error ${code}` : 'failed query'
+    }
+  }
+  return message(error).replace(URL_PATTERN, '<url>')
+}
+
 /** Kills what is left of a job's run. Rejects when that is not confirmed in time. */
 export const killRun = (deps: Pick<RecoveryDeps, 'kill' | 'delay'>, job: Job) =>
   withTimeout(deps.kill(job), KILL_TIMEOUT_MS, deps.delay)
@@ -45,7 +76,7 @@ export async function releaseLeftRuns(deps: RecoveryDeps, stop: AbortSignal): Pr
     try {
       await endRun(deps, job)
     } catch (error) {
-      failed.push(`${labelOf(job)}: ${message(error)}`)
+      failed.push(`${labelOf(job)}: ${errorText(error)}`)
     }
   }
   if (failed.length > 0) throw new Error(failed.join('; '))
@@ -77,11 +108,11 @@ export async function recover(deps: RecoveryDeps, stop: AbortSignal): Promise<vo
       await deps.move(job.id, move, now)
       deps.log(`${labelOf(job)}: was left running, now ${move.to}`)
     } catch (error) {
-      failed.push(`${labelOf(job)}: ${message(error)}`)
+      failed.push(`${labelOf(job)}: ${errorText(error)}`)
     }
   }
   if (!stop.aborted) {
-    await releaseLeftRuns(deps, stop).catch((error) => failed.push(message(error)))
+    await releaseLeftRuns(deps, stop).catch((error) => failed.push(errorText(error)))
   }
   if (failed.length > 0) throw new Error(failed.join('; '))
 }

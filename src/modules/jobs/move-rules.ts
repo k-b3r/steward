@@ -29,7 +29,7 @@ import type { Job, Move } from './types'
 export function checkMove(job: Job, move: Move): void {
   if (move.from && move.from !== job.state) throw new Error(`move needs a ${move.from} job, it is ${job.state}`)
   // `null` names "no run", so it is compared too: only a move that names nothing is let through.
-  if (move.runId !== undefined && move.runId !== (job.runId ?? null)) {
+  if (move.runId !== undefined && move.runId !== job.runId) {
     throw new Error("move is for a run that is no longer the job's")
   }
   if (move.to === 'running' && job.runId) throw new Error('an earlier run of the job is not confirmed stopped')

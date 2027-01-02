@@ -37,7 +37,7 @@ export type Job = {
    * The id of the job's latest run while that run may still be alive, else null. A new id is set each
    * time the job enters `running`. It is dropped when the run is over: a cancel alone does not drop it.
    */
-  runId?: string | null
+  runId: string | null
 }
 
 /** One row per state change, append-only. */

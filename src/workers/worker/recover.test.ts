@@ -1,13 +1,14 @@
+import { DrizzleQueryError } from 'drizzle-orm/errors'
 import { describe, expect, it } from 'vitest'
 import type { Job, Move } from '../../modules/jobs'
 import type { Delay } from '../../platform/delay'
-import { KILL_TIMEOUT_MS, recover, releaseLeftRuns, type RecoveryDeps } from './recover'
+import { errorText, KILL_TIMEOUT_MS, recover, releaseLeftRuns, type RecoveryDeps } from './recover'
 
 const NOW = new Date('2026-11-21T09:00:00Z')
 const LEFT = { kind: 'infra', reason: 'the worker ended while the job was running' }
 const never: Delay = () => new Promise(() => {})
 const running = (id: string, ticketKey: string, attempt = 0) =>
-  ({ id, state: 'running', attempt, maxAttempts: 3, workItem: { ticketKey } }) as Job
+  ({ id, state: 'running', attempt, maxAttempts: 3, runId: null, workItem: { ticketKey } }) as Job
 const two = [running('a', 'TST-1'), running('b', 'TST-2')]
 const cancelled = (id: string, ticketKey: string) =>
   ({ id, state: 'cancelled', runId: `run-${id}`, workItem: { ticketKey } }) as Job
@@ -42,6 +43,15 @@ function deps(jobs: Job[], over: Partial<RecoveryDeps> = {}) {
 
 const live = () => new AbortController().signal
 
+describe('errorText', () => {
+  it('errorText reports a failed query with no error code without its parameters', () => {
+    const failedQuery = new DrizzleQueryError('select 1', ['TST-42 hidden ticket text'], new Error('no code'))
+
+    expect(errorText(failedQuery)).toBe('failed query')
+    expect(errorText(failedQuery)).not.toContain('hidden')
+  })
+})
+
 describe('recover', () => {
   it('recover kills each running job and only then queues it again, using one attempt', async () => {
     const { all, calls, moves } = deps(two)
@@ -50,7 +60,14 @@ describe('recover', () => {
 
     expect(calls).toEqual(['kill a', 'move a', 'kill b', 'move b'])
     const retryAt = new Date(NOW.getTime() + 30_000)
-    expect(moves[0]).toEqual({ from: 'running', to: 'queued', attempt: 1, nextRunAt: retryAt, failure: LEFT })
+    expect(moves[0]).toEqual({
+      from: 'running',
+      to: 'queued',
+      attempt: 1,
+      nextRunAt: retryAt,
+      failure: LEFT,
+      runId: null,
+    })
   })
 
   it('recover names the run it ends in its move, so a move for another run is refused', async () => {
@@ -66,7 +83,7 @@ describe('recover', () => {
 
     await recover(all, live())
 
-    expect(moves).toEqual([{ from: 'running', to: 'failed', attempt: 3, nextRunAt: null, failure: LEFT }])
+    expect(moves).toEqual([{ from: 'running', to: 'failed', attempt: 3, nextRunAt: null, failure: LEFT, runId: null }])
   })
 
   it('recover leaves a job running when its kill fails, handles the others and then throws', async () => {
@@ -90,6 +107,22 @@ describe('recover', () => {
 
     expect(waits).toEqual([KILL_TIMEOUT_MS])
     expect(moves).toEqual([])
+  })
+
+  it('recover reports a failed query by its code only, without its parameters', async () => {
+    const secret = 'TST-42 hidden ticket text'
+    const failedQuery = new DrizzleQueryError(
+      'update jobs set state = $1 where id = $2',
+      [secret],
+      Object.assign(new Error('connection terminated'), { code: '57P01' }),
+    )
+    const { all } = deps(two, { move: () => Promise.reject(failedQuery) })
+
+    const error = await recover(all, live()).catch((caught: unknown) => caught)
+
+    expect(String(error)).toContain('error 57P01')
+    expect(String(error)).not.toContain(secret)
+    expect(String(error)).not.toContain('Failed query')
   })
 
   it('recover handles the other jobs when a write fails, for example after a cancel', async () => {

@@ -20,6 +20,7 @@ function running(attempt: number, maxAttempts = 3): Job {
     attempt,
     maxAttempts,
     nextRunAt: null,
+    runId: null,
   }
 }
 
@@ -27,7 +28,7 @@ const failure = (kind: FailureKind) => ({ kind, reason: 'boom' })
 
 describe('successMove', () => {
   it('successMove goes to done and keeps the attempt', () => {
-    expect(successMove(running(1))).toEqual({ to: 'done', attempt: 1, nextRunAt: null })
+    expect(successMove(running(1))).toEqual({ to: 'done', attempt: 1, nextRunAt: null, runId: null })
   })
 })
 
@@ -38,6 +39,7 @@ describe('failureMove', () => {
       attempt: 1,
       nextRunAt: new Date('2026-11-21T09:00:30Z'),
       failure: failure('infra'),
+      runId: null,
     })
   })
 
@@ -47,6 +49,7 @@ describe('failureMove', () => {
       attempt: 3,
       nextRunAt: null,
       failure: failure('infra'),
+      runId: null,
     })
   })
 
@@ -68,7 +71,7 @@ describe('failureMove', () => {
 describe('interruptedMove', () => {
   it('interruptedMove queues a running job again at once and keeps the attempt', () => {
     const job = running(2)
-    expect(interruptedMove(job)).toEqual({ from: 'running', to: 'queued', attempt: 2, nextRunAt: null })
+    expect(interruptedMove(job)).toEqual({ from: 'running', to: 'queued', attempt: 2, nextRunAt: null, runId: null })
     expect(() => checkMove(job, interruptedMove(job))).not.toThrow()
   })
 })
