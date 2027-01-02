@@ -93,8 +93,8 @@ here on 2026-12-31). The agent may add more itself.
   container with no network and no logins, so the agent's `node_modules` and uncommitted files do not count.
 - A failure gives the agent **one** round to fix: a new agent container continues the session (`--continue`,
   checked) with the check output. Then commit and check again.
-- Still failing: steward adds `steward-checks: failed` to the commit message, pushes anyway and fails the job. The PR
-  stays a draft, marked as failing by a note: the claim's failure comment ([claim plan](claim.md)) says checks failed.
+- Still failing: steward puts `steward-checks: failed` above the `steward-job:` line, pushes anyway and fails the job.
+  The PR stays a draft, marked as failing by a note: the claim's failure comment ([claim plan](claim.md)).
 - On 2026-12-31 `pnpm check` passed with no network (334 tests then, 26 seconds). Postgres and podman tests stay in CI.
 
 ## Limits (**Decided**)
@@ -110,16 +110,16 @@ it as a label, with the instance and the job. Every job write and every kill nam
 touch a new one. Checked 2027-01-01 (podman 5.7.0 rootless): killing the `podman run` client leaves the container
 running, `--timeout` still kills it, and `podman rm -f -t 0 --filter label=...` removes only that label's containers.
 
-| Case                                          | What happens                                                                                                                    |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Stop (Ctrl-C, `SIGTERM`)                      | Remove the run's containers at once, confirm, queue again without using an attempt                                              |
-| Worker crashes                                | Its containers run on until their time limit; the next start removes all of this instance's                                     |
-| Cancel while running                          | Worker sees the job is not `running` and stops the run (no cancel command yet)                                                  |
-| Cancel while the worker is down               | The removal at start stops it ([#101](https://github.com/k-b3r/steward/issues/101))                                             |
-| Cancel and retry while the old run still ends | The old run's result is refused (#74)                                                                                           |
-| Crash after the push, before the job moves    | Branch holds this job's work: `done`, or `failed` if the commit says checks failed. No agent (the claim plan says "runs again") |
-| Owner pushes to the branch during the run     | Push is never forced, so it fails; the next try sees the owner's commit and cancels                                             |
-| Result cannot be written                      | Try the write again ([#100](https://github.com/k-b3r/steward/issues/100))                                                       |
+| Case                                                  | What happens                                                                                                                    |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Stop (Ctrl-C, `SIGTERM`)                              | Remove the run's containers at once, confirm, queue again without using an attempt                                              |
+| Worker crashes                                        | Its containers run on until their time limit; the next start removes all of this instance's                                     |
+| Cancel while running                                  | Worker sees the job is not `running` and stops the run (no cancel command yet)                                                  |
+| Cancel while the worker is down                       | The removal at start stops it ([#101](https://github.com/k-b3r/steward/issues/101))                                             |
+| Cancel and retry while the old run still ends         | The old run's result is refused (#74)                                                                                           |
+| Crash after the push, before the job moves            | Branch holds this job's work: `done`, or `failed` if the commit says checks failed. No agent (the claim plan says "runs again") |
+| Owner pushes, closes or readies the PR during the run | Steward pushes only to an open draft PR, never forced; the next try sees the owner and cancels                                  |
+| Result cannot be written                              | Try the write again ([#100](https://github.com/k-b3r/steward/issues/100))                                                       |
 
 ## Failure and resume (**Decided**)
 
