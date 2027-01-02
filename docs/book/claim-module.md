@@ -4,7 +4,7 @@ The claim module answers one question: who holds a ticket on GitHub?
 
 To **claim** a ticket is to mark it as taken before the agent runs: a branch named exactly the ticket key (`TST-12`), one empty commit and a draft pull request. The module lives in `src/modules/claim/`. It owns no tables.
 
-The claim (`claimTicket`) is built and the worker can call it before a run. It is **off**, cannot be turned on while the runner is fake, and has not been run against a real repository. See [In the worker](#in-the-worker), the [plan](../plans/claim.md) and [ADR 0020](../adr/0020-claim-with-a-draft-pr.md).
+The claim (`claimTicket`) is built and the worker can call it before a run. It is **off**, and cannot be turned on while the runner is fake. A one-off live trial of `claimTicket` and `noteFailure` on the private scratch repo (2027-01-02) worked as planned: claim, rerun, an owner branch and one failure comment. The worker has not run it live. See [In the worker](#in-the-worker), the [plan](../plans/claim.md) and [ADR 0020](../adr/0020-claim-with-a-draft-pr.md).
 
 ## The parts
 
