@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Job } from '../jobs'
 import { claimCommitMessage } from './claim-text'
-import { ClaimError, claimTicket, noteFailure, type ClaimDeps } from './claim-ticket'
+import {
+  ClaimError,
+  claimHolds,
+  claimTicket,
+  noteFailure,
+  noteSubagentFailure,
+  type ClaimDeps,
+} from './claim-ticket'
 
 const TOKEN = 'fake-github-token-for-tests'
 const REPO = 'example/steward'
@@ -551,5 +558,66 @@ describe('noteFailure', () => {
 
     expect(posts(fake)).toHaveLength(2)
     expect(fake.comments).toEqual([COMMENT])
+  })
+})
+
+describe('noteSubagentFailure', () => {
+  const COMMENT = `A sub-agent failed during this run. Check the work with care.\n\n<!-- steward:job=${JOB_ID} note=subagent -->`
+
+  it('noteSubagentFailure leaves its own comment once, beside the failure comment', async () => {
+    const fake = github()
+    await claim(fake)
+
+    await noteSubagentFailure(depsFor(fake), JOB)
+    await noteSubagentFailure(depsFor(fake), JOB)
+    await noteFailure(depsFor(fake), JOB)
+
+    expect(fake.comments).toHaveLength(2)
+    expect(fake.comments[0]).toBe(COMMENT)
+    expect(said).toContain('claim: TST-12: the sub-agent note is already there')
+  })
+
+  it('noteSubagentFailure writes nothing once the owner holds the ticket', async () => {
+    const fake = github()
+    await claim(fake)
+    fake.pulls[0]!.draft = false
+
+    await noteSubagentFailure(depsFor(fake), JOB)
+
+    expect(fake.comments).toEqual([])
+    expect(said.at(-1)).toBe('claim: TST-12: no sub-agent note, it is not a claim of this job with a pull request')
+  })
+})
+
+describe('claimHolds', () => {
+  async function claimedThen(arrange: (fake: FakeGitHub) => void = () => {}) {
+    const fake = github()
+    await claim(fake)
+    arrange(fake)
+    const earlier = fake.writes().length
+    const holds = await claimHolds(depsFor(fake), JOB)
+    expect(fake.writes().slice(earlier)).toEqual([])
+    return holds
+  }
+
+  it('claimHolds is true while the branch and its draft pull request are this job', async () => {
+    await expect(claimedThen()).resolves.toBe(true)
+  })
+
+  it.each<[string, (fake: FakeGitHub) => void]>([
+    ['the owner pushed to the branch', (fake) => fake.push('TST-12', 'my work')],
+    ['the pull request is ready for review', (fake) => (fake.pulls[0]!.draft = false)],
+    ['the pull request was closed', (fake) => (fake.pulls[0]!.state = 'closed')],
+    ['the branch was deleted', (fake) => (fake.branches.delete('TST-12'), (fake.pulls = []))],
+    ['the branch has no pull request', (fake) => (fake.pulls = [])],
+  ])('claimHolds is false when %s', async (_name, arrange) => {
+    await expect(claimedThen(arrange)).resolves.toBe(false)
+  })
+
+  it('claimHolds fails when GitHub cannot be read', async () => {
+    const fake = github()
+    fake.on('GET /branches', status(404))
+
+    await expect(outcome(claimHolds(depsFor(fake), JOB))).resolves.toMatchObject(failed('setup'))
   })
 })

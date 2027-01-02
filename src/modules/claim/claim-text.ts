@@ -6,6 +6,8 @@ const TRAILER = 'steward-job: '
 const CLAIMED_LINE = 'Claimed by steward. To take this ticket over, push a commit to this branch.'
 /** The one sentence of the failure comment. Never carries error text: it may hold secrets. */
 const FAILED_LINE = "The agent run for this ticket failed. See steward's log."
+/** The one sentence of the sub-agent note: the work was kept, but not all of it ran as meant. */
+const SUBAGENT_LINE = 'A sub-agent failed during this run. Check the work with care.'
 /** A Linear workspace name in the link path. */
 const WORKSPACE = /^[A-Za-z0-9._-]+$/
 
@@ -71,4 +73,17 @@ export function hasHiddenMarker(text: string, jobId: string): boolean {
 /** The comment steward adds when the job fails: a fixed sentence and the hidden marker. */
 export function failureComment(jobId: string): string {
   return `${FAILED_LINE}\n\n${hiddenMarker(jobId)}`
+}
+
+/** Its own marker, so this note never stands in for the failure comment, or the other way round. */
+const subagentMarker = (jobId: string) => `<!-- steward:job=${jobId} note=subagent -->`
+
+/** Does `text` hold this job's sub-agent note marker? */
+export function hasSubagentMarker(text: string, jobId: string): boolean {
+  return text.includes(subagentMarker(jobId))
+}
+
+/** The comment steward adds when a sub-agent of a kept run failed: a fixed sentence and a hidden marker. */
+export function subagentComment(jobId: string): string {
+  return `${SUBAGENT_LINE}\n\n${subagentMarker(jobId)}`
 }
