@@ -2,7 +2,7 @@ import { execFile, type ExecFileException } from 'node:child_process'
 import { mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { agentCommitMessage, hasJobMarker } from './commit-message'
+import { agentCommitMessage, hasJobMarker, saysChecksFailed } from './commit-message'
 import { findDotGit } from './find-dot-git'
 import { refuseDiff, type DiffRefusal } from './push-rules'
 
@@ -410,4 +410,63 @@ export async function pushBranch(deps: HostGitDeps, copy: RunCopy, options: Push
   })
   if (!pushed.ok) return failed('push', pushed.detail)
   return { ok: true, pushed: true, commit: head }
+}
+
+/** What the tip of a fresh copy holds: only the claim, or this job's pushed work and how its checks ended. */
+export type TipResult = { ok: true; work: 'none' | 'passed' | 'checks-failed' } | { ok: false; error: HostGitError }
+
+/**
+ * Reads the tip of the claim branch in a fresh copy. It must end with this job's marker (`no-marker`). A tip
+ * with its parent's tree is the claim's empty commit: `none`. Any other tip is work this job already pushed, so
+ * no agent runs again (docs/plans/runner.md, "Crash, stop, cancel, restart"); its message says whether the
+ * checks failed. A `.git` in the folder refuses before git runs.
+ */
+export async function readTip(
+  deps: HostGitDeps,
+  copy: RunCopy,
+  jobId: string,
+  signal?: AbortSignal,
+): Promise<TipResult> {
+  const dirs = openCopy(copy)
+  const blocked = dotGitError(dirs.folder)
+  if (blocked) return { ok: false, error: blocked }
+  const common = { timeout: deps.localTimeoutMs ?? LOCAL_TIMEOUT_MS, signal }
+  const message = await hostGit(deps, dirs, ['log', '-1', '--format=%B', 'HEAD'], common)
+  if (!message.ok) return failed('log', message.detail)
+  if (!hasJobMarker(message.stdout, jobId)) return { ok: false, error: { code: 'no-marker' } }
+  const trees = await hostGit(deps, dirs, ['rev-parse', 'HEAD^{tree}', 'HEAD~1^{tree}'], common)
+  if (!trees.ok) return failed('rev-parse', trees.detail)
+  const [tree = '', parentTree = ''] = trees.stdout.split('\n')
+  if (!SHA_PATTERN.test(tree) || !SHA_PATTERN.test(parentTree)) return failed('rev-parse', 'unexpected output')
+  if (tree === parentTree) return { ok: true, work: 'none' }
+  return { ok: true, work: saysChecksFailed(message.stdout) ? 'checks-failed' : 'passed' }
+}
+
+/**
+ * Rewrites the message of the run's unpushed commit at HEAD to carry the notes (`checksFailed`,
+ * `subagentFailed`); its files stay as committed. Refuses when HEAD is still `copy.base`: there is no commit of
+ * this run to note on. A `.git` in the folder refuses before git runs.
+ */
+export async function noteTip(
+  deps: HostGitDeps,
+  copy: RunCopy,
+  options: CommitOptions & { subagentFailed: boolean },
+): Promise<CommitResult> {
+  const dirs = openCopy(copy)
+  const blocked = dotGitError(dirs.folder)
+  if (blocked) return { ok: false, error: blocked }
+  const head = await headOf(deps, dirs, options.signal)
+  if (!head.ok) return head
+  if (head.commit === copy.base) return failed('commit', 'no commit of this run')
+  const { subject, jobId, checksFailed, subagentFailed, author, signal } = options
+  const message = agentCommitMessage(subject, jobId, checksFailed, subagentFailed)
+  // `--only` with no path amends the message alone, whatever the index holds.
+  const amended = await hostGit(deps, dirs, ['commit', '--amend', '--only', '--quiet', '-m', message], {
+    timeout: deps.localTimeoutMs ?? LOCAL_TIMEOUT_MS,
+    signal,
+    author,
+  })
+  if (!amended.ok) return failed('commit', amended.detail)
+  const noted = await headOf(deps, dirs, signal)
+  return noted.ok ? { ok: true, commit: noted.commit } : noted
 }
