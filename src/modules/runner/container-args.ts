@@ -28,6 +28,9 @@ export const AGENT_PATHS = { work: '/workspace', gitDir: '/gitdir', home: '/home
  */
 export const AGENT_LOGIN_ENV = ['ANTHROPIC_OAUTH_TOKEN', 'OPENCODE_API_KEY'] as const
 
+/** The guard's DNS address: pasta forwards what is sent there. `deploy/guard.nft` accepts port 53 to it only. */
+export const GUARD_DNS = '169.254.1.1'
+
 // Decided for every container (docs/plans/runner.md, Limits): this box fits 3 jobs.
 const CPUS = 2
 const MEMORY_MB = 4096

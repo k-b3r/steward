@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   AGENT_LOGIN_ENV,
   AGENT_PATHS,
   agentRunArgs,
   containerName,
+  GUARD_DNS,
   RUN_LABELS,
   type AgentRunInput,
   type ContainerKind,
@@ -331,5 +333,33 @@ describe('agentRunArgs guards', () => {
 
   it.each(['', 'has \0 a nul'])('refuses the prompt %j', (prompt) => {
     expect(() => args({ prompt })).toThrow(RangeError)
+  })
+})
+
+describe('deploy/guard.nft', () => {
+  const rules = readFileSync(new URL('../../../deploy/guard.nft', import.meta.url), 'utf8')
+
+  it('rejects every range the plan lists and accepts port 53 of the DNS address only', () => {
+    const rejected = [...rules.matchAll(/ip6? daddr (\S+) counter reject/g)].map((match) => match[1])
+    expect(rejected).toEqual(
+      '0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 192.168.0.0/16 198.18.0.0/15 224.0.0.0/3 ::1 fc00::/7 fe80::/10 ff00::/8'.split(
+        ' ',
+      ),
+    )
+    const accepted = rules.split('\n').filter((line) => / accept$/.test(line.trim()))
+    expect(accepted.map((line) => line.trim())).toEqual([
+      'oifname "lo" accept',
+      `ip daddr ${GUARD_DNS} udp dport 53 accept`,
+      `ip daddr ${GUARD_DNS} tcp dport 53 accept`,
+    ])
+  })
+
+  it('changes only its own table, so it can never wipe other rules', () => {
+    const statements = rules.split('\n').filter((line) => /^\s*(add|flush|delete|table)\b/.test(line))
+    expect(statements).toEqual([
+      'add table inet steward_guard',
+      'flush table inet steward_guard',
+      'table inet steward_guard {',
+    ])
   })
 })
