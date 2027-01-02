@@ -30,3 +30,21 @@ export function failureMove(job: Job, failure: FailureRecord, now: Date): Move {
 export function interruptedMove(job: Job): Move {
   return { from: 'running', to: 'queued', attempt: job.attempt, nextRunAt: null, runId: job.runId }
 }
+
+/**
+ * The move when a person cancels a job, or null when there is nothing to cancel: only a `queued` or
+ * `running` job can be. Pure. The run id stays, since a cancel does not stop the run.
+ */
+export function cancelMove(job: Job): Move | null {
+  if (job.state !== 'queued' && job.state !== 'running') return null
+  return { from: job.state, to: 'cancelled', attempt: job.attempt, nextRunAt: null, runId: job.runId }
+}
+
+/**
+ * The move when a person retries a `failed` or `cancelled` job, with `attempt` 0 (ADR 0006), or null
+ * for any other state. Pure.
+ */
+export function manualRetryMove(job: Job): Move | null {
+  if (job.state !== 'failed' && job.state !== 'cancelled') return null
+  return { from: job.state, to: 'queued', attempt: 0, nextRunAt: null, runId: job.runId }
+}

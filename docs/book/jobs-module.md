@@ -11,7 +11,10 @@ The jobs module lives in `src/modules/jobs/`. It stores jobs and decides how the
 | `findKnownTrackerIds(db, source, trackerIds)`        | Returns the ids from the list that already have a job for that source, in any state. A set. An empty list returns empty without a query. |
 | `countOpenJobs(db)`                                  | Returns how many jobs are in `queued` or `running`. A job in `done`, `failed` or `cancelled` does not count.                             |
 | `listRunningJobs(db)`                                | Returns every job in `running`, oldest first.                                                                                            |
+| `listJobs(db)`                                       | Returns every job, oldest first.                                                                                                         |
+| `findJobsByTicketKey(db, ticketKey)`                 | Returns the jobs with that ticket key, in any letter case. Usually one or none.                                                          |
 | `moveJob(db, id, move, now)`                         | Moves one job to a new state and writes its event, in one transaction.                                                                   |
+| `updateJob(db, id, decide, now)`                     | Like `moveJob`, but `decide` picks the move from the job while its row is locked. Null means nothing is written.                         |
 | `claimNextJob(db, now)`                              | Takes the next due job with no run left to stop and moves it to `running` with a new run id. Returns `null` when none is due.            |
 | `isRunCurrent(db, job)`                              | Says whether the job is still `running` on the same run.                                                                                 |
 | `listLeftoverRuns(db)`                               | Returns the jobs that are not `running` but still carry a run id.                                                                        |
@@ -19,6 +22,7 @@ The jobs module lives in `src/modules/jobs/`. It stores jobs and decides how the
 | `decideRetry(job, kind, now)`                        | Says whether a failed attempt is retried, and when. Pure.                                                                                |
 | `successMove(job)`, `failureMove(job, failure, now)` | Build the `Move` for a finished run. Pure.                                                                                               |
 | `interruptedMove(job)`                               | Builds the `Move` for a run cut off by a stop: back to `queued` with no attempt used. Pure.                                              |
+| `cancelMove(job)`, `manualRetryMove(job)`            | Build the `Move` a person asks for, or null when the job is not in a state for it. Pure.                                                 |
 | `canTransition(from, to)`                            | Says whether a state change is allowed. Pure.                                                                                            |
 
 ## Pure code and the shell
@@ -32,7 +36,7 @@ Code that decides is separate from code that touches the database.
 | `transitions.ts`   | The legal moves between states.                                                  |
 | `retry-policy.ts`  | The wait before a retry.                                                         |
 | `move-rules.ts`    | `checkMove`: whether a move is allowed. `runEffect`: what it does to the run id. |
-| `outcome-moves.ts` | The `Move` for a successful, failed or cut off run.                              |
+| `outcome-moves.ts` | The `Move` for a finished or cut off run, a cancel or a manual retry.            |
 | `row-mapper.ts`    | Turns a table row into a `Job`. It throws on an unknown state.                   |
 
 **Shell files.** They read and write.
@@ -99,4 +103,4 @@ Some rules need more than one row or more than one caller. A plain function cann
 
 ## Tests
 
-Unit tests cover the pure files. Integration tests run against a real Postgres. They cover duplicate tickets, a rejected move writing nothing, a retry stored with its failure, a manual retry resetting `attempt`, two callers moving one job, the claim order, the lookup of known tracker ids, the count of open jobs, and the run id (new on each claim, dropped when a run is over, kept through a cancel, and a late write of an earlier run refused). One gap is known: no test proves the rollback when a failure happens after the update. The code uses one transaction, and no input can make the event insert fail.
+Unit tests cover the pure files. Integration tests run against a real Postgres. They cover duplicate tickets, a rejected move writing nothing, a retry stored with its failure, a manual retry resetting `attempt`, two callers moving one job, the claim order, the lookup of known tracker ids, the count of open jobs, and the run id (new on each claim, dropped when a run is over, kept through a cancel, and a late write of an earlier run refused). They also cover the lookup by ticket key, two commands at once, a cancel at the moment of a claim or a finish, and a database that does not answer. One gap is known: no test proves the rollback when a failure happens after the update. The code uses one transaction, and no input can make the event insert fail.

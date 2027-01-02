@@ -12,9 +12,19 @@ export type Db = NodePgDatabase
 /**
  * Opens a connection pool to `url`. Only entry points and test setup call this; a module
  * receives the returned `db` as a parameter. `close` ends the pool and must be called once.
+ * With `timeoutMs`, opening a connection or running a query that takes longer fails, so a command does
+ * not hang on a database that does not answer. Without it, both wait without limit.
  */
-export function createDb(url: string): { db: Db; close: () => Promise<void> } {
-  const pool = new pg.Pool({ connectionString: url })
+export function createDb(
+  url: string,
+  { timeoutMs }: { timeoutMs?: number } = {},
+): { db: Db; close: () => Promise<void> } {
+  const pool = new pg.Pool({
+    connectionString: url,
+    connectionTimeoutMillis: timeoutMs,
+    query_timeout: timeoutMs,
+    statement_timeout: timeoutMs,
+  })
   // An idle connection the server drops is emitted here; unhandled, it would end the process.
   pool.on('error', (error) => process.stderr.write(`database connection lost: ${error.message}\n`))
   return { db: drizzle(pool), close: () => pool.end() }

@@ -9,18 +9,21 @@ export type {
   Source,
   WorkItem,
 } from './types'
-export { failureMove, interruptedMove, successMove } from './outcome-moves'
+export { cancelMove, failureMove, interruptedMove, manualRetryMove, successMove } from './outcome-moves'
 export { decideRetry } from './retry-policy'
 export {
   claimNextJob,
   countOpenJobs,
   createJob,
+  findJobsByTicketKey,
   findKnownTrackerIds,
   getJob,
   isRunCurrent,
+  listJobs,
   listLeftoverRuns,
   listRunningJobs,
   moveJob,
   releaseRun,
+  updateJob,
 } from './store'
 export { canTransition } from './transitions'
