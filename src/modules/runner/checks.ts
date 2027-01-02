@@ -92,7 +92,8 @@ function makeStepDir({ dir, copy }: ProjectStep): void {
 
 /**
  * The first install, on the agent's copy, before the agent: network through the run's guard, no login. The guard
- * must be started. Then the `.git` check (ADR 0015 rule 3). Rejects as `containers.run` does.
+ * must be started. Then the `.git` check (ADR 0015 rule 3). Rejects as `containers.run` and `projectRunArgs` do
+ * (such as for an empty command), and when the step's folder is relative, in the copy or its git dir, or exists.
  */
 export async function installCopy(
   deps: ProjectDeps,
@@ -109,7 +110,7 @@ export async function installCopy(
  * Checks the commit at HEAD: exports it into the step's folder, installs it (network through the run's guard,
  * which must be started), then runs each check in a new container with no network. The agent's `node_modules` and
  * uncommitted files do not count, and no container gets a login. Stops at the first failure. With no checks, a
- * passing install passes. Rejects as `containers.run` does, or when the step's folder exists.
+ * passing install passes. Rejects as `installCopy` does.
  */
 export async function checkHead(
   deps: ProjectDeps,
