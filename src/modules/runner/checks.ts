@@ -1,7 +1,7 @@
 // The project commands of a run (docs/plans/runner.md, "Dependencies" and "Checks"). They come from the instance
 // file, never from the repository, and no container here gets a login (ADR 0019).
 import { mkdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import { projectRunArgs } from './container-args'
 import type { Containers, RunRef } from './containers'
 import { dotGitError, exportHead, isWithin, type HostGitDeps, type HostGitError, type RunCopy } from './host-git'
@@ -80,8 +80,9 @@ async function runCommand(
   return { ok: false, error: { ...failure, exitCode, timedOut, aborted, output } }
 }
 
-/** Makes the step's folder and HOME. Throws when the folder is in the copy or exists: a used HOME is not reused. */
+/** Makes the step's folder and HOME. Throws, making nothing, when it is relative or in the copy, or exists. */
 function makeStepDir({ dir, copy }: ProjectStep): void {
+  if (!isAbsolute(dir)) throw new Error('the step folder must be an absolute path')
   if ([copy.folder, copy.gitDir].some((own) => isWithin(resolve(own), resolve(dir)))) {
     throw new Error('the step folder must be outside the agent folder and the git dir')
   }

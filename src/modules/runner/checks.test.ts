@@ -207,6 +207,14 @@ describe('installCopy', () => {
     },
   )
 
+  it('makes nothing for a relative step folder', async () => {
+    const step = { ...stepOf(makeCopy()), dir: 'relative-step' }
+
+    await expect(installCopy(setup().deps, step, COMMANDS.install)).rejects.toThrow('absolute')
+
+    expect(existsSync('relative-step')).toBe(false)
+  })
+
   it('fails the run when the install left a .git in the copy', async () => {
     const copy = makeCopy()
     const { deps, containers } = setup()
