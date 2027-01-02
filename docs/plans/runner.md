@@ -15,8 +15,8 @@ checks again in clean containers, push. The pull request (PR) stays a draft. A p
 - A fresh copy with the git dir read-only ([ADR 0015](../adr/0015-untrusted-agent-folder.md)). Steward pushes, a
   person reviews, a draft PR claims the ticket first ([claim plan](claim.md)).
 - Never on a work repository (proposed to you, not objected to).
-- The container gets a short-lived Claude token. You accept the terms and billing risk without a check (Anthropic,
-  OpenCode Go). Extra usage is off on your side (2027-01-01).
+- The container gets a short-lived Claude token with every scope of your login. You accept that exposure, and the
+  terms and billing risk without a check (Anthropic, OpenCode Go). Extra usage is off on your side (2027-01-01).
 
 ## What follows from these choices
 
@@ -205,10 +205,10 @@ Checked 2027-01-01 with your real login, `GET` only (paths from Claude Code 2.1.
 - The token can read your name, email, organization, role, plan, limits (extra usage: off) and claude.ai connectors
   (`/api/oauth/{profile,usage,claude_cli/roles}`, `/v1/mcp_servers`). Listing API keys is refused (403).
 - It likely lasts 8 hours, so it outlives a run: 6 were left 2 hours after the login file changed. Probed offline.
-- Pi cannot ask for less. `claude setup-token` makes a token with only `user:inference` (model calls), for a year
-  ([docs](https://code.claude.com/docs/en/authentication#generate-a-long-lived-token)). Pi should take it (untested).
-- Untested, needs your OK as both write or act: making an API key, using a connector. A leaked token may use one, as
-  Claude Code does with it ([docs](https://code.claude.com/docs/en/errors#claude-ai-rejected-the-session-token)).
+- Pi cannot ask for less. **Decided** (2027-01-02): keep this token; a one-year, model-calls-only `setup-token` is
+  rejected. You accept the exposure, so testing whether it can make an API key or use a connector is not needed and not
+  approved. A leaked token may use a connector, as Claude Code does with it
+  ([docs](https://code.claude.com/docs/en/errors#claude-ai-rejected-the-session-token)).
 
 ### c. How Pi reports the end, headless (checked)
 
@@ -246,4 +246,4 @@ Other ways: an egress proxy (a helper), host firewall rules for a separate user 
 
 ## Open questions
 
-- The short-lived token keeps every scope for hours. Keep it, or take the one-year, model-calls-only `setup-token`?
+None. What is left to test is listed above.

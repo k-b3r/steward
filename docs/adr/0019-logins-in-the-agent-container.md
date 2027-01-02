@@ -15,6 +15,7 @@ The runner will run Pi the way the owner uses it: Claude Sonnet 5.6, with DeepSe
 - The agent may install packages itself. The first install runs in a container with no logins.
 - Steward runs the checks again with no network and no logins.
 - No spending cap in steward, and no turn or cost limit on a run.
+- The Claude token keeps every scope of the login for about 8 hours. The owner chose it over a one-year, model-calls-only token (2027-01-02).
 - Steward gets its own Pi login, so it can be revoked alone, and never works on a work repository. Proposed to the owner, who did not object.
 
 Kept from ADR 0012: only listed variables enter a container, never the whole environment or steward's `DATABASE_URL`. Steward writes no login to its logs and refuses a push whose diff holds one.
@@ -28,7 +29,7 @@ Kept from ADR 0012: only listed variables enter a container, never the whole env
 ## Consequences
 
 - A hostile ticket, package or web page can make the agent read the logins and send them anywhere. No rule here stops that.
-- The scopes of the Claude login include more than running models, such as creating API keys and using the account's MCP servers (read in Pi's code, not tested).
+- The scopes of the Claude login include more than running models, such as creating API keys and using the account's MCP servers (read in Pi's code, not tested). The owner accepts that exposure, so creating a key or using a connector will not be tested.
 - Pi warns that this use of a Claude subscription draws from extra usage, billed per token. The owner was told. A monthly limit on extra usage at claude.ai would then be the only spending cap.
 - The check that a diff holds no login stops accidents, not someone who encodes it first.
 - Anthropic's terms may not allow unattended use of a subscription through a third-party tool (not checked for Pi).

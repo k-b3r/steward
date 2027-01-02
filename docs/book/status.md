@@ -58,4 +58,3 @@ Last updated: 2027-01-02.
 - Whether the failure classifier uses plain rules only, or also a model for unclear cases (Jev was noted as an option).
 - Where each run's working copy lives. Each run gets a fresh clone ([ADR 0015](../adr/0015-untrusted-agent-folder.md)). The leading idea is that the pushed branch is the truth for the code, and the database for the job.
 - How two accounts (work and personal) are kept apart. The leading idea is one instance per account, with separate config, database and credentials.
-- How the agent's logins get into its container. The [runner plan](../plans/runner.md) lists this and three other things to test before building.
