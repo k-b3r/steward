@@ -262,7 +262,8 @@ async function stillOnRun(deps: WorkerDeps, job: Job): Promise<boolean> {
  * Throws at once when no retry can help: the worker lock is lost, or the job is no longer running on
  * this run (a cancel or a newer run). After `RESULT_WRITE_ATTEMPTS` tries it throws the last error and
  * leaves the job `running`, for the next start to recover. A move that landed before its answer was lost
- * is refused on the next try as no longer the job's run, and is reported like any refusal.
+ * fails the run check and its original error is thrown; if that check fails too, the retry is refused
+ * as no longer the job's run.
  */
 async function writeMove(deps: WorkerDeps, job: Job, move: Move, now: Date, stop: AbortSignal): Promise<void> {
   let waitMs = RESULT_RETRY_INITIAL_MS
