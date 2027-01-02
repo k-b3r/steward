@@ -44,7 +44,7 @@ const newJob = async (ticket: string) => {
 }
 
 const depsAt = (now: Date, runner: AgentRunner): WorkerDeps => ({
-  claim: (at) => claimNextJob(db, at),
+  take: (at) => claimNextJob(db, at),
   listRunning: () => listRunningJobs(db),
   listLeftRuns: () => listLeftoverRuns(db),
   release: (job) => releaseRun(db, job),

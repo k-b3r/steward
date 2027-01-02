@@ -230,17 +230,17 @@ describe('runWorkerAndIntake', () => {
         }),
       )
     const runningDuringPoll: boolean[] = []
-    const claimed: string[] = []
+    const taken: string[] = []
     const { deps, stop } = fakeIntake()
     deps.delay = () => {
-      runningDuringPoll.push(claimed.length === 1 && !finished)
+      runningDuringPoll.push(taken.length === 1 && !finished)
       if (runningDuringPoll.length === 3) stop.abort()
       return Promise.resolve()
     }
     const job = { id: 'job-1', state: 'running', attempt: 0, maxAttempts: 3, workItem: { ticketKey: 'TST-9' } } as Job
     const worker: WorkerDeps = {
-      claim: () => {
-        claimed.push(job.id)
+      take: () => {
+        taken.push(job.id)
         return Promise.resolve(job)
       },
       listRunning: () => Promise.resolve([]),

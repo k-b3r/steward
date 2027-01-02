@@ -71,7 +71,7 @@ if (waited.status === 'fatal') {
   await runWorkerAndIntake(
     writeOnlyWhileLocked(
       {
-        claim: (now) => claimNextJob(db, now),
+        take: (now) => claimNextJob(db, now),
         isCurrentRun: (job) => isRunCurrent(db, job),
         listRunning: () => listRunningJobs(db),
         listLeftRuns: () => listLeftoverRuns(db),

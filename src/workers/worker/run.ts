@@ -17,8 +17,8 @@ export const LOCK_RETRY_INITIAL_MS = 1_000
 export const LOCK_RETRY_MAX_MS = 60_000
 
 export type WorkerDeps = RecoveryDeps & {
-  claim: (now: Date) => Promise<Job | null>
-  /** True while the job is still `running` on the run it was claimed with. */
+  take: (now: Date) => Promise<Job | null>
+  /** True while the job is still `running` on the run it was taken with. */
   isCurrentRun: (job: Job) => Promise<boolean>
   runner: AgentRunner
 }
@@ -33,7 +33,7 @@ export function writeOnlyWhileLocked(deps: WorkerDeps, holdsLock: () => boolean)
     holdsLock() ? act() : Promise.reject(new Error('the worker lock is lost, nothing is written or killed'))
   return {
     ...deps,
-    claim: (now) => guard(() => deps.claim(now)),
+    take: (now) => guard(() => deps.take(now)),
     move: (id, move, now) => guard(() => deps.move(id, move, now)),
     release: (job) => guard(() => deps.release(job)),
     kill: (job) => guard(() => deps.kill(job)),
@@ -203,19 +203,19 @@ async function stopCancelledRun(deps: WorkerDeps, job: Job, run: Promise<RunResu
 }
 
 /**
- * Claims one due job, runs it and records the result. Returns false when no job was due.
+ * Takes one due job, runs it and records the result. Returns false when no job was due.
  * A runner that throws counts as an `infra` failure, so the job does not stay `running`.
  * While the run goes on, the job is checked every `CANCEL_CHECK_MS`: once cancelled, the run is stopped
  * (`stopCancelledRun`) and no result is written, as when the cancel comes in just as the run ends.
  * When `stop` aborts before the result is in hand, the run is cut off (`endStoppedRun`): the job is
  * queued again only if the runner ends within `ABORT_GRACE_MS` and the kill confirms nothing is
  * left, else it stays `running` for startup recovery. A result already being written is written.
- * Errors from `claim` and `move` are thrown to the caller.
+ * Errors from `take` and `move` are thrown to the caller.
  */
 export async function runOnce(deps: WorkerDeps, stop: AbortSignal): Promise<boolean> {
-  const job = await deps.claim(deps.now())
+  const job = await deps.take(deps.now())
   if (!job) return false
-  // The stop arrived while the claim was in flight: start no run.
+  // The stop arrived while the job was being taken: start no run.
   if (stop.aborted) {
     await requeueStopped(deps, job)
     return true
@@ -256,8 +256,8 @@ export async function runOnce(deps: WorkerDeps, stop: AbortSignal): Promise<bool
 
 /**
  * Recovers the jobs left `running` by an earlier worker, then runs jobs one after another until
- * `stop` aborts, which also cuts off the run in hand. Nothing is claimed before recovery succeeds, or
- * while a run a cancel left behind cannot be confirmed stopped (`releaseLeftRuns`, before each claim).
+ * `stop` aborts, which also cuts off the run in hand. Nothing is taken before recovery succeeds, or
+ * while a run a cancel left behind cannot be confirmed stopped (`releaseLeftRuns`, before each take).
  * Waits `IDLE_MS` when nothing is due. An error is logged and waited out, never fatal.
  */
 export async function runWorker(deps: WorkerDeps, stop: AbortSignal): Promise<void> {

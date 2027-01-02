@@ -23,7 +23,7 @@ function deps(over: Partial<WorkerDeps> = {}) {
   const moves: Move[] = []
   const lines: string[] = []
   const all: WorkerDeps = {
-    claim: () => Promise.resolve(job),
+    take: () => Promise.resolve(job),
     listRunning: () => Promise.resolve([]),
     listLeftRuns: () => Promise.resolve([]),
     release: () => Promise.resolve(),
@@ -63,7 +63,7 @@ function stopDuring(stop: AbortController, runner: AgentRunner): AgentRunner {
 describe('runOnce', () => {
   it('runOnce returns false and runs nothing when no job is due', async () => {
     const runner = vi.fn()
-    const { all, moves } = deps({ claim: () => Promise.resolve(null), runner })
+    const { all, moves } = deps({ take: () => Promise.resolve(null), runner })
     await expect(runOnce(all, live())).resolves.toBe(false)
     expect(runner).not.toHaveBeenCalled()
     expect(moves).toEqual([])
@@ -114,15 +114,15 @@ describe('runOnce when the worker is stopping', () => {
     expect(moves).toEqual([REQUEUED])
   })
 
-  it('a stop that arrives during the claim queues the job again without starting a run', async () => {
+  it('a stop that arrives while a job is being taken queues it again without starting a run', async () => {
     const stop = new AbortController()
     const runner = vi.fn()
     const kill = vi.fn()
-    const claim = () => {
+    const take = () => {
       stop.abort()
       return Promise.resolve(job)
     }
-    const { all, moves } = deps({ claim, runner, kill })
+    const { all, moves } = deps({ take, runner, kill })
 
     await runOnce(all, stop.signal)
 
@@ -328,7 +328,7 @@ describe('runWorker', () => {
     const stop = new AbortController()
     const waits: number[] = []
     const { all } = deps({
-      claim: () => Promise.resolve(null),
+      take: () => Promise.resolve(null),
       delay: (ms) => {
         waits.push(ms)
         stop.abort()
@@ -342,21 +342,21 @@ describe('runWorker', () => {
   it('runWorker takes the next job without waiting after a finished one', async () => {
     const stop = new AbortController()
     const delay = vi.fn<Delay>((ms) => (ms === CANCEL_CHECK_MS ? never(ms) : Promise.resolve()))
-    let claims = 0
+    let takes = 0
     const { all } = deps({
-      claim: () => {
-        if (++claims === 2) stop.abort()
+      take: () => {
+        if (++takes === 2) stop.abort()
         return Promise.resolve(job)
       },
       delay,
     })
     await runWorker(all, stop.signal)
-    expect(claims).toBe(2)
+    expect(takes).toBe(2)
     // The only waits are the checks for a cancel: nothing pauses between the two jobs.
     expect(delay.mock.calls.filter(([ms]) => ms !== CANCEL_CHECK_MS)).toEqual([])
   })
 
-  it('runWorker claims nothing until recovery has succeeded, retrying after IDLE_MS', async () => {
+  it('runWorker takes nothing until recovery has succeeded, retrying after IDLE_MS', async () => {
     const stop = new AbortController()
     const calls: string[] = []
     let lists = 0
@@ -365,8 +365,8 @@ describe('runWorker', () => {
         calls.push('recover')
         return ++lists === 1 ? Promise.reject(new Error('connection lost')) : Promise.resolve([])
       },
-      claim: () => {
-        calls.push('claim')
+      take: () => {
+        calls.push('take')
         stop.abort()
         return Promise.resolve(null)
       },
@@ -378,11 +378,11 @@ describe('runWorker', () => {
 
     await runWorker(all, stop.signal)
 
-    expect(calls).toEqual(['recover', `wait ${IDLE_MS}`, 'recover', 'claim'])
+    expect(calls).toEqual(['recover', `wait ${IDLE_MS}`, 'recover', 'take'])
     expect(lines.join('\n')).toContain('recovery failed: connection lost')
   })
 
-  it('runWorker claims nothing while a run left by a cancel cannot be confirmed stopped', async () => {
+  it('runWorker takes nothing while a run left by a cancel cannot be confirmed stopped', async () => {
     const stop = new AbortController()
     const calls: string[] = []
     let sweeps = 0
@@ -395,8 +395,8 @@ describe('runWorker', () => {
         calls.push('release')
         return Promise.resolve()
       },
-      claim: () => {
-        calls.push('claim')
+      take: () => {
+        calls.push('take')
         stop.abort()
         return Promise.resolve(null)
       },
@@ -409,7 +409,7 @@ describe('runWorker', () => {
 
     await runWorker(all, stop.signal)
 
-    expect(calls).toEqual(['wait', 'release', 'claim'])
+    expect(calls).toEqual(['wait', 'release', 'take'])
     expect(lines.join('\n')).toContain('TST-1 (job-1): no runtime')
   })
 
@@ -420,7 +420,7 @@ describe('runWorker', () => {
         void Promise.resolve().then(() => stop.abort())
         return never(ms)
       }
-      const { all } = deps({ claim: () => Promise.resolve(null), listRunning, delay })
+      const { all } = deps({ take: () => Promise.resolve(null), listRunning, delay })
 
       await expect(runWorker(all, stop.signal)).resolves.toBeUndefined()
     }
@@ -428,16 +428,16 @@ describe('runWorker', () => {
 
   it('runWorker logs an error, waits and carries on', async () => {
     const stop = new AbortController()
-    let claims = 0
+    let takes = 0
     const { all, lines } = deps({
-      claim: () => {
-        if (++claims === 1) return Promise.reject(new Error('connection lost'))
+      take: () => {
+        if (++takes === 1) return Promise.reject(new Error('connection lost'))
         stop.abort()
         return Promise.resolve(null)
       },
     })
     await runWorker(all, stop.signal)
-    expect(claims).toBe(2)
+    expect(takes).toBe(2)
     expect(lines.join('\n')).toContain('connection lost')
   })
 })
@@ -452,20 +452,20 @@ describe('writeOnlyWhileLocked', () => {
     expect(release).not.toHaveBeenCalled()
   })
 
-  it('writeOnlyWhileLocked refuses to claim or move a job once the lock is lost', async () => {
-    const claim = vi.fn(() => Promise.resolve(job))
-    const { all, moves } = deps({ claim })
+  it('writeOnlyWhileLocked refuses to take or move a job once the lock is lost', async () => {
+    const take = vi.fn(() => Promise.resolve(job))
+    const { all, moves } = deps({ take })
     let held = true
     const guarded = writeOnlyWhileLocked(all, () => held)
-    await expect(guarded.claim(NOW)).resolves.toBe(job)
+    await expect(guarded.take(NOW)).resolves.toBe(job)
 
     held = false
-    await expect(guarded.claim(NOW)).rejects.toThrow(/lock is lost/)
+    await expect(guarded.take(NOW)).rejects.toThrow(/lock is lost/)
     await expect(guarded.move('job-1', { to: 'done', attempt: 0, nextRunAt: null }, NOW)).rejects.toThrow(
       /lock is lost/,
     )
 
-    expect(claim).toHaveBeenCalledTimes(1)
+    expect(take).toHaveBeenCalledTimes(1)
     expect(moves).toEqual([])
   })
 
