@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { readClaimRepo, readCommit, readRepo, type GitHubDeps } from './github-client'
+import {
+  createClaimBranch,
+  createClaimCommit,
+  openDraftPull,
+  readClaimRepo,
+  readCommit,
+  readRepo,
+  type GitHubDeps,
+} from './github-client'
 
 const TOKEN = 'fake-github-token-for-tests'
 const REPO = 'example/steward'
@@ -627,6 +635,122 @@ describe('readCommit', () => {
       ok: false,
       failure: 'setup',
       error: 'GitHub request failed with status 404',
+    })
+  })
+})
+
+describe('the claim writes', () => {
+  const AUTHOR = { name: 'Steward Bot', email: 'steward@example.com' }
+  const commit = { message: 'claim TST-1\n\nsteward-job: job-1', tree: 'b'.repeat(40), parent: SHA, author: AUTHOR }
+
+  it('createClaimCommit sends an empty commit on the parent with the author as committer', async () => {
+    const fake = fakeFetch([() => jsonResponse({ sha: SHA }, 201)])
+    const { deps } = makeDeps(fake.fetch)
+
+    await expect(createClaimCommit(deps, commit)).resolves.toEqual({ ok: true, sha: SHA })
+    expect(fake.calls.map((call) => call.init?.method)).toEqual(['POST'])
+    expect(String(fake.calls[0]?.input)).toBe(`https://api.github.com/repos/${REPO}/git/commits`)
+    expect(JSON.parse(String(fake.calls[0]?.init?.body))).toEqual({
+      message: commit.message,
+      tree: commit.tree,
+      parents: [SHA],
+      author: AUTHOR,
+      committer: AUTHOR,
+    })
+    const headers = new Headers(fake.calls[0]?.init?.headers)
+    expect(headers.get('content-type')).toBe('application/json')
+    expect(headers.get('authorization')).toBe(`Bearer ${TOKEN}`)
+  })
+
+  it('createClaimBranch creates refs/heads/<name> at the commit in one call', async () => {
+    const fake = fakeFetch([() => jsonResponse({ ref: 'refs/heads/TST-1' }, 201)])
+    const { deps } = makeDeps(fake.fetch)
+
+    await expect(createClaimBranch(deps, { name: 'TST-1', sha: SHA })).resolves.toEqual({ ok: true })
+    expect(String(fake.calls[0]?.input)).toBe(`https://api.github.com/repos/${REPO}/git/refs`)
+    expect(JSON.parse(String(fake.calls[0]?.init?.body))).toEqual({ ref: 'refs/heads/TST-1', sha: SHA })
+  })
+
+  it('openDraftPull opens a draft pull request and never forces or asks for a ready one', async () => {
+    const fake = fakeFetch([() => jsonResponse({ number: 1 }, 201)])
+    const { deps } = makeDeps(fake.fetch)
+    const pull = { title: 'TST-1', head: 'TST-1', base: 'main', body: 'Claimed' }
+
+    await expect(openDraftPull(deps, pull)).resolves.toEqual({ ok: true })
+    expect(String(fake.calls[0]?.input)).toBe(`https://api.github.com/repos/${REPO}/pulls`)
+    expect(JSON.parse(String(fake.calls[0]?.init?.body))).toEqual({ ...pull, draft: true })
+  })
+
+  it.each<[string, (deps: GitHubDeps) => Promise<unknown>]>([
+    ['createClaimCommit', (deps) => createClaimCommit(deps, commit)],
+    ['createClaimBranch', (deps) => createClaimBranch(deps, { name: 'TST-1', sha: SHA })],
+    ['openDraftPull', (deps) => openDraftPull(deps, { title: 'T', head: 'T', base: 'main', body: 'b' })],
+  ])('%s reports a 422 as refused, not as a failure', async (_name, call) => {
+    const fake = fakeFetch([() => statusResponse(422)])
+
+    await expect(call(makeDeps(fake.fetch).deps)).resolves.toEqual({ ok: false, refused: true })
+    expect(fake.calls).toHaveLength(1)
+  })
+
+  it.each([
+    {
+      name: 'a 500 it keeps answering',
+      code: 500,
+      failure: 'infra',
+      error: 'GitHub request failed with status 500',
+      waits: [1000, 2000, 4000],
+    },
+    { name: 'a plain 403', code: 403, failure: 'setup', error: 'GitHub request failed with status 403', waits: [] },
+  ] as const)('openDraftPull fails on $name', async ({ code, failure, error, waits }) => {
+    const handlers = Array.from({ length: waits.length + 1 }, () => () => statusResponse(code))
+    const fake = fakeFetch(handlers)
+    const { deps, delays } = makeDeps(fake.fetch)
+
+    const result = await openDraftPull(deps, { title: 'T', head: 'T', base: 'main', body: 'b' })
+
+    expect(result).toEqual({ ok: false, refused: false, failure, error })
+    expect(delays).toEqual(waits)
+  })
+
+  it('openDraftPull fails when the 201 answer is not JSON', async () => {
+    const fake = fakeFetch([() => new Response('<html>', { status: 201 })])
+    const { deps } = makeDeps(fake.fetch)
+
+    await expect(openDraftPull(deps, { title: 'T', head: 'T', base: 'main', body: 'b' })).resolves.toEqual({
+      ok: false,
+      refused: false,
+      failure: 'infra',
+      error: 'GitHub response was not valid JSON',
+    })
+  })
+
+  it.each<[string, (deps: GitHubDeps) => Promise<unknown>, Partial<GitHubDeps>]>([
+    ['a bad repository name', (deps) => createClaimCommit(deps, commit), { repo: '../bad' }],
+    ['a bad parent sha', (deps) => createClaimCommit(deps, { ...commit, parent: 'short' }), {}],
+    ['a bad tree sha', (deps) => createClaimCommit(deps, { ...commit, tree: 'short' }), {}],
+    ['a bad branch sha', (deps) => createClaimBranch(deps, { name: 'TST-1', sha: 'short' }), {}],
+    [
+      'a bad repository name for a pull',
+      (deps) => openDraftPull(deps, { title: 'T', head: 'T', base: 'm', body: 'b' }),
+      { repo: '../bad' },
+    ],
+  ])('the claim writes send nothing for %s', async (_name, call, over) => {
+    const fake = fakeFetch([])
+    const { deps } = makeDeps(fake.fetch, over)
+
+    await expect(call(deps)).resolves.toMatchObject({ ok: false, refused: false, failure: 'setup' })
+    expect(fake.calls).toHaveLength(0)
+  })
+
+  it('createClaimCommit fails on a 201 whose sha is missing', async () => {
+    const fake = fakeFetch([() => jsonResponse({}, 201)])
+    const { deps } = makeDeps(fake.fetch)
+
+    await expect(createClaimCommit(deps, commit)).resolves.toEqual({
+      ok: false,
+      refused: false,
+      failure: 'infra',
+      error: 'GitHub write response had an unexpected shape',
     })
   })
 })

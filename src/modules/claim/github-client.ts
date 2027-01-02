@@ -46,6 +46,13 @@ export type ClaimRepoRead = { ok: true; repo: ClaimRepo } | { ok: false; failure
 export type CommitRead =
   { ok: true; message: string; tree: string } | { ok: false; failure: GitHubFailure; error: string }
 
+/** A write GitHub answered 422 to (the state says why, so it is read again), or one that failed. */
+type Refusal = { ok: false; refused: true } | { ok: false; refused: false; failure: GitHubFailure; error: string }
+/** A write's outcome. */
+export type WriteResult = { ok: true } | Refusal
+/** A new commit's id, or why there is none. */
+export type CommitResult = { ok: true; sha: string } | Refusal
+
 type JsonObject = Record<string, unknown>
 
 type JsonResult = { ok: true; json: unknown } | { ok: false; failure: GitHubFailure; error: string }
@@ -319,6 +326,81 @@ export async function readCommit(deps: GitHubDeps, sha: string): Promise<CommitR
   const commit = readCommitBody(reply.json)
   if (commit === null) return claimFail('infra', 'GitHub commit response had an unexpected shape')
   return { ok: true, ...commit }
+}
+
+/** The commit author. It comes from config: GitHub's default used a real email (claim plan). */
+export type ClaimAuthor = { name: string; email: string }
+
+/** One POST. `parse` reads a 2xx answer and returns the value to keep, or null for an unexpected shape. */
+async function write<T>(
+  deps: GitHubDeps,
+  url: string,
+  json: unknown,
+  parse: (body: unknown) => T | null,
+): Promise<{ ok: true; value: T } | Refusal> {
+  const reply = await send(deps, 'POST', url, json)
+  if (!reply.ok) {
+    if (reply.refused) return { ok: false, refused: true }
+    return { ok: false, refused: false, failure: reply.failure, error: reply.error }
+  }
+  const value = parse(reply.json)
+  if (value === null) {
+    return { ok: false, refused: false, failure: 'infra', error: 'GitHub write response had an unexpected shape' }
+  }
+  return { ok: true, value }
+}
+
+/** A 2xx answer with nothing in it to read: any JSON object is a shape GitHub sends. */
+function readObject(json: unknown): true | null {
+  return isJsonObject(json) ? true : null
+}
+
+/** A write that cannot be sent, and no retry will help: a bad repository name or a bad sha. */
+function refusedSetup(error: string): Refusal {
+  return { ok: false, refused: false, failure: 'setup', error }
+}
+
+function readSha(json: unknown): string | null {
+  return isJsonObject(json) && typeof json.sha === 'string' && SHA.test(json.sha) ? json.sha : null
+}
+
+/**
+ * A new commit on top of `parent`, with the tree `tree`, the message `message` and the author `author`.
+ * It has no file change of its own and nothing points at it until `createClaimBranch` does: a failed or
+ * repeated call leaves at most an unreferenced commit behind.
+ *
+ * Refused on a 422 (the state decides what it means); a bad repository name or sha is a `setup` failure,
+ * sent nowhere; any other failure keeps its kind.
+ */
+export async function createClaimCommit(
+  deps: GitHubDeps,
+  commit: { message: string; tree: string; parent: string; author: ClaimAuthor },
+): Promise<CommitResult> {
+  const { message, tree, parent, author } = commit
+  if (!REPO_PATTERN.test(deps.repo)) return refusedSetup('invalid repository name')
+  if (!SHA.test(tree) || !SHA.test(parent)) return refusedSetup('invalid commit sha')
+  const json = { message, tree, parents: [parent], author, committer: author }
+  const result = await write(deps, `${GITHUB_API_URL}/repos/${deps.repo}/git/commits`, json, readSha)
+  return result.ok ? { ok: true, sha: result.value } : result
+}
+
+/** Creates `refs/heads/<name>` at `sha` in one call, so the branch never exists without its commit. Refused on a 422. */
+export async function createClaimBranch(deps: GitHubDeps, branch: { name: string; sha: string }): Promise<WriteResult> {
+  if (!REPO_PATTERN.test(deps.repo)) return refusedSetup('invalid repository name')
+  if (!SHA.test(branch.sha)) return refusedSetup('invalid commit sha')
+  const json = { ref: `refs/heads/${branch.name}`, sha: branch.sha }
+  const result = await write(deps, `${GITHUB_API_URL}/repos/${deps.repo}/git/refs`, json, readObject)
+  return result.ok ? { ok: true } : result
+}
+
+/** Opens a draft pull request from `head` into `base`, never editing one. Refused on a 422 (one exists). */
+export async function openDraftPull(
+  deps: GitHubDeps,
+  pull: { title: string; head: string; base: string; body: string },
+): Promise<WriteResult> {
+  if (!REPO_PATTERN.test(deps.repo)) return refusedSetup('invalid repository name')
+  const result = await write(deps, `${GITHUB_API_URL}/repos/${deps.repo}/pulls`, { ...pull, draft: true }, readObject)
+  return result.ok ? { ok: true } : result
 }
 
 function branchesUrl(repo: string, page: number): string {
