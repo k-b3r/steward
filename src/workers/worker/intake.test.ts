@@ -249,6 +249,7 @@ describe('runWorkerAndIntake', () => {
       isCurrentRun: () => Promise.resolve(true),
       kill: () => Promise.resolve(),
       move: () => Promise.resolve(job),
+      claim: null,
       runner: longJob,
       now: () => new Date('2026-11-21T09:00:00Z'),
       delay: () => new Promise(() => {}),

@@ -1,6 +1,6 @@
 # Plan: claim a ticket with a draft pull request
 
-Status: 2027-01-02. Steps 1 to 3 are built. Decision: [ADR 0020](../adr/0020-claim-with-a-draft-pr.md).
+Status: 2027-01-02. Steps 1 to 4 are built. Decision: [ADR 0020](../adr/0020-claim-with-a-draft-pr.md).
 
 ## What it does
 
@@ -165,7 +165,10 @@ repos. The token comes from `gh auth token --user` and never enters an agent
 container.
 
 Keep it off on real repos while the runner is fake: a claim followed by a fake
-success leaves an empty PR and a `done` job.
+success leaves an empty PR and a `done` job. The worker cannot tell a scratch
+repo from a real one, so it refuses `CLAIM_ENABLED=true` while the runner is
+fake. Step 6 therefore waits for the real runner, unless the owner allows an
+exception.
 
 ## Steps (one small PR each)
 

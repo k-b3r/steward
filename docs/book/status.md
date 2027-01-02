@@ -8,7 +8,7 @@ Last updated: 2027-01-02.
 
 - Repository set up with shared lint, dependency and CI rules: done.
 - `jobs` module: create, read, list, move and claim jobs, lookup by ticket key, known-ticket lookup, open-job count, retry decisions: done.
-- `claim` module: the ticket key match, the GitHub read and write calls, who holds a ticket, the text for GitHub and `claimTicket` (not called by the worker yet): done.
+- `claim` module: the ticket key match, the GitHub read and write calls, who holds a ticket, the text for GitHub and `claimTicket`: done.
 - Database tables and migrations: done.
 - Rules for the folder an agent edited, with a container test ([ADR 0015](../adr/0015-untrusted-agent-folder.md)): check in the runner module.
 - Agent container arguments and the Pi image (runner plan step 2): built; image built by hand.
@@ -17,6 +17,7 @@ Last updated: 2027-01-02.
 - The worker stops the run of a cancelled job, also one cancelled while no worker ran (the kill is a stand-in): done.
 - Commands to list, cancel and retry jobs (`pnpm job:list`, `job:cancel`, `job:retry`): done.
 - Fake runner, delay, and the moves for a finished run: done.
+- The claim in the worker: before a run; a ticket you hold cancels the job. Off by default and refused while the runner is fake: done, never run live.
 - Worker loop with the fake runner: done.
 - One worker per database, held by a Postgres lock: done.
 - Stop cuts off the run and queues the job again; at start, jobs left `running` are recovered (the kill is a stand-in): done.
@@ -26,7 +27,7 @@ Last updated: 2027-01-02.
 
 ## Not built yet
 
-- Claim in the worker: call `claimTicket` after taking a job ([plan](../plans/claim.md)).
+- Claim: one comment on the pull request when a claimed job fails, and a live run on a scratch repository ([plan](../plans/claim.md)).
 - Linear writes: write back to Linear. See the gaps below.
 - Failure classifier: turn an error into `infra`, `agent` or `setup`.
 - Real agent runner: a fresh clone and sandboxed containers ([plan](../plans/runner.md)).
@@ -49,7 +50,7 @@ Last updated: 2027-01-02.
 ## Next
 
 1. **The owner's first dry run** of intake on the personal workspace ([how](intake-module.md#the-first-dry-run)).
-2. The claim in the worker ([plan](../plans/claim.md)) and the real runner ([plan](../plans/runner.md)).
+2. The rest of the claim ([plan](../plans/claim.md)) and the real runner ([plan](../plans/runner.md)).
 
 ## Open decisions
 

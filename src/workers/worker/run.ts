@@ -1,6 +1,8 @@
-import { failureMove, interruptedMove, successMove, type Job } from '../../modules/jobs'
+import { ClaimError, type ClaimResult } from '../../modules/claim'
+import { cancelMove, failureMove, interruptedMove, successMove, type Job } from '../../modules/jobs'
 import type { AgentRunner, RunResult } from '../../modules/runner'
 import { withTimeout, type Delay } from '../../platform/delay'
+import type { TicketClaim } from './claim'
 import { endRun, killRun, labelOf, message, recover, releaseLeftRuns, type RecoveryDeps } from './recover'
 
 /** How long the worker waits when no job is due, or after an error. */
@@ -20,19 +22,23 @@ export type WorkerDeps = RecoveryDeps & {
   take: (now: Date) => Promise<Job | null>
   /** True while the job is still `running` on the run it was taken with. */
   isCurrentRun: (job: Job) => Promise<boolean>
+  /** Marks a job's ticket as taken on GitHub before its run; null while the claim is off. */
+  claim: TicketClaim | null
   runner: AgentRunner
 }
 
 /**
- * `deps` with every job write, release and kill refused once the worker lock is lost, since another worker
- * may own the jobs and their runs by then. The job stays `running`, for that worker or the next
- * start to deal with.
+ * `deps` with every job write, ticket claim, release and kill refused once the worker lock is lost, since
+ * another worker may own the jobs and their runs by then. The job stays `running`, for that worker or the
+ * next start to deal with.
  */
 export function writeOnlyWhileLocked(deps: WorkerDeps, holdsLock: () => boolean): WorkerDeps {
   const guard = <T>(act: () => Promise<T>) =>
     holdsLock() ? act() : Promise.reject(new Error('the worker lock is lost, nothing is written or killed'))
+  const { claim } = deps
   return {
     ...deps,
+    claim: claim && { ticket: (job, signal) => guard(() => claim.ticket(job, signal)) },
     take: (now) => guard(() => deps.take(now)),
     move: (id, move, now) => guard(() => deps.move(id, move, now)),
     release: (job) => guard(() => deps.release(job)),
@@ -113,11 +119,30 @@ export async function waitForLock<T>(
   }
 }
 
-async function runSafely(runner: AgentRunner, job: Job, signal: AbortSignal): Promise<RunResult> {
+/** What came of a run: the agent's result, or the claim finding that the owner holds the ticket. */
+type Outcome = RunResult | Extract<ClaimResult, { kind: 'owner' }>
+
+/**
+ * Claims the job's ticket, when the claim is on, then runs the agent. No agent runs for a ticket the owner
+ * holds, nor once `signal` has aborted, which can happen while the claim is made.
+ */
+async function claimAndRun(deps: WorkerDeps, job: Job, signal: AbortSignal): Promise<Outcome> {
+  if (deps.claim) {
+    const claimed = await deps.claim.ticket(job, signal)
+    if (claimed.kind === 'owner') return claimed
+    // The worker drops what a run that was cut off answers.
+    if (signal.aborted) return { ok: false, failure: { kind: 'infra', reason: 'aborted before the run started' } }
+  }
+  return deps.runner(job, signal)
+}
+
+/** `claimAndRun`, with what it throws as a failed run: of the claim's kind for a claim, else `infra`. */
+async function runSafely(deps: WorkerDeps, job: Job, signal: AbortSignal): Promise<Outcome> {
   try {
-    return await runner(job, signal)
+    return await claimAndRun(deps, job, signal)
   } catch (error) {
-    return { ok: false, failure: { kind: 'infra', reason: message(error) } }
+    const kind = error instanceof ClaimError ? error.failure : 'infra'
+    return { ok: false, failure: { kind, reason: message(error) } }
   }
 }
 
@@ -147,7 +172,7 @@ async function requeueStopped(deps: WorkerDeps, job: Job): Promise<void> {
  * Ends a run the stop cut off. The job is queued again only when the runner has ended and the kill
  * confirms nothing is left. Otherwise it stays `running`, and startup recovery deals with it.
  */
-async function endStoppedRun(deps: WorkerDeps, job: Job, run: Promise<RunResult>): Promise<void> {
+async function endStoppedRun(deps: WorkerDeps, job: Job, run: Promise<Outcome>): Promise<void> {
   const ended = await withTimeout(run, ABORT_GRACE_MS, deps.delay).then(
     () => true,
     () => false,
@@ -195,16 +220,26 @@ async function endCancelledRun(deps: WorkerDeps, job: Job): Promise<void> {
  * `CANCEL_GRACE_MS` to end, then whatever is left is killed. The job is released once the kill is
  * confirmed, whether or not the runner has settled, so one that ignores the cancel cannot hang the worker.
  */
-async function stopCancelledRun(deps: WorkerDeps, job: Job, run: Promise<RunResult>): Promise<void> {
+async function stopCancelledRun(deps: WorkerDeps, job: Job, run: Promise<Outcome>): Promise<void> {
   deps.log(`${labelOf(job)}: cancelled, stopping its run`)
   // `run` never rejects, so only the grace running out can: either way the kill comes next.
   await withTimeout(run, CANCEL_GRACE_MS, deps.delay).catch(() => {})
   await endCancelledRun(deps, job)
 }
 
+/** Cancels a job whose ticket the owner holds. No agent ran, so its run is released at once. */
+async function cancelForOwner(deps: WorkerDeps, job: Job, reason: string): Promise<void> {
+  // A taken job is `running`, so there is a move to make. It is refused once a person has changed the job.
+  await deps.move(job.id, cancelMove(job)!, deps.now())
+  deps.log(`${labelOf(job)}: cancelled, the owner holds the ticket (${reason})`)
+  await endCancelledRun(deps, job)
+}
+
 /**
  * Takes one due job, runs it and records the result. Returns false when no job was due.
  * A runner that throws counts as an `infra` failure, so the job does not stay `running`.
+ * When the claim is on, the ticket is claimed before the agent runs: a ticket the owner holds cancels the
+ * job and runs no agent, and a claim that fails is a failed run of the claim's kind.
  * While the run goes on, the job is checked every `CANCEL_CHECK_MS`: once cancelled, the run is stopped
  * (`stopCancelledRun`) and no result is written, as when the cancel comes in just as the run ends.
  * When `stop` aborts before the result is in hand, the run is cut off (`endStoppedRun`): the job is
@@ -226,7 +261,7 @@ export async function runOnce(deps: WorkerDeps, stop: AbortSignal): Promise<bool
   const cancelled = new AbortController()
   const finished = new AbortController()
   const signal = AbortSignal.any([stop, cancelled.signal])
-  const run = runSafely(deps.runner, job, signal)
+  const run = runSafely(deps, job, signal)
   void watchForCancel(deps, job, cancelled, AbortSignal.any([finished.signal, stop]))
   const result = await unlessAborted(run, signal)
   finished.abort()
@@ -244,6 +279,10 @@ export async function runOnce(deps: WorkerDeps, stop: AbortSignal): Promise<bool
   if (!current) {
     deps.log(`${label}: cancelled, its result is dropped`)
     await endCancelledRun(deps, job)
+    return true
+  }
+  if ('kind' in result) {
+    await cancelForOwner(deps, job, result.reason)
     return true
   }
   const now = deps.now()

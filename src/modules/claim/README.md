@@ -1,6 +1,6 @@
 # claim
 
-Says who holds a ticket on GitHub (plan: `docs/plans/claim.md`), and makes the claim: a branch named the ticket key, one empty commit with the marker, and a draft pull request. It also holds what intake shares with it (the key match, the lists read). Nothing calls the claim yet.
+Says who holds a ticket on GitHub (plan: `docs/plans/claim.md`), and makes the claim: a branch named the ticket key, one empty commit with the marker, and a draft pull request. It also holds what intake shares with it (the key match, the lists read). The worker claims a ticket before its run when the claim is turned on (`src/workers/worker/claim.ts`); it is off by default.
 
 - Tables owned: none.
 - Public API (`index.ts`): `namesKey`, `holderOf`, `claimTicket`, `ClaimError`, `parseClaimSettings`, `readRepo`, `REPO_PATTERN`, and the types `ClaimSettings`, `ClaimSettingsResult`, `Env`, `Claim`, `Holder`, `RepoView`, `GitHubDeps`, `PullRequest`, `ClaimDeps`, `ClaimJob` and `ClaimResult`.

@@ -51,6 +51,7 @@ const depsAt = (now: Date, runner: AgentRunner): WorkerDeps => ({
   kill: fakeKiller,
   isCurrentRun: (job) => isRunCurrent(db, job),
   move: (id, move, at) => moveJob(db, id, move, at),
+  claim: null,
   runner,
   now: () => now,
   delay: () => Promise.resolve(),
@@ -74,6 +75,16 @@ describe('worker against a real database', () => {
     await runOnce(depsAt(new Date(NOW.getTime() + 30_000), broken), live())
     await runOnce(depsAt(new Date(NOW.getTime() + 90_000), broken), live())
     expect(await getJob(db, job.id)).toMatchObject({ state: 'failed', attempt: 3, nextRunAt: null })
+  })
+
+  it('a job whose ticket the owner holds is cancelled, its run released, and not taken again', async () => {
+    const job = await newJob('TST-8')
+    const claim = { ticket: () => Promise.resolve({ kind: 'owner' as const, reason: 'other-branch' as const }) }
+
+    await runOnce({ ...depsAt(NOW, fakeRunner()), claim }, live())
+
+    expect(await getJob(db, job.id)).toMatchObject({ state: 'cancelled', attempt: 0, runId: null })
+    expect(await claimNextJob(db, NOW)).toBeNull()
   })
 
   it('a stopped run goes back to queued with no failure and no attempt used, due at once', async () => {

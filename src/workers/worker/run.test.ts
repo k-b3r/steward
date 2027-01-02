@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { ClaimError, type ClaimResult } from '../../modules/claim'
 import type { Job, Move } from '../../modules/jobs'
 import { fakeRunner, type AgentRunner } from '../../modules/runner'
 import type { Delay } from '../../platform/delay'
@@ -15,6 +16,7 @@ import {
   writeOnlyWhileLocked,
   type WorkerDeps,
 } from './run'
+import type { TicketClaim } from './claim'
 
 const NOW = new Date('2026-11-21T09:00:00Z')
 const job = { id: 'job-1', state: 'running', attempt: 0, maxAttempts: 3, workItem: { ticketKey: 'TST-1' } } as Job
@@ -33,6 +35,7 @@ function deps(over: Partial<WorkerDeps> = {}) {
       moves.push(move)
       return Promise.resolve(job)
     },
+    claim: null,
     runner: fakeRunner(),
     now: () => NOW,
     // The check for a cancel never comes due unless a test asks for it; every other wait ends at once.
@@ -320,6 +323,139 @@ describe('runOnce when a person cancels the running job', () => {
     expect(checks).toBe(3)
     expect(calls).toEqual(['kill', 'release'])
     expect(lines.filter((line) => line.includes('cannot check for a cancel'))).toHaveLength(1)
+  })
+})
+
+describe('runOnce with the claim on', () => {
+  const ready: ClaimResult = { kind: 'ready' }
+  const owner: ClaimResult = { kind: 'owner', reason: 'other-branch' }
+  const claims = (ticket: TicketClaim['ticket']): TicketClaim => ({ ticket })
+  /** The check for a cancel and the grace end at once; every other wait never does. */
+  const due: Delay = (ms) => (ms === CANCEL_CHECK_MS || ms === CANCEL_GRACE_MS ? Promise.resolve() : never(ms))
+
+  function claiming(over: Partial<WorkerDeps> = {}) {
+    const calls: string[] = []
+    const runner = vi.fn(() => {
+      calls.push('run')
+      return Promise.resolve({ ok: true as const })
+    })
+    const made = deps({
+      runner,
+      kill: () => {
+        calls.push('kill')
+        return Promise.resolve()
+      },
+      release: () => {
+        calls.push('release')
+        return Promise.resolve()
+      },
+      ...over,
+    })
+    return { ...made, calls, runner }
+  }
+
+  it('runOnce claims the ticket of the job before the agent runs', async () => {
+    const claimed: Job[] = []
+    const { all, calls, moves } = claiming({
+      claim: claims((running) => {
+        claimed.push(running)
+        calls.push('claim')
+        return Promise.resolve(ready)
+      }),
+    })
+
+    await runOnce(all, live())
+
+    expect(claimed).toEqual([job])
+    expect(calls).toEqual(['claim', 'run'])
+    expect(moves).toMatchObject([{ to: 'done' }])
+  })
+
+  it('runOnce cancels a job whose ticket the owner holds, runs no agent and releases its run', async () => {
+    const { all, calls, moves, lines } = claiming({ claim: claims(() => Promise.resolve(owner)) })
+
+    await expect(runOnce(all, live())).resolves.toBe(true)
+
+    expect(moves).toEqual([{ from: 'running', to: 'cancelled', attempt: 0, nextRunAt: null }])
+    expect(calls).toEqual(['kill', 'release'])
+    expect(lines).toContain('job TST-1 (job-1): cancelled, the owner holds the ticket (other-branch)')
+  })
+
+  it.each([
+    ['infra', 'queued'],
+    ['setup', 'failed'],
+  ] as const)('runOnce takes a claim that fails as %s to %s, and runs no agent', async (kind, to) => {
+    const failure = new ClaimError(kind, 'GitHub request failed with status 500')
+    const { all, moves, runner } = claiming({ claim: claims(() => Promise.reject(failure)) })
+
+    await runOnce(all, live())
+
+    expect(moves).toMatchObject([{ to, attempt: 1, failure: { kind, reason: failure.message } }])
+    expect(runner).not.toHaveBeenCalled()
+  })
+
+  it('a cancel during the claim aborts it, and no agent starts even if the claim still succeeds', async () => {
+    let finish = () => {}
+    let signal: AbortSignal | undefined
+    const { all, calls, moves, runner } = claiming({
+      isCurrentRun: () => Promise.resolve(false),
+      delay: due,
+      claim: claims((_job, aborted) => {
+        signal = aborted
+        return new Promise((resolve) => (finish = () => resolve(ready)))
+      }),
+    })
+
+    await runOnce(all, live())
+    finish()
+    await new Promise(setImmediate)
+
+    expect(signal?.aborted).toBe(true)
+    expect(runner).not.toHaveBeenCalled()
+    expect(calls).toEqual(['kill', 'release'])
+    expect(moves).toEqual([])
+  })
+
+  it('a stop during the claim queues the job again and starts no agent', async () => {
+    const stop = new AbortController()
+    const { all, moves, runner } = claiming({
+      delay: never,
+      claim: claims(async () => {
+        stop.abort()
+        return ready
+      }),
+    })
+
+    await runOnce(all, stop.signal)
+
+    expect(runner).not.toHaveBeenCalled()
+    expect(moves).toEqual([REQUEUED])
+  })
+
+  it('runOnce drops the claim answer of a job that a person cancelled meanwhile', async () => {
+    const { all, calls, moves } = claiming({
+      isCurrentRun: () => Promise.resolve(false),
+      delay: never,
+      claim: claims(() => Promise.resolve(owner)),
+    })
+
+    await runOnce(all, live())
+
+    expect(moves).toEqual([])
+    expect(calls).toEqual(['kill', 'release'])
+  })
+
+  it('writeOnlyWhileLocked claims no ticket once the lock is lost, since another worker may own the job', async () => {
+    const ticket = vi.fn(() => Promise.resolve(ready))
+    const { all } = deps({ claim: claims(ticket) })
+
+    await expect(writeOnlyWhileLocked(all, () => false).claim?.ticket(job, live())).rejects.toThrow(/lock is lost/)
+
+    expect(ticket).not.toHaveBeenCalled()
+  })
+
+  it('writeOnlyWhileLocked leaves the claim off when it is off', () => {
+    expect(writeOnlyWhileLocked(deps().all, () => true).claim).toBeNull()
   })
 })
 

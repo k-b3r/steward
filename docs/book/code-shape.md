@@ -27,6 +27,7 @@ flowchart LR
   folder_modules_runner --> folder_platform
   folder_workers_job --> folder_modules_jobs
   folder_workers_job --> folder_platform
+  folder_workers_worker --> folder_modules_claim
   folder_workers_worker --> folder_modules_intake
   folder_workers_worker --> folder_modules_jobs
   folder_workers_worker --> folder_modules_runner
@@ -45,6 +46,7 @@ flowchart TD
   file_modules_claim_holder_ts["holder.ts"]
   file_modules_claim_index_ts["index.ts"]
   file_modules_claim_match_key_ts["match-key.ts"]
+  file_modules_claim_settings_ts["settings.ts"]
   file_modules_claim_types_ts["types.ts"]
   file_modules_claim_claim_ticket_ts --> file_modules_claim_claim_text_ts
   file_modules_claim_claim_ticket_ts --> file_modules_claim_github_client_ts
@@ -54,6 +56,8 @@ flowchart TD
   file_modules_claim_holder_ts --> file_modules_claim_claim_text_ts
   file_modules_claim_holder_ts --> file_modules_claim_match_key_ts
   file_modules_claim_holder_ts --> file_modules_claim_types_ts
+  file_modules_claim_settings_ts --> file_modules_claim_github_client_ts
+  file_modules_claim_settings_ts --> file_modules_claim_types_ts
 ```
 
 Uses from outside: `modules/jobs`, `platform`.
@@ -158,14 +162,17 @@ Uses from outside: `modules/jobs`, `platform`.
 
 ```mermaid
 flowchart TD
+  file_workers_worker_claim_ts["claim.ts"]
   file_workers_worker_index_ts["index.ts"]
   file_workers_worker_intake_ts["intake.ts"]
   file_workers_worker_recover_ts["recover.ts"]
   file_workers_worker_run_ts["run.ts"]
+  file_workers_worker_index_ts --> file_workers_worker_claim_ts
   file_workers_worker_index_ts --> file_workers_worker_intake_ts
   file_workers_worker_index_ts --> file_workers_worker_run_ts
   file_workers_worker_intake_ts --> file_workers_worker_run_ts
+  file_workers_worker_run_ts --> file_workers_worker_claim_ts
   file_workers_worker_run_ts --> file_workers_worker_recover_ts
 ```
 
-Uses from outside: `modules/intake`, `modules/jobs`, `modules/runner`, `platform`.
+Uses from outside: `modules/claim`, `modules/intake`, `modules/jobs`, `modules/runner`, `platform`.
