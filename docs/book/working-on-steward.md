@@ -86,6 +86,78 @@ pnpm job:cancel TST-12
 
 The worker logs `cancelled, stopping its run` and `its run is stopped`.
 
+## Give steward its own login
+
+Nothing reads this login yet, because the real runner is not built. The plan asks for it and its tests just before that ([runner plan](../plans/runner.md#b-a-second-claude-login-and-token-refresh), test b). Only you run these steps, since they use your real accounts. The commands were read in Pi 1.12.0's code and mostly tried with made-up logins and no network (2027-01-02). The sign-in, a refresh that works and a real model call were not tried.
+
+Never open or print `auth.json`: it holds the logins.
+
+### 1. Make the login
+
+Use a folder that is **not** `~/.pi/agent`. The setting that will name it is `STEWARD_PI_DIR`.
+
+```sh
+export STEWARD_PI_DIR="$HOME/.config/steward/pi"
+mkdir -p -m 700 "$STEWARD_PI_DIR"
+pi --agent-dir "$STEWARD_PI_DIR" auth login anthropic               # sign in with your subscription
+pi --agent-dir "$STEWARD_PI_DIR" auth login opencode-go --api-key   # asks for the key
+pi --agent-dir "$STEWARD_PI_DIR" auth check --provider anthropic    # ready
+pi --agent-dir "$STEWARD_PI_DIR" auth check --provider opencode-go  # ready
+stat -c '%a' "$STEWARD_PI_DIR/auth.json"                            # 600
+```
+
+For the OpenCode Go key, make a second key for steward on opencode.ai if it lets you, so you can revoke it alone. Type the key when asked, not on the command line.
+
+### 2. Does a refresh of one login end the other?
+
+A **refresh** swaps the stored token for a new one. This forces one and says whether it worked. Pi itself reports a failure either way (no token lasts a million hours), so the function looks at when the file last changed. It does not read the file.
+
+```sh
+refresh() {
+  before=$(stat -c '%y' "$1/auth.json")
+  pi --agent-dir "$1" auth print-bearer-token --provider anthropic --min-expiry 1000000h > /dev/null 2>&1
+  if [ "$(stat -c '%y' "$1/auth.json")" != "$before" ]; then echo refreshed; else echo NOT refreshed; fi
+}
+refresh "$HOME/.pi/agent"    # 1. yours
+refresh "$STEWARD_PI_DIR"    # 2. steward's
+refresh "$HOME/.pi/agent"    # 3. yours again
+refresh "$STEWARD_PI_DIR"    # 4. steward's again
+```
+
+All four should say `refreshed`. If 3 does not, steward's refresh ended your login. If 4 does not, yours ended steward's. The worst case is that you log in again.
+
+### 3. Does a token work alone, and live through a refresh?
+
+A container gets only the token, never the login file. This takes a token, refreshes both logins, then uses the old token from an empty folder. The last command calls the real model on your subscription.
+
+```sh
+token=$(pi --agent-dir "$STEWARD_PI_DIR" auth print-bearer-token --provider anthropic --min-expiry 70m)
+refresh "$STEWARD_PI_DIR"
+refresh "$HOME/.pi/agent"
+ask() {
+  (unset ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY && cd "$(mktemp -d)" &&
+    ANTHROPIC_OAUTH_TOKEN="$token" pi --agent-dir "$PWD" --no-approve --model anthropic/claude-sonnet-5-6 -p 'Answer with the word ok')
+}
+ask
+```
+
+- It answers `ok`: a token works alone and lives through a refresh.
+- `401` or `authentication_error`: the refresh ended the token, so a run could lose it half way.
+- Any other error, for example about usage or extra usage: keep the exact text. Steward has to guess that text today.
+
+### 4. Can you revoke steward's login alone?
+
+Remove steward's access on Anthropic's side, in your account settings (where exactly was not checked). `pi auth logout` is not enough: it only forgets the login on this machine. Then:
+
+```sh
+refresh "$STEWARD_PI_DIR"    # should say NOT refreshed
+refresh "$HOME/.pi/agent"    # should say refreshed
+ask                          # does a token already handed out still work?
+unset token
+```
+
+Log steward in again with step 1. Note what each step did: those answers decide how the runner handles logins.
+
 ## Change the database
 
 1. Edit `src/modules/<module>/schema.ts`.
