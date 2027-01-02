@@ -76,20 +76,27 @@ describe('interruptedMove', () => {
 describe('the run a move belongs to', () => {
   const job = { ...running(0), runId: 'run-1' }
 
-  it('a move for a finished or cut off run names that run', () => {
+  it('a move for a finished, cut off or person-requested job names that run', () => {
     expect(successMove(job).runId).toBe('run-1')
     expect(failureMove(job, failure('infra'), NOW).runId).toBe('run-1')
     expect(failureMove(job, failure('setup'), NOW).runId).toBe('run-1')
     expect(interruptedMove(job).runId).toBe('run-1')
+    expect(cancelMove(job)!.runId).toBe('run-1')
+    const cancelled = { ...job, state: 'cancelled' as const }
+    expect(manualRetryMove(cancelled)!.runId).toBe('run-1')
+    expect(() => checkMove({ ...job, runId: 'run-2' }, cancelMove(job)!)).toThrow("no longer the job's")
+    expect(() => checkMove({ ...cancelled, runId: 'run-2' }, manualRetryMove(cancelled)!)).toThrow(
+      "no longer the job's",
+    )
   })
 })
 
 describe('the moves a person asks for', () => {
-  const inState = (state: JobState, attempt = 2): Job => ({ ...running(attempt), state })
+  const inState = (state: JobState, attempt = 2): Job => ({ ...running(attempt), state, runId: 'run-1' })
 
   it.each<JobState>(['queued', 'running'])('cancelMove cancels a %s job and keeps its attempt', (state) => {
     const move = cancelMove(inState(state))!
-    expect(move).toEqual({ from: state, to: 'cancelled', attempt: 2, nextRunAt: null })
+    expect(move).toEqual({ from: state, to: 'cancelled', attempt: 2, nextRunAt: null, runId: 'run-1' })
     expect(() => checkMove(inState(state), move)).not.toThrow()
   })
 
@@ -99,7 +106,7 @@ describe('the moves a person asks for', () => {
 
   it.each<JobState>(['failed', 'cancelled'])('manualRetryMove queues a %s job again with attempt 0', (state) => {
     const move = manualRetryMove(inState(state))!
-    expect(move).toEqual({ from: state, to: 'queued', attempt: 0, nextRunAt: null })
+    expect(move).toEqual({ from: state, to: 'queued', attempt: 0, nextRunAt: null, runId: 'run-1' })
     expect(() => checkMove(inState(state), move)).not.toThrow()
   })
 
