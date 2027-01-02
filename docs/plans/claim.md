@@ -193,7 +193,7 @@ check lands.
    existing `claim` dependency to `take` in its own commit, separate from the
    behavior change. Tests: off means no call; owner means cancel with no run;
    error means retry.
-5. Failure comment, including the rerun case.
+5. Failure comment, including the rerun case and a comment that cannot be posted.
 6. One live run on the scratch repo with a `TST-` key: claim, rerun, owner
    branch, forced failure. Record the date. Then clean up.
 
