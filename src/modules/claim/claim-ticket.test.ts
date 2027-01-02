@@ -1,14 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Job } from '../jobs'
 import { claimCommitMessage } from './claim-text'
-import {
-  ClaimError,
-  claimHolds,
-  claimTicket,
-  noteFailure,
-  noteSubagentFailure,
-  type ClaimDeps,
-} from './claim-ticket'
+import { ClaimError, claimHolds, claimTicket, noteFailure, noteSubagentFailure, type ClaimDeps } from './claim-ticket'
 
 const TOKEN = 'fake-github-token-for-tests'
 const REPO = 'example/steward'

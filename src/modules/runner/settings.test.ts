@@ -36,7 +36,8 @@ describe('parseRunnerSettings', () => {
   it('names every missing setting, among them the login dir', () => {
     expect(parseRunnerSettings({ RUNNER: 'agent' })).toEqual({
       ok: false,
-      error: 'STEWARD_INSTANCE is not set; RUNS_DIR is not set; STEWARD_PI_DIR is not set; STEWARD_INSTANCE_FILE is not set',
+      error:
+        'STEWARD_INSTANCE is not set; RUNS_DIR is not set; STEWARD_PI_DIR is not set; STEWARD_INSTANCE_FILE is not set',
     })
     expect(parseRunnerSettings({ ...AGENT, STEWARD_PI_DIR: '' })).toEqual({
       ok: false,
