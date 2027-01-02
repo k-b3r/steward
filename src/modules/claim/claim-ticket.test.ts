@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Job } from '../jobs'
 import { claimCommitMessage } from './claim-text'
-import { ClaimError, claimTicket, type ClaimDeps } from './claim-ticket'
+import { ClaimError, claimTicket, noteFailure, type ClaimDeps } from './claim-ticket'
 
 const TOKEN = 'fake-github-token-for-tests'
 const REPO = 'example/steward'
@@ -24,8 +24,8 @@ const JOB: Pick<Job, 'id' | 'workItem'> = {
   },
 }
 
-type Route = 'GET /' | 'GET /branches' | 'GET /pulls' | 'GET /git/commits' | Write
-type Write = 'POST /git/commits' | 'POST /git/refs' | 'POST /pulls'
+type Route = 'GET /' | 'GET /branches' | 'GET /pulls' | 'GET /git/commits' | 'GET /issues/comments' | Write
+type Write = 'POST /git/commits' | 'POST /git/refs' | 'POST /pulls' | 'POST /issues/comments'
 type Call = { route: Route; url: string; body: Record<string, unknown> | undefined }
 /** Answers one request in place of the fake. `apply` does what GitHub would do and returns its answer. */
 type Hook = (apply: () => Response) => Response
@@ -52,6 +52,7 @@ const serverErrorAfter: Hook = (apply) => {
 
 function pull(over: Record<string, unknown> = {}) {
   return {
+    number: 7,
     title: 'TST-12',
     head: { ref: 'TST-12', sha: OWNER_SHA, repo: { full_name: REPO } },
     base: { repo: { full_name: REPO } },
@@ -68,6 +69,8 @@ class FakeGitHub {
   branches = new Map([['main', MAIN]])
   commits = new Map([[MAIN, { message: 'init', tree: { sha: MAIN_TREE } }]])
   pulls: Array<ReturnType<typeof pull>> = []
+  /** The text of the comments on the pull request. */
+  comments: string[] = []
   info: unknown = { default_branch: 'main', private: true }
   calls: Call[] = []
   private hooks = new Map<Route, Hook[]>()
@@ -95,16 +98,25 @@ class FakeGitHub {
   fetch = (async (input: string, init: RequestInit): Promise<Response> => {
     const url = new URL(input)
     const path = url.pathname.replace(`/repos/${REPO}`, '') || '/'
-    const route = `${init.method} ${path.replace(/^(\/git\/commits)\/.+$/, '$1')}` as Route
+    const named = path.replace(/^(\/git\/commits)\/.+$/, '$1').replace(/^(\/issues)\/7(\/comments)$/, '$1$2')
+    const route = `${init.method} ${named}` as Route
     const body = init.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined
     this.calls.push({ route, url: input, body })
     const authorized = new Headers(init.headers).get('authorization') === `Bearer ${TOKEN}`
     if (init.method !== 'GET' && init.method !== 'POST') throw new Error(`unexpected method ${init.method}`)
-    const apply = () => (authorized ? this.answer(route, path, body ?? {}) : json({}, 401))
+    const page = Number(url.searchParams.get('page') ?? 1)
+    const apply = () => (authorized ? this.answer(route, path, body ?? {}, page) : json({}, 401))
     return this.hooks.get(route)?.shift()?.(apply) ?? apply()
   }) as unknown as typeof fetch
 
-  private answer(route: Route, path: string, body: Record<string, unknown>): Response {
+  private answer(route: Route, path: string, body: Record<string, unknown>, page: number): Response {
+    if (route === 'GET /issues/comments') {
+      return json(this.comments.slice((page - 1) * 100, page * 100).map((text) => ({ body: text })))
+    }
+    if (route === 'POST /issues/comments') {
+      this.comments.push(String(body.body))
+      return json({}, 201)
+    }
     if (route === 'GET /') return json(this.info)
     if (route === 'GET /branches') return json([...this.branches].map(([name, sha]) => ({ name, commit: { sha } })))
     if (route === 'GET /pulls') return json(this.pulls)
@@ -146,8 +158,8 @@ function github() {
   return fake
 }
 
-async function claim(fake: FakeGitHub, over: Partial<ClaimDeps> = {}) {
-  const deps: ClaimDeps = {
+function depsFor(fake: FakeGitHub, over: Partial<ClaimDeps> = {}): ClaimDeps {
+  return {
     repo: REPO,
     token: TOKEN,
     account: 'Owner-Login',
@@ -159,14 +171,21 @@ async function claim(fake: FakeGitHub, over: Partial<ClaimDeps> = {}) {
     },
     ...over,
   }
+}
+
+/** What `act` answers, or the kind and text of the `ClaimError` it throws. */
+async function outcome<T>(act: Promise<T>) {
   try {
-    return await claimTicket(deps, JOB)
+    return await act
   } catch (error) {
     if (!(error instanceof ClaimError)) throw error
     said.push(error.message, error.stack ?? '', JSON.stringify(error))
     return { kind: 'failed' as const, failure: error.failure, error: error.message }
   }
 }
+
+const claim = (fake: FakeGitHub, over: Partial<ClaimDeps> = {}) => outcome(claimTicket(depsFor(fake, over), JOB))
+const note = (fake: FakeGitHub) => outcome(noteFailure(depsFor(fake), JOB))
 
 const READY = { kind: 'ready' }
 const failed = (failure: 'infra' | 'setup') => ({ kind: 'failed', failure })
@@ -434,5 +453,103 @@ describe('claimTicket failures', () => {
     await expect(claim(fake, over)).resolves.toMatchObject(failed('setup'))
 
     expect(fake.calls).toEqual([])
+  })
+})
+
+describe('noteFailure', () => {
+  const MARKER = `<!-- steward:job=${JOB_ID} -->`
+  const COMMENT = `The agent run for this ticket failed. See steward's log.\n\n${MARKER}`
+  const posts = (fake: FakeGitHub) => fake.calls.filter((call) => call.route === 'POST /issues/comments')
+
+  /** A repository where this job has claimed the ticket. */
+  async function claimed() {
+    const fake = github()
+    await claim(fake)
+    return fake
+  }
+
+  it('noteFailure leaves one comment, a fixed sentence and the marker, on its draft pull request', async () => {
+    const fake = await claimed()
+
+    await note(fake)
+
+    expect(posts(fake)).toMatchObject([{ url: `https://api.github.com/repos/${REPO}/issues/7/comments` }])
+    expect(fake.comments).toEqual([COMMENT])
+    expect(said.at(-1)).toBe('claim: TST-12: failure comment added')
+  })
+
+  it('noteFailure adds no second comment when run again, as when the job was not moved', async () => {
+    const fake = await claimed()
+
+    await note(fake)
+    await note(fake)
+
+    expect(fake.comments).toEqual([COMMENT])
+    expect(said.at(-1)).toBe('claim: TST-12: the failure comment is already there')
+  })
+
+  it('noteFailure adds no second comment when the answer to the first was lost', async () => {
+    const fake = await claimed()
+    fake.on('POST /issues/comments', lostAfter)
+
+    await expect(note(fake)).resolves.toMatchObject(failed('infra'))
+    await note(fake)
+
+    expect(fake.comments).toEqual([COMMENT])
+  })
+
+  it('noteFailure finds its comment past the first page, and does not take another job for it', async () => {
+    const fake = await claimed()
+    fake.comments = [...Array<string>(100).fill('<!-- steward:job=other -->')]
+
+    await note(fake)
+    expect(fake.comments).toHaveLength(101)
+    await note(fake)
+
+    expect(fake.comments).toHaveLength(101)
+  })
+
+  it.each<[string, (fake: FakeGitHub) => void]>([
+    ['nothing was claimed', (fake) => (fake.branches.delete('TST-12'), (fake.pulls = []))],
+    ['the owner pushed to the branch', (fake) => fake.push('TST-12', 'my work')],
+    ['the pull request is ready for review', (fake) => (fake.pulls[0]!.draft = false)],
+    ['the pull request was closed', (fake) => (fake.pulls[0]!.state = 'closed')],
+    ['the branch has no pull request', (fake) => (fake.pulls = [])],
+  ])('noteFailure writes nothing when %s', async (_name, arrange) => {
+    const fake = await claimed()
+    arrange(fake)
+    const earlier = fake.writes().length
+
+    await note(fake)
+
+    expect(fake.writes().slice(earlier)).toEqual([])
+    expect(said.at(-1)).toBe('claim: TST-12: no failure comment, it is not a claim of this job with a pull request')
+  })
+
+  type Broken = { route: Route; answer: string; hook: Hook; kind: 'infra' | 'setup'; sent: number }
+  it.each<Broken>([
+    { route: 'GET /issues/comments', answer: '403', hook: status(403), kind: 'setup', sent: 0 },
+    { route: 'GET /issues/comments', answer: 'an unreadable list', hook: () => json([{}]), kind: 'infra', sent: 0 },
+    { route: 'POST /issues/comments', answer: '404', hook: status(404), kind: 'setup', sent: 1 },
+    { route: 'POST /issues/comments', answer: '422', hook: status(422), kind: 'setup', sent: 1 },
+    // The comment may have been taken, so it is not sent again.
+    { route: 'POST /issues/comments', answer: '500', hook: status(500), kind: 'infra', sent: 1 },
+  ])('noteFailure fails when $route answers $answer', async ({ route, hook, kind, sent }) => {
+    const fake = await claimed()
+    fake.on(route, hook)
+
+    await expect(note(fake)).resolves.toMatchObject(failed(kind))
+
+    expect(posts(fake)).toHaveLength(sent)
+  })
+
+  it('noteFailure sends the comment again after a rate limit, which takes nothing', async () => {
+    const fake = await claimed()
+    fake.on('POST /issues/comments', status(429))
+
+    await note(fake)
+
+    expect(posts(fake)).toHaveLength(2)
+    expect(fake.comments).toEqual([COMMENT])
   })
 })
