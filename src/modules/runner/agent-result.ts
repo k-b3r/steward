@@ -65,7 +65,7 @@ function failedSubagentText(message: Record<string, unknown>): unknown[] {
   if (message.role !== 'toolResult' || message.toolName !== 'subagent') return []
   const details = isRecord(message.details) ? message.details : undefined
   const results = Array.isArray(details?.results) ? details.results : undefined
-  if (results) {
+  if (results && results.length > 0) {
     return results
       .filter(
         (result): result is Record<string, unknown> =>

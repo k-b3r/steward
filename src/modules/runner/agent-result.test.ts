@@ -10,7 +10,7 @@ const assistant = (stopReason: string, errorMessage?: string) =>
   })
 const settled = (aborted = false) => line({ type: 'agent_settled', aborted })
 const normal = (extra = '') => session + extra + assistant('stop') + settled()
-const subagent = (results: { status: string; errorMessage?: string }[]) =>
+const subagent = (results: { status: string; errorMessage?: string; stopReason?: string }[]) =>
   line({
     type: 'message_end',
     message: {
@@ -147,11 +147,25 @@ describe('readAgentOutcome', () => {
     const events = normal(
       subagent([
         { status: 'completed' },
-        { status: 'aborted', errorMessage: 'Subagent was aborted' },
+        { status: 'aborted', stopReason: 'Subagent was aborted' },
         { status: 'failed', errorMessage: 'GoUsageLimitError' },
       ]),
     )
     expect(readAgentOutcome(report({ events }))).toEqual(done(['usage-limit', 'failed'], 'usage-limit'))
+  })
+
+  it('notes a failed sub-agent from content text when details has no results, login text included', () => {
+    const toolResult = line({
+      type: 'message_end',
+      message: {
+        role: 'toolResult',
+        toolName: 'subagent',
+        isError: true,
+        content: [{ type: 'text', text: 'Agent error: 401 authentication_error' }],
+        details: { mode: 'single', results: [] },
+      },
+    })
+    expect(readAgentOutcome(report({ events: normal(toolResult) }))).toEqual(done(['failed']))
   })
 
   it('falls back to the tool result text when the sub-agent details are missing', () => {
