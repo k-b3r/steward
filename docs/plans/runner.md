@@ -192,7 +192,7 @@ cannot save it; in a read-only folder it cannot read even a valid login (it must
 and the original keeps the old token. With only the two environment variables, Pi and a sub-agent work with no login
 file.
 
-So no container gets the login file. Still to test:
+So no container gets the login file. Steward's login and these tests: just before building the runner (**Decided**):
 
 - Does Anthropic allow two logins, and does a refresh of one end the other, or a token a container holds? Refresh
   yours, then steward's, then yours again: `pi auth print-bearer-token --provider anthropic --min-expiry 1000000h`
