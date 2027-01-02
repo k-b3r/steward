@@ -76,7 +76,7 @@ A `Move` has the new state, the new `attempt`, the new `nextRunAt`, and a failur
 
 ## The run id
 
-Each time a job enters `running` it gets a new **run id**, in the column `jobs.run_id`. The worker names its run in every move it writes, so a late result of an earlier run cannot change the run the job is on now ([ADR 0021](../adr/0021-run-ids-cancel-and-retry.md)).
+Each time a job enters `running` it gets a new **run id**, in the column `jobs.run_id`. The worker names its run in every move it writes, so a late result of an earlier run cannot change the run the job is on now ([ADR 0021](../adr/0021-run-ids-cancel-and-retry.md)). Every job and row carries `runId`: `null` when it has no live run, never left out.
 
 The id stays while the run may still be alive. It is dropped when the worker moves the job to `done`, `failed` or `queued`, because the run is over by then. A move to `cancelled` keeps it: cancelling a job does not stop its run by itself. The worker stops the run and then releases it (`releaseRun`). Until then the job is not claimed again.
 
