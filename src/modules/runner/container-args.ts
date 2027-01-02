@@ -113,6 +113,11 @@ function isIn(parent: string, child: string): boolean {
   return path === root || path.startsWith(`${root}/`)
 }
 
+function assertImage(image: string): void {
+  const expected = 'an image reference that starts with a letter or digit, so it cannot read as a podman option'
+  assertPattern('image', image, IMAGE_OR_MODEL, expected)
+}
+
 function assertPositiveInteger(field: string, value: number): void {
   if (!Number.isInteger(value) || value < 1) {
     throw new RangeError(`${field} must be a positive whole number, got ${String(value)}`)
@@ -145,6 +150,33 @@ export function containerName(kind: ContainerKind, ids: { instance: string; runI
   assertShort('runId', ids.runId, ID_MAX)
   // The parts are already bounded, so the longest name is 8 + 31 + 1 + 7 + 1 + 64 = 112 characters.
   return `steward-${ids.instance}-${kind}-${ids.runId}`
+}
+
+// Removed when it exits, never pulled during a run, named and labelled so a kill finds it.
+function identityFlags(name: string, input: RunIds): string[] {
+  return [
+    '--rm',
+    '--pull=never',
+    `--name=${name}`,
+    `--label=${RUN_LABELS.instance}=${input.instance}`,
+    `--label=${RUN_LABELS.job}=${input.jobId}`,
+    `--label=${RUN_LABELS.run}=${input.runId}`,
+  ]
+}
+
+function limitFlags(timeoutSeconds: number): string[] {
+  return [
+    `--cpus=${String(CPUS)}`,
+    `--memory=${String(MEMORY_MB)}m`,
+    `--pids-limit=${String(PIDS_LIMIT)}`,
+    `--timeout=${String(timeoutSeconds)}`,
+    '--cap-drop=ALL',
+    '--security-opt=no-new-privileges',
+    // Only the listed variables enter the container. Confirmed live 2027-01-02 (podman 5.7.0): without
+    // --http-proxy=false a host http_proxy enters it.
+    '--http-proxy=false',
+    '--env-host=false',
+  ]
 }
 
 /**
@@ -194,12 +226,7 @@ export function agentRunArgs(input: AgentRunInput): string[] {
       }
     }
   }
-  assertPattern(
-    'image',
-    input.image,
-    IMAGE_OR_MODEL,
-    'an image reference that starts with a letter or digit, so it cannot read as a podman option',
-  )
+  assertImage(input.image)
   assertPattern(
     'model',
     input.model,
@@ -213,28 +240,13 @@ export function agentRunArgs(input: AgentRunInput): string[] {
 
   return [
     'run',
-    '--rm',
-    // A run never downloads an image.
-    '--pull=never',
-    `--name=${name}`,
-    `--label=${RUN_LABELS.instance}=${input.instance}`,
-    `--label=${RUN_LABELS.job}=${input.jobId}`,
-    `--label=${RUN_LABELS.run}=${input.runId}`,
+    ...identityFlags(name, input),
     // Joins the guard's user namespace and network: no rights of its own, open internet without the
     // host's networks (docs/plans/runner.md, test d).
     `--userns=container:${guard}`,
     `--network=container:${guard}`,
     `--user=${String(input.uid)}:${String(input.gid)}`,
-    `--cpus=${String(CPUS)}`,
-    `--memory=${String(MEMORY_MB)}m`,
-    `--pids-limit=${String(PIDS_LIMIT)}`,
-    `--timeout=${String(input.timeoutSeconds)}`,
-    '--cap-drop=ALL',
-    '--security-opt=no-new-privileges',
-    // Only the variables listed below enter the container. Confirmed live 2027-01-02 (podman 5.7.0):
-    // without --http-proxy=false a host http_proxy enters the container.
-    '--http-proxy=false',
-    '--env-host=false',
+    ...limitFlags(input.timeoutSeconds),
     `--volume=${input.copyDir}:${AGENT_PATHS.work}`,
     `--volume=${input.gitDir}:${AGENT_PATHS.gitDir}:ro`,
     `--volume=${input.homeDir}:${AGENT_PATHS.home}`,
