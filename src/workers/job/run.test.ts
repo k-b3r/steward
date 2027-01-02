@@ -127,7 +127,7 @@ describe('runCommand cancel', () => {
 
     await expect(runCommand(all, cancel('tst-1'))).resolves.toBe(0)
 
-    expect(moves).toEqual([{ from: 'queued', to: 'cancelled', attempt: 1, nextRunAt: null }])
+    expect(moves).toEqual([{ from: 'queued', to: 'cancelled', attempt: 1, nextRunAt: null, runId: null }])
     expect(out).toEqual([`job TST-1 (${ID}): cancelled`])
     noTicketText(out)
   })
@@ -174,7 +174,7 @@ describe('runCommand retry', () => {
 
     await expect(runCommand(all, retry())).resolves.toBe(0)
 
-    expect(moves).toEqual([{ from: 'failed', to: 'queued', attempt: 0, nextRunAt: null }])
+    expect(moves).toEqual([{ from: 'failed', to: 'queued', attempt: 0, nextRunAt: null, runId: null }])
     expect(out).toEqual([`job TST-1 (${ID}): queued again, attempts reset to 0`])
   })
 
