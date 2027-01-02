@@ -1,6 +1,6 @@
 # Plan: claim a ticket with a draft pull request
 
-Status: 2027-01-02. Steps 1 to 5 are built. Decision: [ADR 0020](../adr/0020-claim-with-a-draft-pr.md).
+Status: 2027-01-02. Steps 1 to 6 are done (step 6: one-off live trial on the scratch repo). Decision: [ADR 0020](../adr/0020-claim-with-a-draft-pr.md).
 
 ## What it does
 
@@ -210,6 +210,18 @@ owner's.
 - Deleting the branch closes its PR.
 - `TST-1` and `tst-1` can both exist; `TST-1/x` blocks creating `TST-1`.
 - Not checked: a public repo, rate-limit responses, branch protection.
+
+### Live trial (2027-01-02, private scratch repo)
+
+A one-off script called `claimTicket` and `noteFailure` directly, outside the worker, with a hard-coded guard that refuses any repository other than the private scratch repo. The token came from `gh auth token --user k-b3r` into a variable and was never printed or logged.
+
+- Claim `TST-7101` (job `trial-tst-7101`): `ready`; branch `TST-7101` on one empty commit (`claim TST-7101`, last line `steward-job: trial-tst-7101`, no files), draft PR #12 titled `TST-7101`, private body with the ticket link up to the key, the fixed line and the hidden marker.
+- Rerun of the same claim: `ready`, logged as already claimed; still one branch and one PR.
+- Hand-made branch `feat/TST-7102-x` for `TST-7102`: `owner`, `other-branch`; nothing written.
+- Hand-made branch `TST-7103` at the default branch tip for `TST-7103`: `owner`, `unmarked-branch`; nothing written.
+- `noteFailure` for `TST-7101`: one comment with the fixed sentence and the hidden marker; rerun found the marker and added no second comment (still one).
+- Cleanup: PR #12 closed and branches `TST-7101`, `feat/TST-7102-x` and `TST-7103` deleted; the repository showed only its original branches and pull requests afterwards.
+- Real GitHub matched the plan and the code; no code fix was needed. The worker's fake-runner refusal was left unchanged.
 
 ## Open questions
 

@@ -21,7 +21,7 @@ Last updated: 2027-01-02.
 - The worker stops the run of a cancelled job, also one cancelled while no worker ran (the kill is a stand-in): done.
 - Commands to list, cancel and retry jobs (`pnpm job:list`, `job:cancel`, `job:retry`): done.
 - Fake runner, delay, and the moves for a finished run: done.
-- The claim in the worker: before a run; a ticket you hold cancels the job, and a job that fails gets one comment on its pull request. Off by default and refused while the runner is fake: done, never run live.
+- The claim in the worker: before a run; a ticket you hold cancels the job, and a job that fails gets one comment on its pull request. Off by default and refused while the runner is fake: done, never run live in the worker. One-off live trial of `claimTicket` and `noteFailure` on the private scratch repo (claim, rerun, owner branch, one failure comment): done, 2027-01-02.
 - Worker loop with the fake runner: done.
 - One worker per database, held by a Postgres lock: done.
 - Stop cuts off the run and queues the job again; at start, jobs left `running` are recovered (the kill is a stand-in): done.
@@ -33,7 +33,6 @@ Last updated: 2027-01-02.
 
 ## Not built yet
 
-- Claim: a live run on a scratch repository ([plan](../plans/claim.md)).
 - Linear writes: write back to Linear. See the gaps below.
 - Failure classifier: turn an error into `infra`, `agent` or `setup`.
 - Real agent runner: a fresh clone, sandboxed containers and the job wiring that uses the run outcome ([plan](../plans/runner.md)).
@@ -54,7 +53,7 @@ Last updated: 2027-01-02.
 ## Next
 
 1. **The owner's first dry run** of intake on the personal workspace ([how](intake-module.md#the-first-dry-run)).
-2. The rest of the claim ([plan](../plans/claim.md)) and the real runner ([plan](../plans/runner.md)).
+2. The real runner ([plan](../plans/runner.md)); the claim stays off until it exists.
 
 ## Open decisions
 
