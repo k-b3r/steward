@@ -17,6 +17,7 @@ const branch = (name: string) => ({ name, sha: 'tip' })
 /** An open draft PR by the owner from the key branch, at its tip, unless `over` says otherwise. */
 function pull(over: Partial<ClaimPull> = {}): ClaimPull {
   return {
+    number: 7,
     title: 'TST-12',
     headBranch: 'TST-12',
     headSha: 'tip',

@@ -6,6 +6,7 @@ export type Branch = { name: string; sha: string }
 
 /** A pull request with the facts that say who holds a ticket, beyond what intake reads. */
 export type ClaimPull = PullRequest & {
+  number: number
   headSha: string
   draft: boolean
   /** The head branch is in another repository. */

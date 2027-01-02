@@ -38,7 +38,10 @@ export function writeOnlyWhileLocked(deps: WorkerDeps, holdsLock: () => boolean)
   const { claim } = deps
   return {
     ...deps,
-    claim: claim && { ticket: (job, signal) => guard(() => claim.ticket(job, signal)) },
+    claim: claim && {
+      ticket: (job, signal) => guard(() => claim.ticket(job, signal)),
+      noteFailure: (job, signal) => guard(() => claim.noteFailure(job, signal)),
+    },
     take: (now) => guard(() => deps.take(now)),
     move: (id, move, now) => guard(() => deps.move(id, move, now)),
     release: (job) => guard(() => deps.release(job)),
@@ -227,6 +230,29 @@ async function stopCancelledRun(deps: WorkerDeps, job: Job, run: Promise<Outcome
   await endCancelledRun(deps, job)
 }
 
+/** True while the job is still on this run. A check that fails says yes: the move is refused if it is not. */
+async function stillCurrent(deps: WorkerDeps, job: Job): Promise<boolean> {
+  return deps.isCurrentRun(job).catch((error: unknown) => {
+    deps.log(`${labelOf(job)}: cannot check for a cancel (${safeMessage(error)}), writing the result`)
+    return true
+  })
+}
+
+/** Ends the run of a job a person cancelled as its run ended: nothing of its result is written. */
+async function dropResult(deps: WorkerDeps, job: Job): Promise<void> {
+  deps.log(`${labelOf(job)}: cancelled, its result is dropped`)
+  await endCancelledRun(deps, job)
+}
+
+/** Says on the ticket's pull request that the job failed. What cannot be said is logged: the job still moves. */
+async function noteSafely(deps: WorkerDeps, claim: TicketClaim, job: Job, signal: AbortSignal): Promise<void> {
+  try {
+    await claim.noteFailure(job, signal)
+  } catch (error) {
+    deps.log(`${labelOf(job)}: cannot leave the failure comment (${safeMessage(error)})`)
+  }
+}
+
 /** Cancels a job whose ticket the owner holds. No agent ran, so its run is released at once. */
 async function cancelForOwner(deps: WorkerDeps, job: Job, reason: string): Promise<void> {
   // A taken job is `running`, so there is a move to make. It is refused once a person has changed the job.
@@ -239,7 +265,8 @@ async function cancelForOwner(deps: WorkerDeps, job: Job, reason: string): Promi
  * Takes one due job, runs it and records the result. Returns false when no job was due.
  * A runner that throws counts as an `infra` failure, so the job does not stay `running`.
  * When the claim is on, the ticket is claimed before the agent runs: a ticket the owner holds cancels the
- * job and runs no agent, and a claim that fails is a failed run of the claim's kind.
+ * job and runs no agent, and a claim that fails is a failed run of the claim's kind. A job that moves to
+ * `failed` first gets its failure comment; an automatic retry gets none.
  * While the run goes on, the job is checked every `CANCEL_CHECK_MS`: once cancelled, the run is stopped
  * (`stopCancelledRun`) and no result is written, as when the cancel comes in just as the run ends.
  * When `stop` aborts before the result is in hand, the run is cut off (`endStoppedRun`): the job is
@@ -270,15 +297,9 @@ export async function runOnce(deps: WorkerDeps, stop: AbortSignal): Promise<bool
     else await stopCancelledRun(deps, job, run)
     return true
   }
-  // A cancel can come in after the last check: its result is dropped. A check that fails leaves the move to
-  // decide, which is refused once the job is no longer running on this run.
-  const current = await deps.isCurrentRun(job).catch((error: unknown) => {
-    deps.log(`${label}: cannot check for a cancel (${safeMessage(error)}), writing the result`)
-    return true
-  })
-  if (!current) {
-    deps.log(`${label}: cancelled, its result is dropped`)
-    await endCancelledRun(deps, job)
+  // A cancel can come in after the last check: its result is dropped.
+  if (!(await stillCurrent(deps, job))) {
+    await dropResult(deps, job)
     return true
   }
   if ('kind' in result) {
@@ -288,6 +309,14 @@ export async function runOnce(deps: WorkerDeps, stop: AbortSignal): Promise<bool
   const now = deps.now()
   const move = result.ok ? successMove(job) : failureMove(job, result.failure, now)
   const why = result.ok ? '' : ` (${result.failure.kind}: ${result.failure.reason})`
+  if (move.to === 'failed' && deps.claim) {
+    await noteSafely(deps, deps.claim, job, stop)
+    // That takes a while, and a person may have cancelled the job meanwhile.
+    if (!(await stillCurrent(deps, job))) {
+      await dropResult(deps, job)
+      return true
+    }
+  }
   await deps.move(job.id, move, now)
   deps.log(`${label}: ${move.to}${why}`)
   return true

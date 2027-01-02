@@ -1,8 +1,10 @@
 import type { Job } from '../jobs'
-import { claimBody, claimCommitMessage, claimTitle } from './claim-text'
+import { claimBody, claimCommitMessage, claimTitle, failureComment, hasHiddenMarker } from './claim-text'
 import {
   createClaimBranch,
   createClaimCommit,
+  createComment,
+  listComments,
   openDraftPull,
   readClaimRepo,
   readCommit,
@@ -41,6 +43,12 @@ export class ClaimError extends Error {
 type WriteKind = 'commit' | 'branch' | 'pull request'
 
 type Ctx = { deps: ClaimDeps; job: ClaimJob; claim: Claim }
+
+const claimOf = (deps: ClaimDeps, job: ClaimJob): Claim => ({
+  key: job.workItem.ticketKey,
+  jobId: job.id,
+  account: deps.account,
+})
 
 /** A 422 on `kind` (the state says why, so it is read again), or the failure that ends the claim. */
 function refusal(kind: WriteKind, result: Refusal): WriteKind {
@@ -123,7 +131,7 @@ export async function claimTicket(deps: ClaimDeps, job: ClaimJob): Promise<Claim
   if (deps.author.name.trim() === '' || deps.author.email.trim() === '') {
     throw new ClaimError('setup', 'the claim commit author has no name or email')
   }
-  const claim: Claim = { key: job.workItem.ticketKey, jobId: job.id, account: deps.account }
+  const claim = claimOf(deps, job)
   const ctx: Ctx = { deps, job, claim }
   const refusedWrites = new Set<WriteKind>()
   for (;;) {
@@ -147,4 +155,32 @@ export async function claimTicket(deps: ClaimDeps, job: ClaimJob): Promise<Claim
     }
     refusedWrites.add(refused)
   }
+}
+
+/**
+ * Says on this job's draft pull request that its agent run failed: one comment, a fixed sentence and the
+ * hidden marker, never error text. Nothing is written unless the repository still shows the ticket as this
+ * job's claim with its pull request (`holderOf`), or when a comment with the marker is there already, so it
+ * is safe to run again. Throws `ClaimError` on any failure.
+ */
+export async function noteFailure(deps: ClaimDeps, job: ClaimJob): Promise<void> {
+  const claim = claimOf(deps, job)
+  const { view } = await readView({ deps, job, claim })
+  const pull = view.pulls.find((seen) => !seen.fork && seen.headBranch === claim.key && seen.state === 'open')
+  if (holderOf(claim, view).kind !== 'job' || pull === undefined) {
+    deps.log(`claim: ${claim.key}: no failure comment, it is not a claim of this job with a pull request`)
+    return
+  }
+  const comments = await listComments(deps, pull.number)
+  if (!comments.ok) throw new ClaimError(comments.failure, comments.error)
+  if (comments.items.some((body) => hasHiddenMarker(body, claim.jobId))) {
+    deps.log(`claim: ${claim.key}: the failure comment is already there`)
+    return
+  }
+  const posted = await createComment(deps, pull.number, failureComment(claim.jobId))
+  if (!posted.ok) {
+    if (posted.refused) throw new ClaimError('setup', 'GitHub refused the comment (status 422)')
+    throw new ClaimError(posted.failure, posted.error)
+  }
+  deps.log(`claim: ${claim.key}: failure comment added`)
 }

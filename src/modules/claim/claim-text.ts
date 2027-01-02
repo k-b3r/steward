@@ -63,6 +63,11 @@ export function claimBody(
   return [link, CLAIMED_LINE, hiddenMarker(jobId)].filter((part) => part !== null).join('\n\n')
 }
 
+/** Does `text` hold this job's hidden marker? For a comment only: nothing about who holds a ticket rests on it. */
+export function hasHiddenMarker(text: string, jobId: string): boolean {
+  return text.includes(hiddenMarker(jobId))
+}
+
 /** The comment steward adds when the job fails: a fixed sentence and the hidden marker. */
 export function failureComment(jobId: string): string {
   return `${FAILED_LINE}\n\n${hiddenMarker(jobId)}`

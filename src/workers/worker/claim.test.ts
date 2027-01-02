@@ -143,6 +143,38 @@ describe('ticketClaim', () => {
     expect(lines).toEqual([])
   })
 
+  it('ticketClaim leaves the failure comment on the draft pull request of the claim', async () => {
+    const claimed: Record<string, unknown> = {
+      'GET /repos/example/repo/branches': [
+        { name: 'main', commit: { sha: SHA } },
+        { name: 'TST-1', commit: { sha: SHA } },
+      ],
+      'GET /repos/example/repo/pulls': [
+        {
+          number: 7,
+          title: 'TST-1',
+          head: { ref: 'TST-1', sha: SHA, repo: { full_name: 'example/repo' } },
+          state: 'open',
+          merged_at: null,
+          draft: true,
+          user: { login: 'fake-account' },
+        },
+      ],
+      [`GET /repos/example/repo/git/commits/${SHA}`]: {
+        message: 'claim TST-1\n\nsteward-job: job-1',
+        tree: { sha: SHA },
+      },
+      'GET /repos/example/repo/issues/7/comments': [],
+      'POST /repos/example/repo/issues/7/comments': {},
+    }
+    const fake = github((route) => new Response(JSON.stringify(claimed[route] ?? ANSWERS[route])))
+    const { all } = wiring({ fetch: fake.fetch })
+
+    await ticketClaim(all, SETTINGS).noteFailure(job, live())
+
+    expect(fake.sent.at(-1)).toBe('POST /repos/example/repo/issues/7/comments')
+  })
+
   it('ticketClaim ends a retry wait with its signal', async () => {
     const stop = new AbortController()
     const delay = vi.fn<Delay>(() => {

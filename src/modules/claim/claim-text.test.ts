@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkItem } from '../jobs'
-import { claimBody, claimCommitMessage, claimTitle, failureComment, hasClaimMarker } from './claim-text'
+import {
+  claimBody,
+  claimCommitMessage,
+  claimTitle,
+  failureComment,
+  hasClaimMarker,
+  hasHiddenMarker,
+} from './claim-text'
 
 const JOB = '00000000-0000-4000-8000-000000000001'
 const MARKER = `<!-- steward:job=${JOB} -->`
@@ -91,5 +98,15 @@ describe('claimBody', () => {
 describe('failureComment', () => {
   it('failureComment is a fixed sentence and the hidden marker, and nothing else', () => {
     expect(failureComment(JOB)).toBe(`The agent run for this ticket failed. See steward's log.\n\n${MARKER}`)
+  })
+})
+
+describe('hasHiddenMarker', () => {
+  it('hasHiddenMarker finds the marker of this job only', () => {
+    expect(hasHiddenMarker(failureComment(JOB), JOB)).toBe(true)
+    expect(hasHiddenMarker(`quoted\n> ${MARKER}`, JOB)).toBe(true)
+    for (const text of ['', JOB, failureComment('other'), `<!-- steward:job=${JOB}0 -->`]) {
+      expect(hasHiddenMarker(text, JOB), text).toBe(false)
+    }
   })
 })
