@@ -398,7 +398,9 @@ describe('checkDiff', () => {
     })
   })
 
-  it('checkDiff refuses a login, and a .git in the folder before any git command', async () => {
+  it('checkDiff refuses a login, and checkDiff and exportHead a .git in the folder before any git command', async () => {
+    const logFile = join(ROOT, 'spy-diff.log')
+    const hostDeps = spyGit(logFile)
     const copy = await freshCopy('diff-login')
     write(copy, 'a.txt', 'sk-example-login\n')
     await commitWork(copy)
@@ -408,10 +410,10 @@ describe('checkDiff', () => {
       error: { code: 'login-in-diff' },
     })
     mkdirSync(join(copy.folder, '.git'))
-    await expect(checkDiff(deps, copy, { logins: [] })).resolves.toEqual({
-      ok: false,
-      error: { code: 'dot-git', paths: ['.git'] },
-    })
+    const refused = { ok: false, error: { code: 'dot-git', paths: ['.git'] } }
+    await expect(checkDiff(hostDeps, copy, { logins: [] })).resolves.toEqual(refused)
+    await expect(exportHead(hostDeps, copy, join(ROOT, 'diff-login', 'out'))).resolves.toEqual(refused)
+    expect(existsSync(logFile)).toBe(false)
   })
 })
 
