@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, sep } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { cloneFresh, commitChanges, pushBranch, type HostGitDeps, type RunCopy } from './host-git'
 
@@ -223,6 +223,31 @@ describe('pushBranch', () => {
     })
     expect(tipOf(remote)).toBe(commit)
     expect(git(['--git-dir', remote, 'log', '-1', '--format=%B', commit ?? ''])).toContain(`steward-job: ${JOB}`)
+  })
+
+  it('pushBranch resolves relative copy paths like absolute ones', async () => {
+    const ups = relative(process.cwd(), ROOT)
+      .split(sep)
+      .filter((part) => part === '..').length
+    const depth = ROOT.split(sep).filter(Boolean).length
+    const nest = Array.from({ length: Math.max(1, ups - depth + 1) }, (_, index) => `d${index}`)
+    const remote = makeRemote()
+    const copy = await freshCopy(nest.join('/'), remote)
+    writeFileSync(join(copy.folder, 'app.txt'), 'changed\n')
+    const committed = await commitWork(copy)
+    const commit = committed.ok ? committed.commit : null
+    const relativeCopy = {
+      ...copy,
+      folder: relative(process.cwd(), copy.folder),
+      gitDir: relative(process.cwd(), copy.gitDir),
+    }
+
+    await expect(pushBranch(deps, relativeCopy, { jobId: JOB, logins: [] })).resolves.toEqual({
+      ok: true,
+      pushed: true,
+      commit,
+    })
+    expect(tipOf(remote)).toBe(commit)
   })
 
   it('pushBranch compares with the remote: an equal tip is nothing to push, a tip another actor moved fails without force', async () => {

@@ -229,7 +229,7 @@ export async function commitChanges(deps: HostGitDeps, copy: RunCopy, options: C
 /** Steps 3 and 4 of `pushBranch`: the tip carries this job's marker, and no commit in the range holds a login. */
 async function refusalFor(
   deps: HostGitDeps,
-  copy: RunCopy,
+  copy: Pick<RunCopy, 'folder' | 'gitDir' | 'base'>,
   head: string,
   options: PushOptions,
 ): Promise<HostGitError | null> {
@@ -279,7 +279,7 @@ export async function pushBranch(deps: HostGitDeps, copy: RunCopy, options: Push
   const remoteTip = parseTip(listed.stdout, ref)
   if (remoteTip === 'bad') return failed('ls-remote', 'unexpected output')
   if (remoteTip === null) return { ok: false, error: { code: 'branch-gone' } }
-  const refused = await refusalFor(deps, copy, head, options)
+  const refused = await refusalFor(deps, { ...dirs, base: copy.base }, head, options)
   if (refused) return { ok: false, error: refused }
   if (remoteTip === head) return { ok: true, pushed: false, commit: head }
   const pushed = await hostGit(deps, dirs, ['push', '--quiet', 'origin', `${head}:${ref}`], {
