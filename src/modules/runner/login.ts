@@ -3,7 +3,8 @@
 // login; this file never opens it. Nothing pi wrote is logged or put in an error: its stderr is discarded, and
 // its stdout is only ever taken as a login.
 import { spawn } from 'node:child_process'
-import { isAbsolute } from 'node:path'
+import { statSync } from 'node:fs'
+import { isAbsolute, join } from 'node:path'
 import type { AgentOutcome } from './agent-result'
 import type { AGENT_LOGIN_ENV } from './container-args'
 
@@ -108,4 +109,24 @@ export async function fetchLogins(deps: LoginDeps, signal?: AbortSignal): Promis
     return { ok: false, outcome, detail: 'aborted' }
   }
   return { ok: true, logins }
+}
+
+/** The same file or folder, symlinks followed. False when either is not there. Reads no content. */
+function isSameFile(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((path) => statSync(path, { throwIfNoEntry: false }))
+  return x !== undefined && y !== undefined && x.dev === y.dev && x.ino === y.ino
+}
+
+/**
+ * Why `piDir` may not be steward's login dir, or null. Steward's login must be one of its own, so it can be
+ * revoked alone (ADR 0019): the dir must be there, and neither it nor its `auth.json` may be one of the
+ * owner's own Pi dirs (`ownerDirs`, such as `~/.pi/agent`; empty ones ignored), symlinks followed (issue #157).
+ * The entry point passes the dirs, as this module reads no environment. Opens no file.
+ */
+export function ownerLoginProblem(piDir: string, ownerDirs: readonly string[]): string | null {
+  if (!statSync(piDir, { throwIfNoEntry: false })?.isDirectory()) return 'STEWARD_PI_DIR is not a folder'
+  const owned = ownerDirs.some(
+    (dir) => dir !== '' && (isSameFile(piDir, dir) || isSameFile(join(piDir, 'auth.json'), join(dir, 'auth.json'))),
+  )
+  return owned ? 'STEWARD_PI_DIR is your own Pi login: give steward its own (docs/book/working-on-steward.md)' : null
 }
