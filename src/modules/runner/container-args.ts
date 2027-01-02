@@ -130,7 +130,13 @@ function assertCount(field: string, value: number): void {
 
 /**
  * The container name of one run: instance, kind and the run id, so two runs of a job never share a
- * name. Letters, digits and hyphens only, which podman reads as a name.
+ * name. Lower-case letters, digits and hyphens only, the shape podman reads as a name and
+ * `agentRunArgs` accepts as its guard.
+ *
+ * Throws `RangeError` when `kind` is not guard, install, agent or check; when `instance` is not 1 to
+ * 31 lower-case letters, digits or hyphens starting with a letter; when `runId` is not 1 to 64
+ * lower-case letters, digits or hyphens starting with a letter or digit; or when the name would
+ * pass 128 characters.
  */
 export function containerName(kind: ContainerKind, ids: { instance: string; runId: string }): string {
   if (!CONTAINER_KINDS.includes(kind)) {
@@ -147,10 +153,21 @@ export function containerName(kind: ContainerKind, ids: { instance: string; runI
 
 /**
  * The `podman run` arguments for one run's agent container (docs/plans/runner.md, Containment): joins
- * the guard's network and user namespace, gets the copy writable and the git dir read-only, HOME
- * outside the copy, the two logins by name only and no other variable, and starts Pi with the prompt
- * last. Checked live 2027-01-02 (podman 5.7.0): the container ran as the host user, wrote the copy, read
- * the read-only git dir and saw no host variable but the ones listed.
+ * the guard of this run (`containerName('guard', input)`) for its network and user namespace, runs as
+ * the host `uid:gid`, mounts the copy writable at `/workspace`, the git dir read-only at `/gitdir`
+ * and HOME at `/home/pi` outside both, sets `GIT_DIR` and `GIT_WORK_TREE`, passes the two logins by
+ * name only and no other variable, and starts Pi with the prompt last. Checked live 2027-01-02
+ * (podman 5.7.0): the container ran as the host user, wrote the copy, read the read-only git dir and
+ * saw no host variable but the ones listed.
+ *
+ * Throws `RangeError` when: `instance` or `runId` break the `containerName` rules; `jobId` is not 1
+ * to 64 letters, digits, dots, underscores or hyphens starting with a letter or digit; `uid` or
+ * `gid` is not a whole number of 0 or more; `timeoutSeconds` is not a positive whole number;
+ * `copyDir`, `gitDir` or `homeDir` is not an absolute path, or holds a colon, newline or NUL; any two
+ * of those three folders are equal or one is inside the other, after `.` and `..` steps and trailing
+ * slashes; `image` or `model` does not start with a letter or digit or holds a character outside
+ * letters, digits and `._/:@-` (so a leading `-` cannot read as an option); `extension` is not an
+ * absolute path of letters, digits and `._/-`; or `prompt` is empty or holds a NUL.
  */
 export function agentRunArgs(input: AgentRunInput): string[] {
   const name = containerName('agent', input)
