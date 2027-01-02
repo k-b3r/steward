@@ -23,6 +23,7 @@ Last updated: 2027-01-02.
 - Worker loop with the fake runner: done.
 - One worker per database, held by a Postgres lock: done.
 - Stop cuts off the run and queues the job again; at start, jobs left `running` are recovered (the kill is a stand-in): done.
+- A failed query is logged by its code only: done.
 - `intake` rules: ticket mapping, team matches, create/skip/defer, open-job and per-poll limits; known-ticket lookup and open-job count in `jobs`; Linear client: pages, retries, bounded waits, incomplete fetch fails: built.
 - GitHub check: branches and pull requests once per poll, read-only GET, fail closed: built.
 - Intake in the worker: one team, known tickets skipped, per-ticket log, job creation, off by default and dry run only until a real runner exists ([ADR 0018](../adr/0018-intake-in-the-worker.md)): done, not yet run live.
