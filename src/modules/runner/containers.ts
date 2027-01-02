@@ -173,8 +173,9 @@ export function makeContainers(deps: ContainerDeps): Containers {
       }
     }
     const onlyLabel = (key: string, value: string) => {
-      const given = flags.filter((flag) => flag.startsWith(`--label=${key}=`))
-      return given.length === 1 && given[0] === `--label=${key}=${value}`
+      const name = `--label=${key}`
+      const given = flags.filter((flag) => flag === name || flag.startsWith(`${name}=`))
+      return given.length === 1 && given[0] === `${name}=${value}`
     }
     if (!onlyLabel(RUN_LABELS.instance, deps.instance) || !onlyLabel(RUN_LABELS.run, runId)) {
       throw new Error('a container must be a `run` with the labels of this instance and run')

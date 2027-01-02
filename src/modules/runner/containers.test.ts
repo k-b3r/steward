@@ -181,6 +181,7 @@ describe('run', () => {
     ['a space-form label option', beforeImage(['--label', `steward.run=${OTHER_RUN}`])],
     ['a space-form time limit', beforeImage(['--timeout', '999'])],
     ['a decoy option value', beforeImage(['--entrypoint', 'sleep'])],
+    ['a bare run label', beforeImage(['--label=steward.run'])],
   ])('starts nothing with %s', async (_what, args) => {
     const { containers, calls } = setup()
     await guard(containers)
