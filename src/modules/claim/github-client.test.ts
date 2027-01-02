@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readRepo, type GitHubDeps } from './github-client'
+import { readClaimRepo, readCommit, readRepo, type GitHubDeps } from './github-client'
 
 const TOKEN = 'fake-github-token-for-tests'
 const REPO = 'example/steward'
@@ -386,5 +386,247 @@ describe('readRepo', () => {
 
     expect(result).toEqual({ ok: false, error: 'GitHub paging exceeded 20 pages' })
     expect(fake.calls).toHaveLength(21)
+  })
+})
+
+function claimPull(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    title: 'TST-1',
+    head: { ref: 'TST-1', sha: 'a'.repeat(40), repo: { full_name: REPO } },
+    state: 'open',
+    merged_at: null,
+    draft: true,
+    user: { login: 'owner-login' },
+    ...overrides,
+  }
+}
+
+const SHA = 'a'.repeat(40)
+
+describe('readClaimRepo', () => {
+  it('readClaimRepo reads the default branch, the privacy, every branch with its sha and every pull', async () => {
+    const fake = fakeFetch([
+      () => jsonResponse({ default_branch: 'trunk', private: true }),
+      () =>
+        jsonResponse([
+          { name: 'trunk', commit: { sha: SHA } },
+          { name: 'TST-1', commit: { sha: SHA } },
+        ]),
+      () =>
+        jsonResponse([
+          claimPull(),
+          claimPull({ draft: false, head: { ref: 'TST-1', sha: SHA, repo: null }, user: null }),
+          claimPull({ head: { ref: 'work', sha: SHA, repo: { full_name: 'stranger/steward' } } }),
+          claimPull({ state: 'closed', merged_at: '2026-01-01T00:00:00Z' }),
+          claimPull({ head: { ref: 'own', sha: SHA, repo: { full_name: 'EXAMPLE/Steward' } } }),
+        ]),
+    ])
+    const { deps } = makeDeps(fake.fetch)
+
+    await expect(readClaimRepo(deps)).resolves.toEqual({
+      ok: true,
+      repo: {
+        defaultBranch: 'trunk',
+        repoIsPrivate: true,
+        branches: [
+          { name: 'trunk', sha: SHA },
+          { name: 'TST-1', sha: SHA },
+        ],
+        pulls: [
+          {
+            title: 'TST-1',
+            headBranch: 'TST-1',
+            headSha: SHA,
+            state: 'open',
+            draft: true,
+            fork: false,
+            author: 'owner-login',
+          },
+          { title: 'TST-1', headBranch: 'TST-1', headSha: SHA, state: 'open', draft: false, fork: true, author: '' },
+          {
+            title: 'TST-1',
+            headBranch: 'work',
+            headSha: SHA,
+            state: 'open',
+            draft: true,
+            fork: true,
+            author: 'owner-login',
+          },
+          {
+            title: 'TST-1',
+            headBranch: 'TST-1',
+            headSha: SHA,
+            state: 'merged',
+            draft: true,
+            fork: false,
+            author: 'owner-login',
+          },
+          {
+            title: 'TST-1',
+            headBranch: 'own',
+            headSha: SHA,
+            state: 'open',
+            draft: true,
+            fork: false,
+            author: 'owner-login',
+          },
+        ],
+      },
+    })
+    expect(fake.calls.map((call) => String(call.input))).toEqual([
+      `https://api.github.com/repos/${REPO}`,
+      branchesUrl(1),
+      pullsUrl(1),
+    ])
+    expect(fake.calls.every((call) => call.init?.method === 'GET')).toBe(true)
+  })
+
+  it.each([false, undefined, 'yes'])(
+    'readClaimRepo reports the repository visibility as unknown when GitHub says %j',
+    async (isPrivate) => {
+      const fake = fakeFetch([
+        () => jsonResponse({ default_branch: 'main', private: isPrivate }),
+        () => jsonResponse([]),
+        () => jsonResponse([]),
+      ])
+      const { deps } = makeDeps(fake.fetch)
+
+      const result = await readClaimRepo(deps)
+
+      expect(result).toMatchObject({ ok: true, repo: { repoIsPrivate: isPrivate === false ? false : null } })
+    },
+  )
+
+  it('readClaimRepo reads the branch and pull pages and fails when they do not all fit', async () => {
+    const fullPage = Array.from({ length: 100 }, (_, index) => ({ name: `b-${String(index)}`, commit: { sha: SHA } }))
+    const fake = fakeFetch([
+      () => jsonResponse({ default_branch: 'main', private: false }),
+      ...Array.from({ length: 20 }, () => () => jsonResponse(fullPage)),
+    ])
+    const { deps } = makeDeps(fake.fetch)
+
+    await expect(readClaimRepo(deps)).resolves.toEqual({
+      ok: false,
+      failure: 'infra',
+      error: 'GitHub paging exceeded 20 pages',
+    })
+    expect(fake.calls).toHaveLength(21)
+  })
+
+  const repo = () => jsonResponse({ default_branch: 'main', private: true })
+  it.each<[string, Array<() => Response>, 'setup' | 'infra']>([
+    ['the repository is not there', [() => statusResponse(404)], 'setup'],
+    ['the login is refused', [() => statusResponse(401)], 'setup'],
+    ['a branch has no commit sha', [repo, () => jsonResponse([{ name: 'main', commit: {} }])], 'infra'],
+    ['the pull list is not an array', [repo, () => jsonResponse([]), () => jsonResponse({})], 'infra'],
+  ])('readClaimRepo fails when %s', async (_name, handlers, failure) => {
+    const fake = fakeFetch(handlers)
+    const { deps } = makeDeps(fake.fetch)
+
+    const result = await readClaimRepo(deps)
+
+    expect(result).toMatchObject({ ok: false, failure })
+    expect(JSON.stringify(result)).not.toContain(TOKEN)
+  })
+
+  it.each<[string, unknown]>([
+    ['draft not a boolean', claimPull({ draft: 'yes' })],
+    ['head sha too short', claimPull({ head: { ref: 'TST-1', sha: 'abc', repo: null } })],
+    ['fork repository without a name', claimPull({ head: { ref: 'TST-1', sha: SHA, repo: {} } })],
+    ['author without a login', claimPull({ user: {} })],
+  ])('readClaimRepo fails on a pull whose %s', async (_name, pull) => {
+    const fake = fakeFetch([
+      () => jsonResponse({ default_branch: 'main', private: true }),
+      () => jsonResponse([]),
+      () => jsonResponse([pull]),
+    ])
+    const { deps } = makeDeps(fake.fetch)
+
+    await expect(readClaimRepo(deps)).resolves.toEqual({
+      ok: false,
+      failure: 'infra',
+      error: 'GitHub pulls response has an unexpected shape',
+    })
+  })
+
+  it('readClaimRepo sends nothing for an invalid repository name', async () => {
+    const fake = fakeFetch([])
+    const { deps } = makeDeps(fake.fetch, { repo: '../bad' })
+
+    await expect(readClaimRepo(deps)).resolves.toEqual({
+      ok: false,
+      failure: 'setup',
+      error: 'invalid repository name',
+    })
+    expect(fake.calls).toHaveLength(0)
+  })
+
+  it('readClaimRepo fails setup when a 401 lands on the fourth try', async () => {
+    const fake = fakeFetch([
+      () => statusResponse(500),
+      () => statusResponse(500),
+      () => statusResponse(500),
+      () => statusResponse(401),
+    ])
+    const { deps, delays } = makeDeps(fake.fetch)
+
+    await expect(readClaimRepo(deps)).resolves.toEqual({
+      ok: false,
+      failure: 'setup',
+      error: 'GitHub request failed with status 401',
+    })
+    expect(delays).toEqual([1000, 2000, 4000])
+  })
+
+  it('readClaimRepo fails on a malformed repository answer without reading further', async () => {
+    const fake = fakeFetch([() => jsonResponse({ private: true })])
+    const { deps } = makeDeps(fake.fetch)
+
+    await expect(readClaimRepo(deps)).resolves.toEqual({
+      ok: false,
+      failure: 'infra',
+      error: 'GitHub repository response had an unexpected shape',
+    })
+    expect(fake.calls).toHaveLength(1)
+  })
+})
+
+describe('readCommit', () => {
+  it('readCommit returns the message and the tree of a commit', async () => {
+    const fake = fakeFetch([() => jsonResponse({ message: 'claim TST-1', tree: { sha: SHA } })])
+    const { deps } = makeDeps(fake.fetch)
+
+    await expect(readCommit(deps, SHA)).resolves.toEqual({ ok: true, message: 'claim TST-1', tree: SHA })
+    expect(fake.calls.map((call) => String(call.input))).toEqual([
+      `https://api.github.com/repos/${REPO}/git/commits/${SHA}`,
+    ])
+  })
+
+  it.each<[string, Partial<GitHubDeps>, string]>([
+    ['an invalid repository name', { repo: '../bad' }, 'invalid repository name'],
+    ['a sha that is not a sha', {}, 'invalid commit sha'],
+  ])('readCommit sends nothing for %s', async (_name, over, error) => {
+    const fake = fakeFetch([])
+    const { deps } = makeDeps(fake.fetch, over)
+    const sha = over.repo === undefined ? 'short' : SHA
+
+    await expect(readCommit(deps, sha)).resolves.toEqual({ ok: false, failure: 'setup', error })
+    expect(fake.calls).toHaveLength(0)
+  })
+
+  it('readCommit fails on an unexpected shape and gives a 404 the setup kind', async () => {
+    const wrongShape = makeDeps(fakeFetch([() => jsonResponse({ message: 'no tree' })]).fetch).deps
+    const missing = makeDeps(fakeFetch([() => statusResponse(404)]).fetch).deps
+
+    await expect(readCommit(wrongShape, SHA)).resolves.toEqual({
+      ok: false,
+      failure: 'infra',
+      error: 'GitHub commit response had an unexpected shape',
+    })
+    await expect(readCommit(missing, SHA)).resolves.toEqual({
+      ok: false,
+      failure: 'setup',
+      error: 'GitHub request failed with status 404',
+    })
   })
 })

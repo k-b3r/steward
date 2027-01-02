@@ -1,5 +1,5 @@
 import type { Delay } from '../../platform/delay'
-import type { PullRequest } from './types'
+import type { Branch, ClaimPull, PullRequest } from './types'
 
 // Confirmed live 2026-12-29 on k-b3r/steward: 26 merged pull requests had a deleted
 // branch and `/pulls?state=all` still returned it in `head.ref`. Issue search covers
@@ -12,6 +12,7 @@ const MAX_TRIES = 4
 const RETRY_BASE_MS = 1_000
 const RETRY_MAX_MS = 30_000
 const REQUEST_TIMEOUT_MS = 15_000
+const SHA = /^[0-9a-f]{40}$/
 
 /** A GitHub repository as `owner/name`. */
 export const REPO_PATTERN = /^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/
@@ -30,6 +31,20 @@ type GitHubFailure = 'infra' | 'setup'
 
 /** Every branch name and every pull request of the repository, or why they could not all be read. */
 type RepoRead = { ok: true; branches: string[]; pulls: PullRequest[] } | { ok: false; error: string }
+
+/** The lists and repository facts the claim starts from; the tip message of the key branch comes on top. */
+type ClaimRepo = {
+  branches: Branch[]
+  pulls: ClaimPull[]
+  defaultBranch: string
+  /** Null when GitHub did not say whether the repository is private, which counts as public. */
+  repoIsPrivate: boolean | null
+}
+export type ClaimRepoRead = { ok: true; repo: ClaimRepo } | { ok: false; failure: GitHubFailure; error: string }
+
+/** A commit as the claim needs it: its message and the tree it points at. */
+export type CommitRead =
+  { ok: true; message: string; tree: string } | { ok: false; failure: GitHubFailure; error: string }
 
 type JsonObject = Record<string, unknown>
 
@@ -171,8 +186,30 @@ async function fetchPages<T>(
   return claimFail('infra', `GitHub paging exceeded ${MAX_PAGES} pages`)
 }
 
+/** The login that opened a pull request. GitHub reports a deleted account as null, which names no one. */
+function readLogin(user: unknown): string | null {
+  if (user === null) return ''
+  if (!isJsonObject(user) || typeof user.login !== 'string') return null
+  return user.login
+}
+
 function readBranchName(item: unknown): string | null {
   return isJsonObject(item) && typeof item.name === 'string' && item.name !== '' ? item.name : null
+}
+
+function readBranchRef(item: unknown): { name: string; sha: string } | null {
+  const name = readBranchName(item)
+  const sha = isJsonObject(item) && isJsonObject(item.commit) ? item.commit.sha : undefined
+  if (name === null || typeof sha !== 'string' || !SHA.test(sha)) return null
+  return { name, sha }
+}
+
+/** A branch and commit are in another repository when `head.repo` is another repo or is gone. */
+function isFork(head: JsonObject, repo: string): boolean | null {
+  const { repo: headRepo } = head
+  if (headRepo === null) return true
+  if (!isJsonObject(headRepo) || typeof headRepo.full_name !== 'string' || headRepo.full_name === '') return null
+  return headRepo.full_name.toLowerCase() !== repo.toLowerCase()
 }
 
 function readPull(item: unknown): PullRequest | null {
@@ -183,6 +220,19 @@ function readPull(item: unknown): PullRequest | null {
   if (state !== 'open' && state !== 'closed') return null
   if (mergedAt !== null && (typeof mergedAt !== 'string' || mergedAt === '')) return null
   return { title, headBranch: head.ref, state: mergedAt === null ? state : 'merged' }
+}
+
+function readClaimPull(item: unknown, repo: string): ClaimPull | null {
+  const pull = readPull(item)
+  if (pull === null || !isJsonObject(item)) return null
+  const { head, draft, user } = item
+  if (!isJsonObject(head)) return null
+  const { sha } = head
+  const fork = isFork(head, repo)
+  const author = readLogin(user)
+  if (typeof sha !== 'string' || !SHA.test(sha) || fork === null || author === null) return null
+  if (typeof draft !== 'boolean') return null
+  return { ...pull, headSha: sha, draft, fork, author }
 }
 
 /** A parser of one page of `what`: every item read by `readItem`, or no page at all. */
@@ -216,8 +266,59 @@ export async function readRepo(deps: GitHubDeps): Promise<RepoRead> {
   return { ok: true, branches: branches.items, pulls: pulls.items }
 }
 
+function readRepoInfo(json: unknown): { defaultBranch: string; repoIsPrivate: boolean | null } | null {
+  if (!isJsonObject(json)) return null
+  const { default_branch: defaultBranch, private: isPrivate } = json
+  if (typeof defaultBranch !== 'string' || defaultBranch === '') return null
+  // Anything but a boolean leaves the visibility unknown, which counts as public (claim plan).
+  return { defaultBranch, repoIsPrivate: typeof isPrivate === 'boolean' ? isPrivate : null }
+}
+
+/** A commit's message and tree, or null for an unexpected shape. */
+function readCommitBody(json: unknown): { message: string; tree: string } | null {
+  if (!isJsonObject(json) || typeof json.message !== 'string') return null
+  const tree = isJsonObject(json.tree) ? json.tree.sha : undefined
+  return typeof tree === 'string' && SHA.test(tree) ? { message: json.message, tree } : null
+}
+
 function claimFail(failure: GitHubFailure, error: string): { ok: false; failure: GitHubFailure; error: string } {
   return { ok: false, failure, error }
+}
+
+/**
+ * The repository as the claim starts from: where its default branch is, whether it is private (null when
+ * GitHub did not say), every branch with its tip sha and every pull request with the facts a claim needs.
+ *
+ * Any failed read, unexpected shape or page-cap overflow fails: never a partial list. A 401, 403 or 404 is
+ * a `setup` failure; anything else is `infra`.
+ */
+export async function readClaimRepo(deps: GitHubDeps): Promise<ClaimRepoRead> {
+  if (!REPO_PATTERN.test(deps.repo)) return claimFail('setup', 'invalid repository name')
+  const info = await send(deps, 'GET', `${GITHUB_API_URL}/repos/${deps.repo}`)
+  if (!info.ok) return claimFail(info.refused ? 'setup' : info.failure, info.error)
+  const facts = readRepoInfo(info.json)
+  if (facts === null) return claimFail('infra', 'GitHub repository response had an unexpected shape')
+
+  const branches = await fetchPages(deps, (page) => branchesUrl(deps.repo, page), parseList('branches', readBranchRef))
+  if (!branches.ok) return branches
+  const parsePulls = parseList('pulls', (item) => readClaimPull(item, deps.repo))
+  const pulls = await fetchPages(deps, (page) => pullsUrl(deps.repo, page), parsePulls)
+  if (!pulls.ok) return pulls
+  return { ok: true, repo: { branches: branches.items, pulls: pulls.items, ...facts } }
+}
+
+/**
+ * The message and tree of the commit `sha`, or why they could not be read. An invalid repository name
+ * or sha is a `setup` failure and sent nowhere; any other failure keeps its kind.
+ */
+export async function readCommit(deps: GitHubDeps, sha: string): Promise<CommitRead> {
+  if (!REPO_PATTERN.test(deps.repo)) return claimFail('setup', 'invalid repository name')
+  if (!SHA.test(sha)) return claimFail('setup', 'invalid commit sha')
+  const reply = await send(deps, 'GET', `${GITHUB_API_URL}/repos/${deps.repo}/git/commits/${sha}`)
+  if (!reply.ok) return claimFail(reply.refused ? 'setup' : reply.failure, reply.error)
+  const commit = readCommitBody(reply.json)
+  if (commit === null) return claimFail('infra', 'GitHub commit response had an unexpected shape')
+  return { ok: true, ...commit }
 }
 
 function branchesUrl(repo: string, page: number): string {

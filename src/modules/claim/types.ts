@@ -2,7 +2,7 @@
 export type PullRequest = { title: string; headBranch: string; state: 'open' | 'merged' | 'closed' }
 
 /** A branch and the commit at its tip. */
-type Branch = { name: string; sha: string }
+export type Branch = { name: string; sha: string }
 
 /** A pull request with the facts that say who holds a ticket, beyond what intake reads. */
 export type ClaimPull = PullRequest & {
