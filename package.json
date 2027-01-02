@@ -44,6 +44,7 @@
       "src/modules/claim/match-key.ts",
       "src/modules/claim/claim-text.ts",
       "src/modules/claim/holder.ts",
+      "src/modules/runner/agent-result.ts",
       "src/modules/runner/container-args.ts",
       "src/modules/runner/commit-message.ts",
       "src/modules/runner/push-rules.ts",

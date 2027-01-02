@@ -7,6 +7,8 @@
     "src/modules/jobs/index.ts": ["exports", "types"],
     "src/modules/jobs/types.ts": ["types"],
     "src/modules/intake/index.ts": ["exports", "types"],
-    "src/modules/intake/types.ts": ["types"]
+    "src/modules/intake/types.ts": ["types"],
+    "src/modules/runner/index.ts": ["exports", "types"],
+    "src/modules/runner/agent-result.ts": ["types"]
   }
 }

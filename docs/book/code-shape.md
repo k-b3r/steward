@@ -116,6 +116,7 @@ Uses from outside: `platform`.
 
 ```mermaid
 flowchart TD
+  file_modules_runner_agent_result_ts["agent-result.ts"]
   file_modules_runner_commit_message_ts["commit-message.ts"]
   file_modules_runner_container_args_ts["container-args.ts"]
   file_modules_runner_fake_ts["fake.ts"]
@@ -128,10 +129,6 @@ flowchart TD
   file_modules_runner_host_git_ts --> file_modules_runner_commit_message_ts
   file_modules_runner_host_git_ts --> file_modules_runner_find_dot_git_ts
   file_modules_runner_host_git_ts --> file_modules_runner_push_rules_ts
-  file_modules_runner_index_ts --> file_modules_runner_fake_ts
-  file_modules_runner_index_ts --> file_modules_runner_find_dot_git_ts
-  file_modules_runner_index_ts --> file_modules_runner_host_git_ts
-  file_modules_runner_index_ts --> file_modules_runner_types_ts
 ```
 
 Uses from outside: `modules/jobs`, `platform`.
