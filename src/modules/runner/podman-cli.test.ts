@@ -34,6 +34,12 @@ describe('podmanCli', () => {
     expect(names.filter((name) => !['PWD', 'SHLVL', '_', 'OLDPWD'].includes(name)).sort()).toEqual(['HOME', 'PATH'])
   })
 
+  it('lets no call change where podman looks for its containers', async () => {
+    const result = await podman(['echo "$HOME $PATH"'], { env: { HOME: '/elsewhere', PATH: '/x' }, timeoutMs: 10_000 })
+
+    expect(result.stdout).toBe(`${BIN} ${BIN}:/usr/bin:/bin\n`)
+  })
+
   it('kills the client and its children at the time limit', async () => {
     const result = await podman(['echo started; sleep 30; echo late'], { timeoutMs: 200 })
 

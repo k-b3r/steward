@@ -9,7 +9,7 @@ const MAX_OUTPUT_CHARS = 16 * 1024 * 1024
  */
 export type PodmanEnv = { PATH: string; HOME: string; XDG_RUNTIME_DIR?: string }
 
-/** @public `env`: more variables for this call only. `input`: stdin. The client is killed at `timeoutMs` or on `signal`. */
+/** @public `env`: more variables for this call only; it cannot change those of `PodmanEnv`. `input`: stdin. The client is killed at `timeoutMs` or on `signal`. */
 export type PodmanCall = {
   env?: Partial<Record<string, string>>
   input?: string
@@ -33,7 +33,7 @@ export function podmanCli(base: PodmanEnv, maxChars: number = MAX_OUTPUT_CHARS):
       const expired = AbortSignal.timeout(call.timeoutMs)
       const stop = call.signal ? AbortSignal.any([call.signal, expired]) : expired
       if (stop.aborted) return resolve({ code: null, stdout: '', stderr: 'not started', timedOut: expired.aborted })
-      const child = spawn('podman', args, { env: { ...base, ...call.env }, cwd: '/', detached: true })
+      const child = spawn('podman', args, { env: { ...call.env, ...base }, cwd: '/', detached: true })
       const output = { stdout: '', stderr: '' }
       for (const name of ['stdout', 'stderr'] as const) {
         child[name].setEncoding('utf8')
