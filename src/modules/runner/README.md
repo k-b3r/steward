@@ -58,10 +58,19 @@ The real runner that runs containers around host git is not built yet.
   missing branch or an unmarked tip, and never forces. `exportHead` writes a clean checkout of HEAD for the checks
   (no uncommitted, ignored or `.git` file; `export-ignore` does not apply). A GitHub token
   travels only in the env of clone, `ls-remote` and push. `findDotGit` comes from this module.
+- `settings.ts` (pure) reads `RUNNER` (`fake` by default, or `agent`) with its settings, and the instance file: the
+  install command, at least one check command and the model. `prompt.ts` (pure) builds the first prompt (ticket key,
+  title, first 4000 characters of text, fixed rules) and the fix round's. Nothing calls them yet.
+- `ownerLoginProblem` (`login.ts`) refuses a login dir that is the owner's own Pi dir, or shares its `auth.json`
+  (symlinks followed). Nothing calls it yet.
+- `readTip` (host git) says whether the claim branch holds only the claim or work this job already pushed, and
+  whether its checks failed; `noteTip` amends the unpushed commit with `steward-checks: failed` and
+  `steward-subagent: failed`. Nothing calls them yet.
 - `agent-result.ts` (pure) turns Pi's headless JSON events, exit code and the two fixed stderr texts into an
   outcome: `done` with fixed sub-agent failure notes, `failed` with a `FailureRecord` for `decideRetry`, or `pause`
   for login, usage limit or missing image. Rate limits and busy errors are `infra` (retry with backoff); a real
   usage limit pauses; an unknown error text is `infra`. `deploy/pi-agent/` holds the run's settings and DeepSeek
   `scout` and `worker` agents; a stand-in model server runs real Pi in `tests/integration/`.
-- Layers: flat. `types.ts`, pure `agent-result.ts`, `commit-message.ts`, `container-args.ts` and `push-rules.ts`,
+- Layers: flat. `types.ts`, pure `agent-result.ts`, `commit-message.ts`, `container-args.ts`, `prompt.ts`,
+  `push-rules.ts` and `settings.ts`,
   shell `checks.ts`, `containers.ts`, `fake.ts`, `find-dot-git.ts`, `host-git.ts`, `login.ts` and `podman-cli.ts`.
