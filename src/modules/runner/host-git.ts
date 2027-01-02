@@ -149,7 +149,7 @@ function failed(operation: string, detail: string) {
 }
 
 /** Is the resolved `child` the folder `parent`, or inside it? */
-function isWithin(parent: string, child: string): boolean {
+export function isWithin(parent: string, child: string): boolean {
   const rel = relative(parent, child)
   return !(rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel))
 }

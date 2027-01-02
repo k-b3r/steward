@@ -193,6 +193,20 @@ describe('installCopy', () => {
     ])
   })
 
+  it.each(['folder', 'gitDir'] as const)(
+    'makes no step folder inside the %s of the copy, for a HOME or an export',
+    async (inside) => {
+      const copy = makeCopy()
+      const step = { ...stepOf(copy), dir: join(copy[inside], 'step') }
+      const { deps, boxes } = setup()
+
+      await expect(installCopy(deps, step, COMMANDS.install)).rejects.toThrow('outside')
+      await expect(checkHead(deps, step, COMMANDS)).rejects.toThrow('outside')
+
+      expect([existsSync(step.dir), boxes]).toEqual([false, []])
+    },
+  )
+
   it('fails the run when the install left a .git in the copy', async () => {
     const copy = makeCopy()
     const { deps, containers } = setup()

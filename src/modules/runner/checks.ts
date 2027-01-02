@@ -1,10 +1,10 @@
 // The project commands of a run (docs/plans/runner.md, "Dependencies" and "Checks"). They come from the instance
 // file, never from the repository, and no container here gets a login (ADR 0019).
 import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { projectRunArgs } from './container-args'
 import type { Containers, RunRef } from './containers'
-import { dotGitError, exportHead, type HostGitDeps, type HostGitError, type RunCopy } from './host-git'
+import { dotGitError, exportHead, isWithin, type HostGitDeps, type HostGitError, type RunCopy } from './host-git'
 
 /** The most characters of each output stream kept: they go into the fix round's prompt, one argument of at most 128 KiB. */
 const OUTPUT_CHARS = 12_000
@@ -27,7 +27,7 @@ export type ProjectDeps = {
 export type ProjectStep = {
   run: RunRef
   copy: RunCopy
-  /** A new folder for this step alone, outside the copy, for its HOME and export. The caller deletes it. */
+  /** A new folder for this step alone, outside the copy's folder and git dir, for its HOME and export. The caller deletes it. */
   dir: string
   /** When the run's time is up, in ms as `now` counts. */
   deadline: number
@@ -80,8 +80,11 @@ async function runCommand(
   return { ok: false, error: { ...failure, exitCode, timedOut, aborted, output } }
 }
 
-/** Makes the step's folder and HOME. Throws when the folder exists: a used HOME must not be reused. */
-function makeStepDir(dir: string): void {
+/** Makes the step's folder and HOME. Throws when the folder is in the copy or exists: a used HOME is not reused. */
+function makeStepDir({ dir, copy }: ProjectStep): void {
+  if ([copy.folder, copy.gitDir].some((own) => isWithin(resolve(own), resolve(dir)))) {
+    throw new Error('the step folder must be outside the agent folder and the git dir')
+  }
   mkdirSync(dir)
   mkdirSync(join(dir, 'home'))
 }
@@ -95,7 +98,7 @@ export async function installCopy(
   step: ProjectStep,
   command: ProjectCommands['install'],
 ): Promise<ProjectResult> {
-  makeStepDir(step.dir)
+  makeStepDir(step)
   const installed = await runCommand(deps, step, { kind: 'install', folder: step.copy.folder, command })
   const dotGit = dotGitError(step.copy.folder)
   return dotGit ? { ok: false, error: dotGit } : installed
@@ -112,7 +115,7 @@ export async function checkHead(
   step: ProjectStep,
   commands: ProjectCommands,
 ): Promise<ProjectResult> {
-  makeStepDir(step.dir)
+  makeStepDir(step)
   const folder = join(step.dir, 'src')
   const exported = await exportHead(deps.git, step.copy, folder, step.signal)
   if (!exported.ok) return exported
