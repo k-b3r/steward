@@ -1,6 +1,6 @@
 # Plan: Linear intake
 
-Status: updated 2026-12-31. Steps 1 to 5 are built: the pure rules in `src/modules/intake/` (ticket mapping, key and team matching, create, skip and defer, including the open job limit, settings), `jobs.findKnownTrackerIds` and `jobs.countOpenJobs`, `linear-client.ts` (pagination, retries, bounded waits, fail on an incomplete fetch), `github-check.ts` (branches and pull requests once per poll, fail closed as unknown), the poll in `run-intake.ts`, and its loop in the worker, off by default ([ADR 0018](../adr/0018-intake-in-the-worker.md)). The owner's first dry run has not happened.
+Status: updated 2027-01-01. Steps 1 to 5 are built: the pure rules in `src/modules/intake/` (ticket mapping, team matching, create, skip and defer, including the open job limit, settings), key matching (now in `src/modules/claim/`), `jobs.findKnownTrackerIds` and `jobs.countOpenJobs`, `linear-client.ts` (pagination, retries, bounded waits, fail on an incomplete fetch), `github-check.ts` (branches and pull requests once per poll, fail closed as unknown), the poll in `run-intake.ts`, and its loop in the worker, off by default ([ADR 0018](../adr/0018-intake-in-the-worker.md)). The owner's first dry run has not happened.
 
 ## What it does
 
@@ -28,25 +28,24 @@ The owner's habit is the signal: for a ticket done by hand, open a draft PR firs
 
 ## Layout and tiers
 
-New module `src/modules/intake/`, a new top tier above `jobs` and `runner` (`tiers: [['jobs'], ['runner'], ['intake']]`). Flat ([ADR 0008](../adr/0008-flat-module-layout.md)).
+New module `src/modules/intake/`, the top tier (`tiers: [['jobs'], ['claim', 'runner'], ['intake']]`). Flat ([ADR 0008](../adr/0008-flat-module-layout.md)). Since [the claim](claim.md), the key match and the GitHub read live in `src/modules/claim/`.
 
 | File               | Kind  | Job                                                                       |
 | ------------------ | ----- | ------------------------------------------------------------------------- |
 | `types.ts`         | types | `IntakeConfig`, `Evidence`, `PollSummary`                                 |
 | `map-issue.ts`     | pure  | Linear node to `WorkItem`, or a typed skip                                |
-| `match-key.ts`     | pure  | Does a branch name, PR title or PR head branch name this ticket key?      |
 | `match-team.ts`    | pure  | Is this ticket key one of the configured team's?                          |
 | `settings.ts`      | pure  | The settings from env: off and dry run by default, dry run off refused    |
 | `decide.ts`        | pure  | Per ticket: create, skip (taken), defer (github-unknown, open-limit, cap) |
 | `linear-client.ts` | shell | GraphQL, pages, retries. `fetch` and delay injected                       |
-| `github-check.ts`  | shell | Read-only: list branches and pulls once per poll. `fetch` injected        |
+| `github-check.ts`  | shell | Evidence per ticket from one read of branches and pulls (`claim`)         |
 | `run-intake.ts`    | shell | One poll: fetch, check, decide, log, `createJob`                          |
 
 Each has a test beside it; pure files join `pureCorePaths`. There is no separate program ([ADR 0018](../adr/0018-intake-in-the-worker.md)): `src/workers/worker/intake.ts` builds the poll from the settings, the clients and `jobs`, and runs it on a timer beside the job loop, under the worker lock. `src/platform/gh-token.ts` reads the GitHub token. `jobs` gains two reads: `findKnownTrackerIds`, so a dry run can say "known", and `countOpenJobs`, the open count passed to `decide`. Linear and GitHub types never leave their client files.
 
 ## Key matching
 
-The key (`TST-1`) is matched as a whole token, case-insensitive: the character before it is not a letter or digit, and the character after it is not a digit. So `TST-1`, `feat/tst-1-fix`, `TST-1: add x` match; `TST-12`, `TST-100`, `XTST-1` do not. Because of the digit rule, `TST-1-2` counts as `TST-1`, which is acceptable (a false skip is safe, a false take is not). All branches and pull requests are listed, not searched: `match-key.ts` decides on every branch name, PR title and PR head branch.
+The key (`TST-1`) is matched as a whole token, case-insensitive: the character before it is not a letter or digit, and the character after it is not a digit. So `TST-1`, `feat/tst-1-fix`, `TST-1: add x` match; `TST-12`, `TST-100`, `XTST-1` do not. Because of the digit rule, `TST-1-2` counts as `TST-1`, which is acceptable (a false skip is safe, a false take is not). All branches and pull requests are listed, not searched: `match-key.ts` (in the `claim` module) decides on every branch name, PR title and PR head branch.
 
 ## GitHub check
 

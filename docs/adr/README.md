@@ -23,3 +23,4 @@ One short file per hard-to-reverse decision. An ADR is never rewritten: a change
 | [0017](0017-run-tsx-no-build-step.md)         | Run the worker through tsx, with no build step       | accepted |
 | [0018](0018-intake-in-the-worker.md)          | Run intake in the worker, off by default, one team   | accepted |
 | [0019](0019-logins-in-the-agent-container.md) | Logins and open internet in the agent container      | accepted |
+| [0020](0020-claim-with-a-draft-pr.md)         | Claim a ticket with a draft PR and a commit marker   | accepted |
