@@ -184,13 +184,14 @@ export function makeContainers(deps: ContainerDeps): Containers {
         const started = deps.now()
         const timeoutMs = seconds * 1000 + CLIENT_GRACE_MS
         const result = await deps.podman(args, { env: options.logins, timeoutMs, signal: stop })
+        const ended = deps.now()
         const aborted = stop.aborted
         // A client that did not end by itself leaves its container running (confirmed live 2027-01-02).
         if (aborted || result.timedOut || result.code === null) {
           guarded.delete(run.runId)
           await remove(run.runId)
         }
-        const overTime = result.code === TIMEOUT_EXIT_CODE && deps.now() - started >= seconds * 1000 - EARLY_TIMEOUT_MS
+        const overTime = result.code === TIMEOUT_EXIT_CODE && ended - started >= seconds * 1000 - EARLY_TIMEOUT_MS
         const { code: exitCode, stdout, stderr } = result
         return { exitCode, stdout, stderr, timedOut: result.timedOut || (!aborted && overTime), aborted }
       }),
