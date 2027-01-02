@@ -42,7 +42,7 @@
 
 **Pure function.** A function that takes data and returns data, with no clock, network or database.
 
-**Runner.** The module that does the work of one job and reports success or a failure kind. Only a fake exists today.
+**Runner.** The module that does the work of one job and reports success or a failure kind. Today it holds a fake, the agent container's arguments, the `.git` check and the host git step of the real one.
 
 **Recovery.** What a worker does at start with jobs still `running`: it kills what is left of each run, then queues or fails the job.
 
