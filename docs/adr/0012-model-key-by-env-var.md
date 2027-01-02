@@ -1,6 +1,6 @@
 # 0012: Pass the model key to the agent container as an environment variable
 
-Status: accepted
+Status: superseded by 0019
 Date: 2026-12-26
 
 ## Context
