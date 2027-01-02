@@ -28,7 +28,7 @@ export type Podman = (args: string[], call: PodmanCall) => Promise<PodmanResult>
  * child of it goes on. Killing it does not stop a container it started: the caller removes that.
  */
 export function podmanCli(base: PodmanEnv, maxChars: number = MAX_OUTPUT_CHARS): Podman {
-  return (args, call) =>
+  const client: Podman = (args, call) =>
     new Promise((resolve) => {
       const expired = AbortSignal.timeout(call.timeoutMs)
       const stop = call.signal ? AbortSignal.any([call.signal, expired]) : expired
@@ -66,4 +66,7 @@ export function podmanCli(base: PodmanEnv, maxChars: number = MAX_OUTPUT_CHARS):
       child.stdin.on('error', () => undefined)
       child.stdin.end(call.input ?? '')
     })
+  // A bad time limit or variable throws before a client starts.
+  return (args, call) =>
+    client(args, call).catch((error: unknown) => ({ code: null, stdout: '', stderr: String(error), timedOut: false }))
 }

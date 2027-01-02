@@ -69,5 +69,7 @@ describe('podmanCli', () => {
     const missing = podmanCli({ PATH: '/nowhere', HOME: BIN })
 
     expect(await missing(['x'], { timeoutMs: 10_000 })).toMatchObject({ code: null, stderr: 'ENOENT' })
+    expect(await podman(['x'], { timeoutMs: Number.NaN })).toMatchObject({ code: null, timedOut: false })
+    expect(await podman(['x'], { timeoutMs: 10_000, env: { BAD: 'a\0' } })).toMatchObject({ code: null })
   })
 })
