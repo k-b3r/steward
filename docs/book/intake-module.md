@@ -4,7 +4,7 @@ Intake answers one question: which of your Linear tickets should steward work on
 
 Linear is the **tracker**, the tool where tickets live. Intake looks at tickets of one team that are in the state "In Progress" and assigned to the key's owner. A **ticket key** is the short label people say, such as `TST-12`. Intake turns each ticket into a **work item**, which is the ticket as steward stores it. Then it decides whether to make a **job**, which is steward's effort on that work item.
 
-The module lives in `src/modules/intake/`. It owns no tables.
+The module lives in `src/modules/intake/`. It owns no tables. It uses the key match and the GitHub read of the `claim` module (`src/modules/claim/`).
 
 ## The parts
 
@@ -13,10 +13,9 @@ The module lives in `src/modules/intake/`. It owns no tables.
 | `map-issue.ts`     | pure  | Turns one Linear issue into a work item, or a skip with a fixed reason. Checks the id, key, title, body and link.   |
 | `match-team.ts`    | pure  | `isTeamTicket` says whether a ticket key belongs to the one team intake works for.                                  |
 | `settings.ts`      | pure  | `parseIntakeSettings` reads the settings: off and dry run by default, dry run off refused while the runner is fake. |
-| `match-key.ts`     | pure  | `namesKey` says whether a branch name or pull request text names a ticket key as a whole token.                     |
 | `decide.ts`        | pure  | For each ticket, in input order: create, or report known, skip or defer with a reason.                              |
 | `linear-client.ts` | shell | `fetchIssues` reads the In Progress issues from Linear, page by page.                                               |
-| `github-check.ts`  | shell | `checkTickets` asks GitHub for branches and pull requests once per poll, read-only.                                 |
+| `github-check.ts`  | shell | `checkTickets` turns one read of the branches and pull requests into evidence for each ticket.                      |
 | `run-intake.ts`    | shell | `runPoll` does one poll: read, filter, check, decide, log, create.                                                  |
 | `types.ts`         | types | The shapes shared inside the module.                                                                                |
 
@@ -34,7 +33,7 @@ A malformed issue is skipped with a warning. The warning carries only a safe id 
 
 ### The GitHub check
 
-`checkTickets` takes the ticket keys that have no job yet and returns one piece of evidence for each. It lists the repository's branches and every pull request once per poll, then filters them per ticket key. Branches are read 100 per page, pull requests 100 per page with every state (`open`, `closed` unmerged and merged), both with a 20-page cap. A branch, pull request title or pull request head branch that names the key as a whole token is kept for that key.
+`checkTickets` takes the ticket keys that have no job yet and returns one piece of evidence for each. It reads the repository's branches and every pull request once per poll, with `readRepo` from the `claim` module, then filters them per ticket key. Branches are read 100 per page, pull requests 100 per page with every state (`open`, `closed` unmerged and merged), both with a 20-page cap. A branch, pull request title or pull request head branch that names the key as a whole token is kept for that key.
 
 A pull request merged with its branch deleted still reports its head branch name in `head.ref`, and its `state` is `closed` with a `merged_at` timestamp. The check maps that to `merged`. A closed pull request without a timestamp maps to `closed`.
 
@@ -48,7 +47,7 @@ Any failure, timeout, bad JSON, unexpected shape or page-cap overflow makes ever
 
 ### The key match
 
-`namesKey` matches a ticket key as a whole token, ignoring case. The character before the key must not be a letter or a digit. The character after the key must not be a digit.
+`namesKey`, in the `claim` module, matches a ticket key as a whole token, ignoring case. The character before the key must not be a letter or a digit. The character after the key must not be a digit.
 
 - `TST-1` matches `feat/tst-1-fix` and `TST-1: add x`.
 - `TST-1` does not match `TST-12`, `TST-100` or `XTST-1`.

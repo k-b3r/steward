@@ -6,7 +6,7 @@
 
 **Attempt.** One failed try, counted on the job. It resets on a manual retry.
 
-**Claim.** Taking the next due job and moving it to `running`, safely, so no other worker takes it.
+**Claim.** Two meanings. Taking the next due job and moving it to `running`, safely, so no other worker takes it (`claimNextJob`). And marking a ticket as taken on GitHub, the work of the `claim` module (not built yet).
 
 **Contract test.** A test written from a function's stub and doc comment alone, before the code exists. It is never edited afterwards.
 

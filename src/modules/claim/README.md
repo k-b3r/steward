@@ -1,0 +1,8 @@
+# claim
+
+Says who holds a ticket on GitHub (plan: `docs/plans/claim.md`). So far it holds what intake shares with it: the key match and the GitHub read. It claims nothing yet and writes nothing.
+
+- Tables owned: none.
+- Public API (`index.ts`): `namesKey`, `readRepo`, `REPO_PATTERN`, and the types `GitHubDeps` and `PullRequest`.
+- Layers: flat. `types.ts`, pure `match-key.ts`, and shell `github-client.ts`.
+- Rules: `readRepo` makes read-only GET calls only. It lists every branch and every pull request (every state, 100 per page, 20-page cap), retries 429, 5xx and 403 rate limits up to 4 tries with bounded waits, cancels failed response bodies, times out every request including the body read, and fails on any error, cap overflow, bad JSON or unexpected shape, never returning a partial list. The token travels only in the `Authorization` header and never enters errors or logs.

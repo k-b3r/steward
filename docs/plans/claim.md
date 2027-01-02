@@ -1,6 +1,6 @@
 # Plan: claim a ticket with a draft pull request
 
-Status: 2026-12-29. Nothing here is built.
+Status: 2027-01-01. Step 1 is built. Decision: [ADR 0020](../adr/0020-claim-with-a-draft-pr.md).
 
 ## What it does
 
@@ -56,15 +56,18 @@ Keys match as whole words, any letter case (the intake rule). First hit wins.
 | Our branch, no PR                                           | open the PR, then run |
 | Nothing                                                     | claim                 |
 
-A PR from a fork by another account is ignored, so a stranger cannot stall a
-ticket. A closed, unmerged PR from an earlier branch is ignored (compare the
-PR's tip commit with the branch tip). To restart after closing steward's PR,
-delete the branch and retry the job.
+An unmerged PR from a fork by another account is ignored, so a stranger cannot
+stall a ticket. A merged one counts: merging needs write access. A closed,
+unmerged PR from an earlier branch is ignored (compare the PR's tip commit with
+the branch tip). To restart after closing steward's PR, delete the branch and
+retry the job.
 
 ## Text on GitHub
 
-- Title and commit subject: the key only (`TST-12`, `TST-12: claim`).
-- Private repo body: the Linear link, one fixed line, the hidden marker.
+- Title: the key only (`TST-12`). Commit subject: `claim TST-12`. A subject
+  that starts uppercase fails CI's `commits` check.
+- Private repo body: the Linear link, one fixed line, the hidden marker. The
+  link stops at the ticket key, because Linear adds a slug made from the title.
 - Public repo body: the fixed line and the marker. No link.
 - If steward cannot tell whether the repo is private, treat it as public.
 - Ticket title and text never go to GitHub.
@@ -169,13 +172,14 @@ success leaves an empty PR and a `done` job.
 Each updates the book pages and `status.md`. Start after the intake GitHub
 check lands.
 
-1. Refactor only: new `claim` module with its `README.md`; move key match and
-   the GitHub read into it; update tiers and the pure lists (`pureCorePaths`,
-   `agentConfig.mutationPaths`, `stryker.config.json`) for the moved
-   `match-key.ts`. Intake keeps its own `isTaken` for now; its tests pass
-   unchanged.
-2. ADR 0019, `holder.ts` and `claim-text.ts` with a test per table row. Add both
-   pure files to the pure lists (`pureCorePaths`, `agentConfig.mutationPaths`,
+1. Refactor only, with ADR 0020, which records the claim, the new module and
+   the tier move: new `claim` module with its `README.md`; move key match and the
+   GitHub read into it; add it to `publicApis`, update tiers and the pure lists
+   (`pureCorePaths`, `agentConfig.mutationPaths`, `stryker.config.json`) for the
+   moved `match-key.ts`. Intake keeps its own `isTaken` for now. The read's tests
+   move with it; none is weakened.
+2. `holder.ts` and `claim-text.ts` with a test per table row. Add both pure files
+   to the pure lists (`pureCorePaths`, `agentConfig.mutationPaths`,
    `stryker.config.json`) in the same commit.
 3. Write calls and `claimTicket`, tested with a fake `fetch`: each crash row,
    each 422, public and private bodies, token absent from all output.

@@ -10,11 +10,14 @@ An arrow from one box to another means the first box uses the second. The first 
 
 ```mermaid
 flowchart LR
+  folder_modules_claim["modules/claim"]
   folder_modules_intake["modules/intake"]
   folder_modules_jobs["modules/jobs"]
   folder_modules_runner["modules/runner"]
   folder_platform["platform"]
   folder_workers_worker["workers/worker"]
+  folder_modules_claim --> folder_platform
+  folder_modules_intake --> folder_modules_claim
   folder_modules_intake --> folder_modules_jobs
   folder_modules_intake --> folder_platform
   folder_modules_jobs --> folder_platform
@@ -27,6 +30,22 @@ flowchart LR
 
 ## Files
 
+### modules/claim
+
+```mermaid
+flowchart TD
+  file_modules_claim_github_client_ts["github-client.ts"]
+  file_modules_claim_index_ts["index.ts"]
+  file_modules_claim_match_key_ts["match-key.ts"]
+  file_modules_claim_types_ts["types.ts"]
+  file_modules_claim_github_client_ts --> file_modules_claim_types_ts
+  file_modules_claim_index_ts --> file_modules_claim_github_client_ts
+  file_modules_claim_index_ts --> file_modules_claim_match_key_ts
+  file_modules_claim_index_ts --> file_modules_claim_types_ts
+```
+
+Uses from outside: `platform`.
+
 ### modules/intake
 
 ```mermaid
@@ -36,15 +55,11 @@ flowchart TD
   file_modules_intake_index_ts["index.ts"]
   file_modules_intake_linear_client_ts["linear-client.ts"]
   file_modules_intake_map_issue_ts["map-issue.ts"]
-  file_modules_intake_match_key_ts["match-key.ts"]
   file_modules_intake_match_team_ts["match-team.ts"]
   file_modules_intake_run_intake_ts["run-intake.ts"]
   file_modules_intake_settings_ts["settings.ts"]
   file_modules_intake_types_ts["types.ts"]
-  file_modules_intake_decide_ts --> file_modules_intake_match_key_ts
   file_modules_intake_decide_ts --> file_modules_intake_types_ts
-  file_modules_intake_github_check_ts --> file_modules_intake_match_key_ts
-  file_modules_intake_github_check_ts --> file_modules_intake_settings_ts
   file_modules_intake_github_check_ts --> file_modules_intake_types_ts
   file_modules_intake_linear_client_ts --> file_modules_intake_map_issue_ts
   file_modules_intake_map_issue_ts --> file_modules_intake_types_ts
@@ -55,7 +70,7 @@ flowchart TD
   file_modules_intake_settings_ts --> file_modules_intake_types_ts
 ```
 
-Uses from outside: `modules/jobs`, `platform`.
+Uses from outside: `modules/claim`, `modules/jobs`, `platform`.
 
 ### modules/jobs
 
