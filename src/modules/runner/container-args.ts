@@ -116,6 +116,21 @@ function isIn(parent: string, child: string): boolean {
   return path === root || path.startsWith(`${root}/`)
 }
 
+/** No mounted folder may be another one or inside it. */
+function assertSeparate(mounts: readonly (readonly [string, string])[]): void {
+  for (let i = 0; i < mounts.length; i++) {
+    for (let j = i + 1; j < mounts.length; j++) {
+      const [field, path] = mounts[i]
+      const [otherField, other] = mounts[j]
+      if (isIn(path, other) || isIn(other, path)) {
+        throw new RangeError(
+          `${field} and ${otherField} must not overlap, got ${JSON.stringify(path)} and ${JSON.stringify(other)}`,
+        )
+      }
+    }
+  }
+}
+
 function assertImage(image: string): void {
   const expected = 'an image reference that starts with a letter or digit, so it cannot read as a podman option'
   assertPattern('image', image, IMAGE_OR_MODEL, expected)
@@ -247,22 +262,11 @@ export function agentRunArgs(input: AgentRunInput): string[] {
   // ADR 0015 rule 2: the three mounts of a run do not overlap, in either direction. A git dir or HOME
   // inside the copy, or a git dir inside HOME, would be writable through the other mount, whatever
   // its own read-only or outside-the-copy mount says.
-  const mounts: readonly (readonly [string, string])[] = [
+  assertSeparate([
     ['copyDir', input.copyDir],
     ['gitDir', input.gitDir],
     ['homeDir', input.homeDir],
-  ]
-  for (let i = 0; i < mounts.length; i++) {
-    for (let j = i + 1; j < mounts.length; j++) {
-      const [field, path] = mounts[i]
-      const [otherField, other] = mounts[j]
-      if (isIn(path, other) || isIn(other, path)) {
-        throw new RangeError(
-          `${field} and ${otherField} must not overlap, got ${JSON.stringify(path)} and ${JSON.stringify(other)}`,
-        )
-      }
-    }
-  }
+  ])
   assertImage(input.image)
   assertPattern(
     'model',
