@@ -1,6 +1,6 @@
 # Plan: the real agent runner
 
-Status: 2027-01-01. Nothing here is built. **Decided**: your choices (2026-12-31, 2027-01-01). "Checked": tried here.
+Status: 2027-01-02. Nothing here is built. **Decided**: your choices (2026-12-31 to 2027-01-02). "Checked": tried here.
 
 It replaces the fake runner: fresh clone of the claim branch, install, the Pi coding agent in a container, commit,
 checks again in clean containers, push. The pull request (PR) stays a draft. A person reviews it.
@@ -43,7 +43,7 @@ flowchart TD
   D -->|no| X[job failed]
   D -->|yes| K[clean export, install, checks with no network]
   K -->|first failure| A
-  K -->|second failure| X
+  K -->|second failure| Q[steward pushes, marked as failing] --> X
   K -->|all pass| P[steward pushes, job done]
 ```
 
@@ -93,7 +93,8 @@ here on 2026-12-31). The agent may add more itself.
   container with no network and no logins, so the agent's `node_modules` and uncommitted files do not count.
 - A failure gives the agent **one** round to fix: a new agent container continues the session (`--continue`,
   checked) with the check output. Then commit and check again.
-- Still failing: nothing is pushed, the job fails, and the draft PR stays with the claim's failure comment.
+- Still failing: steward adds `steward-checks: failed` to the commit message, pushes anyway and fails the job. The PR
+  stays a draft, marked as failing by a note: the claim's failure comment ([claim plan](claim.md)) says checks failed.
 - On 2026-12-31 `pnpm check` passed with no network (334 tests then, 26 seconds). Postgres and podman tests stay in CI.
 
 ## Limits (**Decided**)
@@ -109,16 +110,16 @@ it as a label, with the instance and the job. Every job write and every kill nam
 touch a new one. Checked 2027-01-01 (podman 5.7.0 rootless): killing the `podman run` client leaves the container
 running, `--timeout` still kills it, and `podman rm -f -t 0 --filter label=...` removes only that label's containers.
 
-| Case                                          | What happens                                                                                   |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Stop (Ctrl-C, `SIGTERM`)                      | Remove the run's containers at once, confirm, queue again without using an attempt             |
-| Worker crashes                                | Its containers run on until their time limit; the next start removes all of this instance's    |
-| Cancel while running                          | Worker sees the job is not `running` and stops the run (no cancel command yet)                 |
-| Cancel while the worker is down               | The removal at start stops it ([#101](https://github.com/k-b3r/steward/issues/101))            |
-| Cancel and retry while the old run still ends | The old run's result is refused (#74)                                                          |
-| Crash after the push, before `done`           | Branch already holds this job's work: mark `done`, no agent (the claim plan says "runs again") |
-| Owner pushes to the branch during the run     | Push is never forced, so it fails; the next try sees the owner's commit and cancels            |
-| Result cannot be written                      | Try the write again ([#100](https://github.com/k-b3r/steward/issues/100))                      |
+| Case                                          | What happens                                                                                                                    |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Stop (Ctrl-C, `SIGTERM`)                      | Remove the run's containers at once, confirm, queue again without using an attempt                                              |
+| Worker crashes                                | Its containers run on until their time limit; the next start removes all of this instance's                                     |
+| Cancel while running                          | Worker sees the job is not `running` and stops the run (no cancel command yet)                                                  |
+| Cancel while the worker is down               | The removal at start stops it ([#101](https://github.com/k-b3r/steward/issues/101))                                             |
+| Cancel and retry while the old run still ends | The old run's result is refused (#74)                                                                                           |
+| Crash after the push, before the job moves    | Branch holds this job's work: `done`, or `failed` if the commit says checks failed. No agent (the claim plan says "runs again") |
+| Owner pushes to the branch during the run     | Push is never forced, so it fails; the next try sees the owner's commit and cancels                                             |
+| Result cannot be written                      | Try the write again ([#100](https://github.com/k-b3r/steward/issues/100))                                                       |
 
 ## Failure and resume (**Decided**)
 
@@ -126,12 +127,12 @@ Pi exits 0 even when the model call fails (test c), so steward reads the events:
 and `errorMessage`, then `agent_settled`, and every sub-agent result. The kind of error is only text, so steward
 matches a short list of known texts and treats the rest as `infra`.
 
-| What happened                                             | Treated as          | Next                                                           |
-| --------------------------------------------------------- | ------------------- | -------------------------------------------------------------- |
-| Login expired, usage limit, refused key, missing image    | not the job's fault | Queue again, no attempt used; no job taken for an hour, logged |
-| 5xx, network, container died, GitHub down before the push | `infra`             | Retry from a fresh clone, with backoff (built)                 |
-| Time limit, refused diff, checks still failing, `.git`    | `agent`             | `failed`, no auto retry, draft PR stays                        |
-| Finished work fails to push                               | `infra`             | Keep the copy, retry only the push (a manual retry drops it)   |
+| What happened                                             | Treated as          | Next                                                                                                      |
+| --------------------------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------- |
+| Login expired, usage limit, refused key, missing image    | not the job's fault | Queue again, no attempt used; no job taken for an hour, logged                                            |
+| 5xx, network, container died, GitHub down before the push | `infra`             | Retry from a fresh clone, with backoff (built)                                                            |
+| Time limit, refused diff, checks still failing, `.git`    | `agent`             | `failed`, no auto retry, draft PR stays. Work is pushed only for failing checks                           |
+| The push fails                                            | `infra`             | Keep the copy, retry only the push, then `done` or `failed` as the checks ended (a manual retry drops it) |
 
 Assumed, not decided: a sub-agent's usage limit pauses the worker too, and finished work goes on.
 
@@ -244,6 +245,5 @@ Other ways: an egress proxy (a helper), host firewall rules for a separate user 
 
 ## Open questions
 
-- Checks still failing: should the work be pushed to the draft PR? Here: no.
 - A sub-agent hits its limit and Sonnet finishes: keep the work (assumed) or queue the job again?
 - The short-lived token keeps every scope for hours. Keep it, or take the one-year, model-calls-only `setup-token`?

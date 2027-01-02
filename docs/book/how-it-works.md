@@ -12,7 +12,7 @@ This chapter follows one ticket, for example `TST-12`, from start to end. Parts 
    - Success: `done`.
    - A failure that may pass on a second try (the machine ran out of memory): back to `queued`, to wait, with a later start time.
    - A failure that will not pass (bad configuration), or no tries left: `failed`.
-6. **Validate, push, pull request** _(not built yet)_. Steward checks the agent's work, pushes it, and opens a draft pull request. The pull request is where a person takes over.
+6. **Validate, push, pull request** _(not built yet)_. Steward checks the agent's work, pushes it, and opens a draft pull request. The pull request is where a person takes over. If the checks still fail after one fix round, steward pushes the work anyway, marks the pull request as failing, and the job fails ([runner plan](../plans/runner.md)).
 
 ## The folder the agent edited
 
