@@ -6,7 +6,10 @@ export type WorkItem = {
   source: Source
   /** The tracker's own id for the ticket (Linear's uuid). Stable if the ticket is renamed or moved. */
   trackerId: string
-  /** The human label, e.g. `TST-12`. Display only: it can change when a ticket moves team, never match on it. */
+  /**
+   * The human label, e.g. `TST-12`. It changes when a ticket moves team, so it never tells two tickets
+   * apart. A person may name a job by it (ADR 0021).
+   */
   ticketKey: string
   title: string
   body: string
@@ -30,6 +33,11 @@ export type Job = {
   maxAttempts: number
   /** When a queued job may next be picked up. Null means as soon as possible. */
   nextRunAt: Date | null
+  /**
+   * The id of the job's latest run while that run may still be alive, else null. A new id is set each
+   * time the job enters `running`. It is dropped when the run is over: a cancel alone does not drop it.
+   */
+  runId?: string | null
 }
 
 /** One row per state change, append-only. */
@@ -50,6 +58,11 @@ export type FailureRecord = { kind: FailureKind; reason: string }
 export type Move = {
   /** When set, the move is allowed only while the job is in this state. */
   from?: JobState
+  /**
+   * When set, the move is allowed only while the job is on this run (`null`: on none). A worker names
+   * the run it claimed.
+   */
+  runId?: string | null
   to: JobState
   /** The job's `attempt` after the move. */
   attempt: number

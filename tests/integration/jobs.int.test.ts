@@ -127,7 +127,7 @@ describe('moveJob', () => {
 
     const moved = await moveJob(db, job.id, { to: 'running', attempt: 0, nextRunAt: null }, LATER)
 
-    expect(moved).toEqual({ ...job, state: 'running' })
+    expect(moved).toEqual({ ...job, state: 'running', runId: expect.any(String) })
     expect(await getJob(db, job.id)).toEqual(moved)
     const events = await eventsOf(job.id)
     expect(events).toHaveLength(2)
@@ -155,6 +155,29 @@ describe('moveJob', () => {
       failureKind: 'infra',
       failureReason: OOM.reason,
     })
+  })
+
+  it('moveJob drops the run id once the run is over, and keeps it through a cancel and a retry', async () => {
+    const ends = [
+      { to: 'done' as const, attempt: 0, nextRunAt: null },
+      { to: 'failed' as const, attempt: 1, nextRunAt: null, failure: OOM },
+      { to: 'queued' as const, attempt: 1, nextRunAt: LATER, failure: OOM },
+    ]
+    for (const end of ends) {
+      const over = await newJob()
+      await moveJob(db, over.id, { to: 'running', attempt: 0, nextRunAt: null }, NOW)
+      expect((await moveJob(db, over.id, end, LATER)).runId).toBeNull()
+      expect((await getJob(db, over.id))?.runId).toBeNull()
+    }
+
+    const cancelled = await newJob()
+    const running = await moveJob(db, cancelled.id, { to: 'running', attempt: 0, nextRunAt: null }, NOW)
+    const after = await moveJob(db, cancelled.id, { to: 'cancelled', attempt: 0, nextRunAt: null }, LATER)
+    const retried = await moveJob(db, cancelled.id, { to: 'queued', attempt: 0, nextRunAt: null }, LATER)
+
+    expect(running.runId).toEqual(expect.any(String))
+    expect([after.runId, retried.runId]).toEqual([running.runId, running.runId])
+    expect((await getJob(db, cancelled.id))?.runId).toBe(running.runId)
   })
 
   it('moveJob resets attempt and clears nextRunAt on a manual retry', async () => {

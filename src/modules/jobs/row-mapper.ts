@@ -25,6 +25,7 @@ export type JobRow = {
   attempt: number
   maxAttempts: number
   nextRunAt: Date | null
+  runId?: string | null
 }
 
 /**
@@ -32,7 +33,8 @@ export type JobRow = {
  *
  * Throws, naming the value, when `row.state` is not a `JobState` or `row.source` is not a
  * `Source`. The error is a plain `Error` whose message contains the bad value; `state` is checked
- * before `source`. `nextRunAt` is passed through as the same value. A bad value in the database is never passed on as a typed one.
+ * before `source`. `nextRunAt` is passed through as the same value, as is `runId`. A bad value in the
+ * database is never passed on as a typed one.
  */
 export function toJob(row: JobRow): Job {
   if (!isJobState(row.state)) throw new Error(`unknown job state: ${row.state}`)
@@ -51,5 +53,6 @@ export function toJob(row: JobRow): Job {
     attempt: row.attempt,
     maxAttempts: row.maxAttempts,
     nextRunAt: row.nextRunAt,
+    runId: row.runId,
   }
 }

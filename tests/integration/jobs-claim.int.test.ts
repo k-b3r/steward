@@ -67,10 +67,22 @@ describe('claimNextJob', () => {
 
     const claimed = await claimNextJob(db, NOW)
 
-    expect(claimed).toEqual({ ...oldest, state: 'running' })
+    expect(claimed).toEqual({ ...oldest, state: 'running', runId: expect.any(String) })
     expect(await getJob(db, oldest.id)).toEqual(claimed)
     expect((await getJob(db, newer.id))?.state).toBe('queued')
     expect((await getJob(db, newest.id))?.state).toBe('queued')
+  })
+
+  it('claimNextJob gives each claim of a job a new run id', async () => {
+    const job = await queuedJob(0)
+    const first = (await claimNextJob(db, NOW))!
+    await moveJob(db, job.id, { from: 'running', to: 'queued', attempt: 0, nextRunAt: null }, NOW)
+
+    const second = (await claimNextJob(db, NOW))!
+
+    expect(first.runId).toEqual(expect.any(String))
+    expect(second.runId).toEqual(expect.any(String))
+    expect(second.runId).not.toBe(first.runId)
   })
 
   it('claimNextJob writes the queued to running event with the claim time', async () => {

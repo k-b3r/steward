@@ -1,9 +1,12 @@
 import { decideRetry } from './retry-policy'
 import type { FailureRecord, Job, Move } from './types'
 
-/** The move for a `running` job whose run succeeded: `done`, `attempt` unchanged. Pure. */
+/**
+ * The move for a `running` job whose run succeeded: `done`, `attempt` unchanged. Pure.
+ * Like every move here it names the run, `job.runId`, so it is refused once the job is on another.
+ */
 export function successMove(job: Job): Move {
-  return { to: 'done', attempt: job.attempt, nextRunAt: null }
+  return { to: 'done', attempt: job.attempt, nextRunAt: null, runId: job.runId }
 }
 
 /**
@@ -14,8 +17,9 @@ export function successMove(job: Job): Move {
 export function failureMove(job: Job, failure: FailureRecord, now: Date): Move {
   const attempt = job.attempt + 1
   const decision = decideRetry(job, failure.kind, now)
-  if (decision.action === 'retry') return { to: 'queued', attempt, nextRunAt: decision.nextRunAt, failure }
-  return { to: 'failed', attempt, nextRunAt: null, failure }
+  const run = { attempt, failure, runId: job.runId }
+  if (decision.action === 'retry') return { ...run, to: 'queued', nextRunAt: decision.nextRunAt }
+  return { ...run, to: 'failed', nextRunAt: null }
 }
 
 /**
@@ -24,5 +28,5 @@ export function failureMove(job: Job, failure: FailureRecord, now: Date): Move {
  * same fields are the manual retry of a cancelled job, and would undo the cancel.
  */
 export function interruptedMove(job: Job): Move {
-  return { from: 'running', to: 'queued', attempt: job.attempt, nextRunAt: null }
+  return { from: 'running', to: 'queued', attempt: job.attempt, nextRunAt: null, runId: job.runId }
 }

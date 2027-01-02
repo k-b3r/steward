@@ -10,6 +10,7 @@ The record of a ticket we are working on, and the rules for how it moves through
 - Count open jobs, meaning jobs in `queued` or `running` (`countOpenJobs`).
 - List the jobs in `running` (`listRunningJobs`).
 - Move a job to a new state, with its event, in one transaction (`moveJob`).
+- Give each run a new id, and refuse a move made for an earlier run.
 - Take the next due job and move it to `running` in one step, safe with several workers (`claimNextJob`).
 - Decide whether a failed attempt is retried, and when (`decideRetry`).
 - Queue a run cut off by a stop again, without using an attempt (`interruptedMove`).
@@ -18,7 +19,7 @@ The record of a ticket we are working on, and the rules for how it moves through
 ## Tables owned
 
 - `work_items`: the ticket as the tracker reports it. Unique on `source` + `tracker_id`.
-- `jobs`: our effort on one work item. `work_item_id` is unique. `created_at` sets the pickup order.
+- `jobs`: our effort on one work item. `work_item_id` is unique. `created_at` sets the pickup order. `run_id` names the latest run while it may still be alive.
 - `job_events`: append-only log of every state change. Runs are derived from it ([ADR 0007](../../../docs/adr/0007-runs-derived-from-job-events.md)).
 
 ## Public API (`index.ts`)

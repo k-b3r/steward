@@ -7,6 +7,8 @@ import type { Job, Move } from './types'
  *
  * Throws when:
  * - `move.from` is set and `job.state` differs;
+ * - `move.runId` is set (`null` means a run-less job) and `job.runId` differs, so the move was made for
+ *   an earlier run;
  * - `canTransition(job.state, move.to)` is false;
  * - the move has the wrong fields for its target (all four fields below are compared exactly):
  *   - `running -> queued` (automatic retry): `failure` set with kind `infra` (a `setup` or
@@ -25,6 +27,10 @@ import type { Job, Move } from './types'
  */
 export function checkMove(job: Job, move: Move): void {
   if (move.from && move.from !== job.state) throw new Error(`move needs a ${move.from} job, it is ${job.state}`)
+  // `null` names "no run", so it is compared too: only a move that names nothing is let through.
+  if (move.runId !== undefined && move.runId !== (job.runId ?? null)) {
+    throw new Error("move is for a run that is no longer the job's")
+  }
   if (!canTransition(job.state, move.to)) throw new Error(`illegal move ${job.state} -> ${move.to}`)
 
   if (job.state === 'running' && move.to === 'queued') checkRequeue(job, move)
@@ -35,6 +41,18 @@ export function checkMove(job: Job, move: Move): void {
   if (move.attempt > job.maxAttempts) {
     throw new Error(`move would exceed maxAttempts ${job.maxAttempts} with attempt ${move.attempt}`)
   }
+}
+
+/**
+ * What `move` does to the job's run id. Pure. A job entering `running` starts a new run (`start`).
+ * A job leaving `running` for `done`, `failed` or `queued` ends it (`end`): only the worker makes those
+ * moves, once the run is over. Every other move keeps it (`keep`): a cancel does not stop the run, and
+ * queueing a cancelled job again does not either.
+ */
+export function runEffect(job: Job, move: Move): 'start' | 'end' | 'keep' {
+  if (move.to === 'running') return 'start'
+  if (job.state === 'running' && move.to !== 'cancelled') return 'end'
+  return 'keep'
 }
 
 function checkRequeue(job: Job, move: Move): void {

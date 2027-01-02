@@ -31,6 +31,11 @@ describe('toJob edge cases beyond the contract', () => {
     expect(toJob({ ...ROW, nextRunAt }).nextRunAt).toBe(nextRunAt)
   })
 
+  it('toJob passes the run id through', () => {
+    expect(toJob({ ...ROW, runId: 'run-1' }).runId).toBe('run-1')
+    expect(toJob({ ...ROW, runId: null }).runId).toBeNull()
+  })
+
   it('toJob rejects a state that is only an Object prototype key', () => {
     expect(() => toJob({ ...ROW, state: 'toString' })).toThrow(/toString/)
   })

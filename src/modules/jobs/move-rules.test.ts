@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkMove } from './move-rules'
+import { checkMove, runEffect } from './move-rules'
 import type { FailureKind, Job, JobState, Move } from './types'
 
 const LATER = new Date('2026-11-21T09:00:30Z')
@@ -182,6 +182,61 @@ describe('checkMove: maxAttempts', () => {
   it('checkMove rejects an attempt above maxAttempts even when the other fields are right', () => {
     const move: Move = { to: 'failed', attempt: 4, nextRunAt: null, failure: failure('infra') }
     expect(() => checkMove(job('running', 3, 3), move)).toThrow(/maxAttempts/)
+  })
+})
+
+describe('checkMove: the run a move belongs to', () => {
+  const onRun = (state: JobState, runId: string): Job => ({ ...job(state), runId })
+  const done: Move = { to: 'done', attempt: 0, nextRunAt: null, runId: 'run-1' }
+
+  it('checkMove accepts a move that names the run the job is on', () => {
+    expect(() => checkMove(onRun('running', 'run-1'), done)).not.toThrow()
+  })
+
+  it('checkMove rejects a move made for an earlier run of the job', () => {
+    expect(() => checkMove(onRun('running', 'run-2'), done)).toThrow(/run that is no longer the job's/)
+  })
+
+  it('checkMove rejects a move made for a job with no run once the job is on one', () => {
+    expect(() => checkMove(onRun('running', 'run-1'), { ...done, runId: null })).toThrow(/no longer the job's/)
+  })
+
+  it('checkMove accepts a move made for a job with no run while it still has none', () => {
+    expect(() => checkMove({ ...job('running'), runId: null }, { ...done, runId: null })).not.toThrow()
+  })
+
+  it('checkMove reports the wrong state before the wrong run', () => {
+    const move: Move = { ...done, from: 'running' }
+    expect(() => checkMove(onRun('queued', 'run-2'), move)).toThrow(/needs a running job/)
+  })
+
+  it('checkMove does not look at the run for a move that names none', () => {
+    const cancel: Move = { to: 'cancelled', attempt: 0, nextRunAt: null }
+    expect(() => checkMove(onRun('running', 'run-2'), cancel)).not.toThrow()
+  })
+})
+
+describe('runEffect', () => {
+  const move = (to: JobState): Move => ({ to, attempt: 0, nextRunAt: null })
+
+  it('runEffect starts a run when a job enters running', () => {
+    expect(runEffect(job('queued'), move('running'))).toBe('start')
+  })
+
+  it.each<JobState>(['done', 'failed', 'queued'])('runEffect ends the run when a running job moves to %s', (to) => {
+    expect(runEffect(job('running'), move(to))).toBe('end')
+  })
+
+  it('runEffect keeps the run when a running job is cancelled, since nothing has stopped it yet', () => {
+    expect(runEffect(job('running'), move('cancelled'))).toBe('keep')
+  })
+
+  it.each<[JobState, JobState]>([
+    ['queued', 'cancelled'],
+    ['cancelled', 'queued'],
+    ['failed', 'queued'],
+  ])('runEffect keeps the run of a job that moves from %s to %s', (from, to) => {
+    expect(runEffect(job(from), move(to))).toBe('keep')
   })
 })
 

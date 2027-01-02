@@ -12,7 +12,7 @@ One short file per hard-to-reverse decision. An ADR is never rewritten: a change
 | [0006](0006-manual-retry-resets-attempt.md)   | A manual retry resets attempt to 0                   | accepted |
 | [0007](0007-runs-derived-from-job-events.md)  | No runs table, runs are derived from job events      | accepted |
 | [0008](0008-flat-module-layout.md)            | Modules start flat, no domain folder yet             | accepted |
-| [0009](0009-name-ids-by-owner.md)             | Name ids after who owns them                         | accepted |
+| [0009](0009-name-ids-by-owner.md)             | Name ids after who owns them                         | see 0021 |
 | [0010](0010-runner-reports-failure-kind.md)   | The runner reports the failure kind                  | accepted |
 | [0011](0011-postgres-is-the-queue.md)         | Postgres is the queue                                | accepted |
 | [0012](0012-model-key-by-env-var.md)          | Pass the model key as an environment variable        | see 0019 |
@@ -24,3 +24,4 @@ One short file per hard-to-reverse decision. An ADR is never rewritten: a change
 | [0018](0018-intake-in-the-worker.md)          | Run intake in the worker, off by default, one team   | accepted |
 | [0019](0019-logins-in-the-agent-container.md) | Logins and open internet in the agent container      | accepted |
 | [0020](0020-claim-with-a-draft-pr.md)         | Claim a ticket with a draft PR and a commit marker   | accepted |
+| [0021](0021-run-ids-cancel-and-retry.md)      | Give each run an id, for a safe cancel and retry     | accepted |

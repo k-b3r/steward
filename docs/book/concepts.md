@@ -4,12 +4,12 @@
 
 A **work item** is a ticket, as the tracker reports it. It holds the title, the body, the link, and three ids.
 
-| Field                  | Meaning                                                                                            | Example             |
-| ---------------------- | -------------------------------------------------------------------------------------------------- | ------------------- |
-| `source`               | Which tracker it came from. Today only `linear`.                                                   | `linear`            |
-| `trackerId`            | The tracker's own id for the ticket. It never changes.                                             | `b1f3a8d2-77c4-...` |
-| `ticketKey`            | The label people say out loud. It can change if the ticket moves team. Show it, never match on it. | `TST-12`            |
-| `title`, `body`, `url` | The ticket text and its link.                                                                      |                     |
+| Field                  | Meaning                                                                                         | Example             |
+| ---------------------- | ----------------------------------------------------------------------------------------------- | ------------------- |
+| `source`               | Which tracker it came from. Today only `linear`.                                                | `linear`            |
+| `trackerId`            | The tracker's own id for the ticket. It never changes.                                          | `b1f3a8d2-77c4-...` |
+| `ticketKey`            | The label people say out loud. It can change if the ticket moves team, so never identify by it. | `TST-12`            |
+| `title`, `body`, `url` | The ticket text and its link.                                                                   |                     |
 
 A work item also has an `id`: our own row key, made by the database. `source` plus `trackerId` is unique, so one ticket is one work item.
 
@@ -25,6 +25,7 @@ A **job** is our effort on one work item. The tracker never sees it.
 | `attempt`     | How many attempts have failed so far.                               |
 | `maxAttempts` | How many failed attempts are allowed.                               |
 | `nextRunAt`   | When a queued job may start again. Empty means as soon as possible. |
+| `runId`       | The id of the latest run while it may still be alive, else empty.   |
 
 A work item has at most one job. The job and the work item are separate tables because two different things change them: the tracker changes the ticket, and the worker changes the job ([ADR 0003](../adr/0003-split-work-item-and-job.md)).
 
@@ -71,6 +72,8 @@ The **runner** does the work of one job and answers with success, or a failure k
 ## Run
 
 A **run** is one execution of a job. There is no table for runs. A run starts at an event that moves the job to `running` and ends at the next event for that job. Its outcome and failure are on that next event ([ADR 0007](../adr/0007-runs-derived-from-job-events.md)).
+
+Each run also has a **run id**, a new one every time. The worker names it in what it writes, and what it starts for the run (such as a container) carries it. So an old run can never change, or stop, a newer one ([ADR 0021](../adr/0021-run-ids-cancel-and-retry.md)).
 
 ## Attempt and retries
 

@@ -10,7 +10,8 @@ export const workItems = pgTable(
     source: text('source').notNull(),
     // The tracker's permanent id for the ticket (Linear's uuid). Unique with `source`.
     trackerId: text('tracker_id').notNull(),
-    // The human label (`TST-12`), shown to people. It can change, so never match on it.
+    // The human label (`TST-12`). It can change, so it never identifies a ticket; a person may name a job
+    // by it (ADR 0021).
     ticketKey: text('ticket_key').notNull(),
     title: text('title').notNull(),
     body: text('body').notNull(),
@@ -32,6 +33,8 @@ export const jobs = pgTable(
     attempt: integer('attempt').notNull().default(0),
     maxAttempts: integer('max_attempts').notNull(),
     nextRunAt: timestamp('next_run_at', { withTimezone: true }),
+    // The latest run while it may still be alive (docs/adr/0021). A write from another run is refused.
+    runId: uuid('run_id'),
     // When the job was created. It sets the order jobs are picked up in, and is never changed.
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },

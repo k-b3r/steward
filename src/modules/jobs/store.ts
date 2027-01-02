@@ -1,6 +1,6 @@
-import { and, asc, count, eq, inArray, isNull, lte, or } from 'drizzle-orm'
+import { and, asc, count, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm'
 import type { Db } from '../../platform/db'
-import { checkMove } from './move-rules'
+import { checkMove, runEffect } from './move-rules'
 import { toJob } from './row-mapper'
 import { jobEvents, jobs, workItems } from './schema'
 import type { Job, Move, Source, WorkItem } from './types'
@@ -58,6 +58,7 @@ function selectJobRows(db: Pick<Db, 'select'>) {
       attempt: jobs.attempt,
       maxAttempts: jobs.maxAttempts,
       nextRunAt: jobs.nextRunAt,
+      runId: jobs.runId,
     })
     .from(jobs)
     .innerJoin(workItems, eq(jobs.workItemId, workItems.id))
@@ -130,16 +131,19 @@ export function moveJob(db: Db, id: string, move: Move, now: Date): Promise<Job>
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 
+/** What each effect of a move does to the `run_id` column. */
+const RUN_ID_CHANGE = { start: { runId: sql`gen_random_uuid()` }, end: { runId: null }, keep: {} }
+
 /** Checks the move, then writes the new state and its event. The caller holds the job's row lock. */
 async function applyMove(tx: Tx, job: Job, move: Move, now: Date): Promise<Job> {
   checkMove(job, move)
 
-  const updated = await tx
+  const [updated] = await tx
     .update(jobs)
-    .set({ state: move.to, attempt: move.attempt, nextRunAt: move.nextRunAt })
+    .set({ state: move.to, attempt: move.attempt, nextRunAt: move.nextRunAt, ...RUN_ID_CHANGE[runEffect(job, move)] })
     .where(and(eq(jobs.id, job.id), eq(jobs.state, job.state)))
-    .returning({ id: jobs.id })
-  if (updated.length !== 1) throw new Error(`move ${job.state} -> ${move.to} matched no job row for ${job.id}`)
+    .returning({ runId: jobs.runId })
+  if (!updated) throw new Error(`move ${job.state} -> ${move.to} matched no job row for ${job.id}`)
 
   await tx.insert(jobEvents).values({
     jobId: job.id,
@@ -149,7 +153,7 @@ async function applyMove(tx: Tx, job: Job, move: Move, now: Date): Promise<Job> 
     failureKind: move.failure?.kind ?? null,
     failureReason: move.failure?.reason ?? null,
   })
-  return { ...job, state: move.to, attempt: move.attempt, nextRunAt: move.nextRunAt }
+  return { ...job, state: move.to, attempt: move.attempt, nextRunAt: move.nextRunAt, runId: updated.runId }
 }
 
 /**
@@ -163,7 +167,7 @@ async function applyMove(tx: Tx, job: Job, move: Move, now: Date): Promise<Job> 
  * or null.
  *
  * The move is `queued -> running` with `attempt` unchanged, no failure and no `nextRunAt`,
- * written and logged like any other move (`moveJob`).
+ * written and logged like any other move (`moveJob`). It starts a new run, so the job gets a new `runId`.
  *
  * Returns the job as stored after the move, or null when no job is due.
  */

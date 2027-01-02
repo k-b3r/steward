@@ -30,7 +30,7 @@
 
 **Module.** One feature folder under `src/modules/`, with a public entry point.
 
-**Move.** A requested state change for a job, with its new `attempt`, `nextRunAt` and failure.
+**Move.** A requested state change for a job, with its new `attempt`, `nextRunAt`, failure and the run it was made for.
 
 **Open job.** A job in `queued` or `running`. Jobs in `done`, `failed` or `cancelled` are not open. Intake limits how many open jobs exist.
 
@@ -43,6 +43,8 @@
 **Recovery.** What a worker does at start with jobs still `running`: it kills what is left of each run, then queues or fails the job.
 
 **Run.** One execution of a job. It is derived from events, with no table of its own.
+
+**Run id.** The id a job gets each time it starts to run. A write or a kill made for one run cannot touch another.
 
 **Shell.** The thin code that reads and writes, and calls the pure decisions.
 
