@@ -19,7 +19,6 @@ const BASE: AgentRunInput = {
   copyDir: '/home/kim/steward/runs/personal/run/work',
   gitDir: '/home/kim/steward/runs/personal/run/git',
   homeDir: '/home/kim/steward/runs/personal/run/home',
-  guard: `steward-personal-guard-${RUN}`,
   uid: 1000,
   gid: 1000,
   timeoutSeconds: 3300,
@@ -52,11 +51,10 @@ describe('containerName', () => {
     }
   })
 
-  it('makes a name that agentRunArgs accepts as its guard', () => {
-    for (const kind of ['guard', 'install', 'agent', 'check'] as const) {
-      const guard = containerName(kind, { instance: 'personal', runId: RUN })
-      expect(args({ guard })).toContain(`--userns=container:${guard}`)
-    }
+  it('names the guard that agentRunArgs joins for the run', () => {
+    const guard = containerName('guard', { instance: BASE.instance, runId: RUN })
+    expect(args()).toContain(`--userns=container:${guard}`)
+    expect(args()).toContain(`--network=container:${guard}`)
   })
 
   it('keeps the longest name, a 31-letter instance with an install container, within the limit', () => {
@@ -150,16 +148,24 @@ describe('agentRunArgs', () => {
     ).toBe(false)
   })
 
-  it('joins the guard network and userns, never host or none', () => {
+  it('joins the guard of its own run, never host or none', () => {
+    const guard = containerName('guard', { instance: BASE.instance, runId: RUN })
+    expect(guard).toBe(`steward-personal-guard-${RUN}`)
     const built = args()
-    expect(built).toContain(`--network=container:steward-personal-guard-${RUN}`)
-    expect(built).toContain(`--userns=container:steward-personal-guard-${RUN}`)
     expect(built.some((arg) => arg === '--network=host' || arg === '--network=none')).toBe(false)
-    expect(built.some((arg) => /^--network/.test(arg))).toBe(true)
     expect(built.filter((arg) => arg.startsWith('--network') || arg.startsWith('--userns'))).toEqual([
-      `--userns=container:steward-personal-guard-${RUN}`,
-      `--network=container:steward-personal-guard-${RUN}`,
+      `--userns=container:${guard}`,
+      `--network=container:${guard}`,
     ])
+  })
+
+  it('joins the guard of its own run, not the one of another run of the same job', () => {
+    const other = '33333333-3333-4333-8333-333333333333'
+    const mine = containerName('guard', { instance: BASE.instance, runId: RUN })
+    const theirs = containerName('guard', { instance: BASE.instance, runId: other })
+    expect(args()).toContain(`--network=container:${mine}`)
+    expect(args({ runId: other })).toContain(`--network=container:${theirs}`)
+    expect(args({ runId: other })).not.toContain(`--network=container:${mine}`)
   })
 
   it('runs as the host user, with no extra rights and a time limit', () => {
@@ -245,13 +251,6 @@ describe('agentRunArgs guards', () => {
     expect(() => args({ homeDir })).toThrow(RangeError)
   })
 
-  it.each(['a b', '-guard', 'guard:x', 'Guard', '', 'g'.repeat(129)])(
-    'refuses the guard container name %j',
-    (guard) => {
-      expect(() => args({ guard })).toThrow(RangeError)
-    },
-  )
-
   it.each(['Personal', '1personal', 'personal_x', '', 'a'.repeat(32)])('refuses the instance %j', (instance) => {
     expect(() => args({ instance })).toThrow(RangeError)
   })
@@ -260,7 +259,7 @@ describe('agentRunArgs guards', () => {
     expect(() => args({ jobId })).toThrow(RangeError)
   })
 
-  it.each(['-x', 'a b', 'nested/slash', '', 'x'.repeat(65)])('refuses the run id %j', (runId) => {
+  it.each(['-x', 'a b', 'nested/slash', 'A.B', 'ABC', '', 'x'.repeat(65)])('refuses the run id %j', (runId) => {
     expect(() => args({ runId })).toThrow(RangeError)
   })
 

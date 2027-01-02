@@ -57,8 +57,6 @@ export type AgentRunInput = RunIds & {
   gitDir: string
   /** Host path of this run's Pi home: mounted at `/home/pi`, which is HOME, outside the copy. */
   homeDir: string
-  /** Name of the guard container this container joins (`containerName('guard', ids)`). */
-  guard: string
   /** Host user id and group id the container runs as, so files it writes in the copy are the host user's. */
   uid: number
   gid: number
@@ -156,7 +154,7 @@ export function containerName(kind: ContainerKind, ids: { instance: string; runI
  */
 export function agentRunArgs(input: AgentRunInput): string[] {
   const name = containerName('agent', input)
-  assertName('guard', input.guard)
+  const guard = containerName('guard', input)
   assertId('jobId', input.jobId)
   assertCount('uid', input.uid)
   assertCount('gid', input.gid)
@@ -204,8 +202,8 @@ export function agentRunArgs(input: AgentRunInput): string[] {
     `--label=${RUN_LABELS.run}=${input.runId}`,
     // Joins the guard's user namespace and network: no rights of its own, open internet without the
     // host's networks (docs/plans/runner.md, test d).
-    `--userns=container:${input.guard}`,
-    `--network=container:${input.guard}`,
+    `--userns=container:${guard}`,
+    `--network=container:${guard}`,
     `--user=${String(input.uid)}:${String(input.gid)}`,
     `--cpus=${String(CPUS)}`,
     `--memory=${String(MEMORY_MB)}m`,
