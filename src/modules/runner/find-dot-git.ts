@@ -10,8 +10,6 @@ import { lstatSync, readdirSync } from 'node:fs'
  * it.
  *
  * The paths returned are for the message only: bytes that are not UTF-8 show as U+FFFD there.
- *
- * It lives beside its test until the runner module, its only caller, exists.
  */
 export function findDotGit(folder: string): string[] {
   const walk = (dir: Buffer, prefix: string): string[] =>
