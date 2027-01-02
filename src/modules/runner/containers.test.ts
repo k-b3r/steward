@@ -20,12 +20,20 @@ function fakePodman() {
   const boxes: Box[] = []
   const calls: { args: string[]; call: PodmanCall }[] = []
   const answers: Record<string, PodmanResult | undefined> = {}
-  const fake = { boxes, calls, answers, hang: false, podman: undefined as unknown as Podman }
+  const fake = {
+    boxes,
+    calls,
+    answers,
+    hang: false,
+    onCall: (_command: string) => {},
+    podman: undefined as unknown as Podman,
+  }
   const add = (Id: string, instance: string, run: string, guard = false) =>
     boxes.push({ Id, Labels: { 'steward.instance': instance, 'steward.run': run }, guard })
   fake.podman = (args, call) => {
     calls.push({ args, call })
     const [command = ''] = args
+    fake.onCall(command)
     const answer = answers[command]
     if (answer) return Promise.resolve(answer)
     if (command === 'run') {
@@ -118,13 +126,20 @@ describe('startGuard', () => {
     await expect(containers.run(REF, agentArgs())).rejects.toThrow('rules loaded')
   })
 
-  it('stops between steps on abort and leaves no guard', async () => {
-    const { containers, ids } = setup()
+  it.each([
+    ['run', ['run', 'ps', 'rm', 'ps']],
+    ['inspect', ['run', 'inspect', 'ps', 'rm', 'ps']],
+    ['unshare', ['run', 'inspect', 'unshare', 'ps', 'rm', 'ps']],
+  ])('makes no further step after a stop during %s, and leaves no guard', async (during, expected) => {
+    const { containers, fake, ids, calls } = setup()
     const stop = new AbortController()
-    const started = containers.startGuard(REF, 60, stop.signal)
-    stop.abort()
+    fake.onCall = (command) => {
+      if (command === during) stop.abort()
+    }
 
-    await expect(started).rejects.toThrow('stopped')
+    await expect(containers.startGuard(REF, 60, stop.signal)).rejects.toThrow('stopped')
+
+    expect(calls.map(({ args }) => args[0])).toEqual(expected)
     expect(ids()).toEqual([])
   })
 })

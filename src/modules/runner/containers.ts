@@ -147,13 +147,16 @@ export function makeContainers(deps: ContainerDeps): Containers {
         const unlessStopped = () => {
           if (stop.aborted) throw new Error('stopped while the network guard started')
         }
-        try {
+        const step = (call: string[], input?: string) => {
           unlessStopped()
-          await command(args)
-          const pid = (await command(['inspect', '--format={{.State.Pid}}', guardOf(run.runId)])).trim()
+          return command(call, input)
+        }
+        try {
+          await step(args)
+          const pid = (await step(['inspect', '--format={{.State.Pid}}', guardOf(run.runId)])).trim()
           if (!/^[1-9]\d*$/.test(pid)) throw new Error('the network guard is not running')
           // Into the guard's network namespace only: rootless podman cannot change the host's rules.
-          await command(['unshare', 'nsenter', '-t', pid, '-n', 'nft', '-f', '-'], deps.guardRules)
+          await step(['unshare', 'nsenter', '-t', pid, '-n', 'nft', '-f', '-'], deps.guardRules)
           unlessStopped()
           guarded.add(run.runId)
         } catch (error) {
