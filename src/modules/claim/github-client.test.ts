@@ -399,6 +399,7 @@ describe('readRepo', () => {
 
 function claimPull(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
+    number: 1,
     title: 'TST-1',
     head: { ref: 'TST-1', sha: 'a'.repeat(40), repo: { full_name: REPO } },
     state: 'open',
@@ -442,6 +443,7 @@ describe('readClaimRepo', () => {
         ],
         pulls: [
           {
+            number: 1,
             title: 'TST-1',
             headBranch: 'TST-1',
             headSha: SHA,
@@ -450,8 +452,18 @@ describe('readClaimRepo', () => {
             fork: false,
             author: 'owner-login',
           },
-          { title: 'TST-1', headBranch: 'TST-1', headSha: SHA, state: 'open', draft: false, fork: true, author: '' },
           {
+            number: 1,
+            title: 'TST-1',
+            headBranch: 'TST-1',
+            headSha: SHA,
+            state: 'open',
+            draft: false,
+            fork: true,
+            author: '',
+          },
+          {
+            number: 1,
             title: 'TST-1',
             headBranch: 'work',
             headSha: SHA,
@@ -461,6 +473,7 @@ describe('readClaimRepo', () => {
             author: 'owner-login',
           },
           {
+            number: 1,
             title: 'TST-1',
             headBranch: 'TST-1',
             headSha: SHA,
@@ -470,6 +483,7 @@ describe('readClaimRepo', () => {
             author: 'owner-login',
           },
           {
+            number: 1,
             title: 'TST-1',
             headBranch: 'own',
             headSha: SHA,
@@ -542,6 +556,8 @@ describe('readClaimRepo', () => {
     ['head sha too short', claimPull({ head: { ref: 'TST-1', sha: 'abc', repo: null } })],
     ['fork repository without a name', claimPull({ head: { ref: 'TST-1', sha: SHA, repo: {} } })],
     ['author without a login', claimPull({ user: {} })],
+    ['number missing', claimPull({ number: undefined })],
+    ['number not a positive whole number', claimPull({ number: '7/../../secrets' })],
   ])('readClaimRepo fails on a pull whose %s', async (_name, pull) => {
     const fake = fakeFetch([
       () => jsonResponse({ default_branch: 'main', private: true }),
