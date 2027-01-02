@@ -42,13 +42,14 @@ type PiAnswer = { ok: true; login: string } | { ok: false; problem: string }
 
 /** One `pi auth` command on steward's Pi dir: the login it printed, or fixed words for why there is none. */
 function askPi(deps: LoginDeps, command: readonly string[]): Promise<PiAnswer> {
-  return new Promise((resolve) => {
+  return new Promise<PiAnswer>((resolve) => {
+    // Made before pi starts: a bad limit must not leave a pi running with none.
+    const expired = AbortSignal.timeout(deps.timeoutMs ?? PI_TIMEOUT_MS)
     // Nothing else of this process. HOME and the variable too, so no path leads pi to the owner's login.
     const env = { PATH: deps.PATH, HOME: deps.piDir, PI_CODING_AGENT_DIR: deps.piDir }
     const args = ['--agent-dir', deps.piDir, 'auth', ...command]
     // Its own process group, so a Ctrl-C on steward does not cut off a token refresh.
     const child = spawn('pi', args, { env, cwd: '/', detached: true, stdio: ['ignore', 'pipe', 'ignore'] })
-    const expired = AbortSignal.timeout(deps.timeoutMs ?? PI_TIMEOUT_MS)
     let stdout = ''
     child.stdout.setEncoding('utf8')
     child.stdout.on('data', (chunk: string) => {
@@ -77,7 +78,8 @@ function askPi(deps: LoginDeps, command: readonly string[]): Promise<PiAnswer> {
       }
       end({ ok: true, login })
     })
-  })
+    // The thrown error is not kept: it may quote what was passed.
+  }).catch(() => ({ ok: false, problem: 'failed to start' }))
 }
 
 /**

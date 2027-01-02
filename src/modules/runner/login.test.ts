@@ -96,6 +96,15 @@ describe('fetchLogins', () => {
     expect(result).toEqual({ ok: false, outcome: PAUSE, detail: 'anthropic: ENOENT' })
   })
 
+  it('starts no pi with a time limit it cannot keep, and pauses', async () => {
+    const deps = fakeLogin(BOTH)
+
+    const result = await fetchLogins({ ...deps, timeoutMs: Number.NaN })
+
+    expect(result).toEqual({ ok: false, outcome: PAUSE, detail: 'anthropic: failed to start' })
+    expect(calls(deps.piDir)).toEqual([])
+  })
+
   it('kills a pi that hangs at the time limit and pauses', async () => {
     const deps = fakeLogin({ ...BOTH, 'print-bearer-token': 'sleep 30; echo late' })
 
