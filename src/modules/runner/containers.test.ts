@@ -159,6 +159,9 @@ describe('run', () => {
 
   const without = (flag: string) => agentArgs().filter((arg) => !arg.startsWith(flag))
   const withNetwork = (network: string) => agentArgs().map((arg) => (arg.startsWith('--network=') ? network : arg))
+  const inCommand = (flag: string, args = agentArgs()) => args.flatMap((arg) => (arg === 'img' ? [arg, flag] : [arg]))
+  const beforeImage = (tokens: string[], args = agentArgs()) =>
+    args.flatMap((arg) => (arg === 'img' ? [...tokens, arg] : [arg]))
 
   it.each([
     ['no network flag, which is the default network', without('--network')],
@@ -169,6 +172,16 @@ describe('run', () => {
     ['no label of this instance', without('--label=steward.instance')],
     ['no time limit', without('--timeout')],
     ['a command that is not run', ['create', ...agentArgs().slice(1)]],
+    ['a network flag only in the command', inCommand('--network=none', without('--network'))],
+    ['a run label only in the command', inCommand(`--label=steward.run=${RUN}`, without('--label=steward.run'))],
+    ['a time limit only in the command', inCommand('--timeout=60', without('--timeout'))],
+    ['a conflicting run label', ['run', `--label=steward.run=${OTHER_RUN}`, ...agentArgs().slice(1)]],
+    ['two time limits', ['run', '--timeout=999', ...agentArgs().slice(1)]],
+    ['a short label option', beforeImage(['-l', `steward.run=${OTHER_RUN}`])],
+    ['a space-form label option', beforeImage(['--label', `steward.run=${OTHER_RUN}`])],
+    ['a space-form time limit', beforeImage(['--timeout', '999'])],
+    ['a decoy option value', beforeImage(['--entrypoint', 'sleep'])],
+    ['a bare run label', beforeImage(['--label=steward.run'])],
   ])('starts nothing with %s', async (_what, args) => {
     const { containers, calls } = setup()
     await guard(containers)
@@ -210,16 +223,28 @@ describe('run', () => {
   })
 
   it.each([
-    [60_000, true],
-    [59_000, true],
-    [58_999, false],
-  ])('calls an exit after %i ms of a 60 s limit a time out: %s', async (elapsed, timedOut) => {
+    [255, 60_000, true],
+    [255, 59_000, true],
+    [255, 58_999, false],
+    [1, 59_000, false],
+    [137, 60_000, false],
+  ])('calls exit %i after %i ms of a 60 s limit a time out: %s', async (code, elapsed, timedOut) => {
     let time = 0
     const { containers, fake } = setup(() => (time += elapsed))
     await guard(containers)
-    fake.answers.run = failed(255)
+    fake.answers.run = failed(code)
 
-    expect(await containers.run(REF, agentArgs())).toMatchObject({ exitCode: 255, timedOut })
+    expect(await containers.run(REF, agentArgs())).toMatchObject({ exitCode: code, timedOut })
+  })
+
+  it('removes the run and calls no time out when the client fails to start', async () => {
+    let time = 0
+    const { containers, fake, ids } = setup(() => (time += 60_000))
+    await guard(containers)
+    fake.answers.run = failed(null)
+
+    expect(await containers.run(REF, agentArgs())).toMatchObject({ exitCode: null, timedOut: false, aborted: false })
+    expect(ids()).toEqual([])
   })
 
   it('removes the run when the client outlives the time limit', async () => {
