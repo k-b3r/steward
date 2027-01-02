@@ -134,14 +134,15 @@ matches a short list of known texts and treats the rest as `infra`.
 | Time limit, refused diff, checks still failing, `.git`    | `agent`             | `failed`, no auto retry, draft PR stays. Work is pushed only for failing checks                           |
 | The push fails                                            | `infra`             | Keep the copy, retry only the push, then `done` or `failed` as the checks ended (a manual retry drops it) |
 
-Assumed, not decided: a sub-agent's usage limit pauses the worker too, and finished work goes on.
+A sub-agent hits its limit but Sonnet finishes: keep the work and say a sub-agent failed, in a fixed PR comment and
+the commit message. That does not queue the job again, but it is a usage limit, so the first row's pause still applies.
 
 ## Storage and code
 
 - **Database:** as today, plus `jobs.run_id`. Short failure reasons, no login.
 - **Disk, one folder a run:** copy, git dir and session (deleted at the end unless a commit waits), agent output
   (private, size capped, login values blanked, kept 14 days).
-- **GitHub:** the claim and the pushed commit. No ticket text, no agent output.
+- **GitHub:** the claim, the pushed commit and the sub-agent note. No ticket text, no agent output.
 
 Code goes in `src/modules/runner/`: pure `domain/container-args.ts`, `domain/agent-result.ts` (Pi events, sub-agent
 results included) and `domain/push-rules.ts`; `find-dot-git.ts` (moved from the tests, #104 fixed), `host-git.ts`,
@@ -245,5 +246,4 @@ Other ways: an egress proxy (a helper), host firewall rules for a separate user 
 
 ## Open questions
 
-- A sub-agent hits its limit and Sonnet finishes: keep the work (assumed) or queue the job again?
 - The short-lived token keeps every scope for hours. Keep it, or take the one-year, model-calls-only `setup-token`?
