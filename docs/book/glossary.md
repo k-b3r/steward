@@ -6,7 +6,9 @@
 
 **Attempt.** One failed try, counted on the job. It resets on a manual retry.
 
-**Claim.** Two meanings. Taking the next due job and moving it to `running`, safely, so no other worker takes it (`claimNextJob`). And marking a ticket as taken on GitHub, the work of the `claim` module (not built yet).
+**Claim.** Two meanings. Taking the next due job and moving it to `running`, safely, so no other worker takes it (`claimNextJob`). And marking a ticket as taken on GitHub, the work of the [claim module](claim-module.md) (its rules are built, its writes are not).
+
+**Marker.** The last line of the claim commit, `steward-job: <job id>`. It is how steward knows a branch is its own.
 
 **Contract test.** A test written from a function's stub and doc comment alone, before the code exists. It is never edited afterwards.
 

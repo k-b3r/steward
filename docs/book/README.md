@@ -8,7 +8,7 @@ The control code is plain TypeScript. No language model decides anything in the 
 
 ## Status
 
-Steward is being rebuilt, one module at a time, so that every part is understood. Today four modules exist: **jobs**, which stores jobs and moves them through their states, **claim**, which so far holds the ticket key match and the GitHub read that intake shares, **runner**, which so far is only a fake, and **intake**, which turns the tickets you move to In Progress into jobs when you turn it on (it is off by default). A **worker** runs jobs in a loop, with intake beside it. Nothing runs a real agent yet. See [Status and roadmap](status.md).
+Steward is being rebuilt, one module at a time, so that every part is understood. Today four modules exist: **jobs**, which stores jobs and moves them through their states, **claim**, which so far holds the rules for marking a ticket as taken (and the GitHub read that intake shares), **runner**, which so far is only a fake, and **intake**, which turns the tickets you move to In Progress into jobs when you turn it on (it is off by default). A **worker** runs jobs in a loop, with intake beside it. Nothing runs a real agent yet. See [Status and roadmap](status.md).
 
 ## How to read this book
 
@@ -18,6 +18,7 @@ Steward is being rebuilt, one module at a time, so that every part is understood
 | What a job, a work item and an event are | [Concepts](concepts.md)                     |
 | What the code does today                 | [The jobs module](jobs-module.md)           |
 | Which tickets intake takes               | [The intake module](intake-module.md)       |
+| How a ticket is marked as taken          | [The claim module](claim-module.md)         |
 | Why the code is laid out this way        | [Architecture](architecture.md)             |
 | What the code looks like, as diagrams    | [Code shape](code-shape.md)                 |
 | How to run the tests and ship a change   | [Working on steward](working-on-steward.md) |
