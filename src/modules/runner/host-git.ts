@@ -318,7 +318,8 @@ export async function checkDiff(
 /**
  * Writes what HEAD holds into `folder`, a new folder outside the agent's folder and git dir: a clean checkout with
  * no uncommitted, untracked or ignored file and no `.git`. Not `git archive`: its `export-ignore` attribute
- * would leave files out of what the checks see. A `.git` in the agent's folder refuses before git runs.
+ * would leave files out of what the checks see. A `.git` in the agent's folder refuses before git runs. Throws when
+ * `folder` is in the agent's folder or the git dir. A failed export leaves no new folder.
  */
 export async function exportHead(
   deps: HostGitDeps,

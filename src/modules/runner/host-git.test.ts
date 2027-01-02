@@ -502,6 +502,7 @@ describe('exportHead', () => {
       error: { code: 'git-failed', operation: 'export', detail: 'EEXIST' },
     })
     await expect(exportHead(deps, copy, join(copy.folder, 'out'))).rejects.toThrow('outside')
+    await expect(exportHead(deps, copy, join(copy.gitDir, 'out'))).rejects.toThrow('outside')
     mkdirSync(join(copy.folder, '.git'))
     await expect(exportHead(deps, copy, join(ROOT, 'export-refused', 'out'))).resolves.toEqual({
       ok: false,
