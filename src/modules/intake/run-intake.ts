@@ -21,7 +21,10 @@ export type PollDeps = {
   log: (line: string) => void
 }
 
-/** An error whose message is fixed text of steward's own, so it is safe to log. */
+/**
+ * An error whose message is safe to log: fixed text of steward's own, or when a Linear read fails
+ * the first GraphQL error message from Linear. Never ticket text or the API key.
+ */
 export class PollError extends Error {}
 
 const ERROR_CODE = /^[A-Z0-9_]+$/
